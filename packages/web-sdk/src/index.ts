@@ -63,6 +63,11 @@ export interface ConfigFormProps {
   /** Called on every edit; `valid` decides whether the core lets the person continue. */
   onChange(config: PluginConfig, valid: boolean): void;
   locale: Locale;
+  /**
+   * Choices for a field from the device, by the plugin's options provider id. Present once a draft is saved,
+   * because the core asks the device with the instance's own targets and credentials.
+   */
+  loadOptions?(providerId: string): Promise<{ value: string; label: string }[]>;
 }
 
 export interface WebPlugin {

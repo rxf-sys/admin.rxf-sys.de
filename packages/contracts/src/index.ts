@@ -67,9 +67,11 @@ export {
   instanceListResponse,
   instanceResponse,
   instanceStatus,
+  optionsResponse,
   pluginSummary,
   type TestResultResponse,
   testResultResponse,
+  trustCertificateRequest,
   updateInstanceRequest,
 } from './plugins.ts';
 export { queryKeys } from './query-keys.ts';

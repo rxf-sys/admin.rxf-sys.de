@@ -3,6 +3,7 @@ import {
   type InstanceResponse,
   instanceListResponse,
   instanceResponse,
+  optionsResponse,
   queryKeys,
   type TestResultResponse,
   testResultResponse,
@@ -97,7 +98,7 @@ function configFormOf(pluginId: string, web: WebPlugin) {
   return form;
 }
 
-function Certificate({
+export function Certificate({
   certificate,
   onTrust,
   busy,
@@ -216,6 +217,29 @@ export function OnboardingPage() {
   });
 
   const trust = web.data?.onboarding?.trustCertificate;
+  /** Pins kept by the core (`tofu` targets): store the confirmed certificate, then test again. */
+  const pin = useMutation({
+    mutationFn: async (certificate: TlsCertificate) => {
+      if (!draft) return null;
+      const stored = await elevated(() =>
+        sendJson('POST', `/api/instances/${draft.id}/trust`, instanceResponse, {
+          origin: certificate.origin,
+          leafSha256: certificate.leafSha256,
+        }),
+      );
+      return stored ? sendJson('POST', `/api/instances/${draft.id}/test`, testResultResponse) : null;
+    },
+    onSuccess: (tested) => {
+      if (tested) setResult(tested);
+    },
+  });
+  const loadOptions = useCallback(
+    async (providerId: string) => {
+      if (!draft) throw new Error('save the draft first');
+      return (await sendJson('POST', `/api/instances/${draft.id}/options/${providerId}`, optionsResponse)).options;
+    },
+    [draft],
+  );
 
   return (
     <>
@@ -247,7 +271,7 @@ export function OnboardingPage() {
           {web.data !== undefined && !Form ? <p className={ui.muted}>{t('onboarding.noForm')}</p> : null}
           {Form ? (
             <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-              <Form value={draft?.config ?? null} onChange={onConfig} locale="de" />
+              <Form value={draft?.config ?? null} onChange={onConfig} locale="de" {...(draft ? { loadOptions } : {})} />
             </Suspense>
           ) : null}
           <div className={ui.actions}>
@@ -274,14 +298,26 @@ export function OnboardingPage() {
         <div className={ui.card}>
           <Results result={result} />
           <FormError
-            message={save.isError ? errorText(save.error) : activate.isError ? errorText(activate.error) : null}
+            message={
+              save.isError
+                ? errorText(save.error)
+                : pin.isError
+                  ? errorText(pin.error)
+                  : activate.isError
+                    ? errorText(activate.error)
+                    : null
+            }
           />
           {result.tls?.map((certificate) => (
             <Certificate
               key={certificate.leafSha256}
               certificate={certificate}
-              busy={save.isPending}
-              {...(trust ? { onTrust: () => save.mutate(trust(config.value, certificate)) } : {})}
+              busy={save.isPending || pin.isPending}
+              {...(trust
+                ? { onTrust: () => save.mutate(trust(config.value, certificate)) }
+                : certificate.pinnable
+                  ? { onTrust: () => pin.mutate(certificate) }
+                  : {})}
             />
           ))}
           <div className={ui.actions}>

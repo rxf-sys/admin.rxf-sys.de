@@ -1,4 +1,11 @@
-import { type CollectResult, defineConfig, defineServerPlugin, field, type PluginContext } from '@rxf/sdk';
+import {
+  type CollectResult,
+  defineConfig,
+  defineServerPlugin,
+  field,
+  type PluginContext,
+  PluginHttpError,
+} from '@rxf/sdk';
 import type { FastifyBaseLogger } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
@@ -330,6 +337,34 @@ describe('Scheduler with collectors from the config', () => {
     await scheduler.restart(updated);
     expect(entities.list({}).map((e) => e.externalId)).toEqual(['a']);
     expect(events.find((e) => e.type === 'entities')?.data).toMatchObject({ instanceId: row.id, kinds: ['Service'] });
+    await scheduler.stopAll();
+  });
+});
+
+describe('Scheduler and changed certificates', () => {
+  it('stops all collectors of the instance when a pinned certificate changed, until a restart', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    behaviours = [
+      async () => {
+        throw new PluginHttpError('TLS_PIN_MISMATCH', 'certificate of https://pve:8006 does not match the stored pin');
+      },
+    ];
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scheduler.health(row.id)).toBe('certificate-changed');
+    expect(healthEvents()).toContain('certificate-changed');
+    const after = calls;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(calls).toBe(after);
+    // Watching does not pull a halted instance forward either.
+    scheduler.watch('c'.repeat(22), [row.id]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls).toBe(after);
+
+    await scheduler.restart(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBeGreaterThan(after);
+    expect(scheduler.health(row.id)).toBe('ok');
     await scheduler.stopAll();
   });
 });

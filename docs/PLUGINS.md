@@ -105,6 +105,12 @@ export default defineServerPlugin({
   - `system`: öffentliche CA
   - `pin-leaf` / `pin-spki`: SHA-256 als `pinSha256`
   - `ca`: eigene CA als PEM
+  - `tofu`: Der Kern speichert den Pin, den ein Admin nach dem Verbindungstest bestätigt hat. Bis dahin
+    gilt die System-CA. `test()` gibt bei `TLS_SELF_SIGNED` das Zertifikat per `ctx.http.inspectTls`
+    zurück; das Onboarding bietet es dann zum Vertrauen an. Weicht das Zertifikat später ab, stoppt der
+    Kern die Collectors der Instanz (`certificate-changed`), bis ein Admin neu vertraut. Für Geräte mit
+    selbstsigniertem Zertifikat ist `tofu` der Normalfall; Pins in der Konfiguration (wie bei Uptime) nur,
+    wenn es je Eintrag ein eigenes Zertifikat gibt.
 
   Der HTTP-Client verweigert jedes andere Ziel, bevor er eine Verbindung aufbaut.
 - `requests.collect` ist die Allowlist aus Methode und Pfadmuster. `*` steht für genau ein Segment, `**`
@@ -158,6 +164,25 @@ export default defineServerPlugin({
   wenn er gar nichts liefern kann.
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur
   Code und Fehlerklasse.
+
+### Auswahllisten vom Gerät
+
+```ts
+config: defineConfig({
+  zone: field(z.string(), { label: { de: 'Zone', en: 'Zone' }, options: 'zones' }),
+}),
+options: {
+  async zones(ctx) {
+    const res = await ctx.http.request('GET', `${ctx.config.url}/zones`);
+    return parseZones(res.body).map((z) => ({ value: z.id, label: z.name }));
+  },
+},
+```
+
+- Der Kern ruft den Provider über `POST /api/instances/:id/options/:providerId` auf (nur Admins), mit
+  den Zielen, Zugangsdaten und `collect`-Regeln der Instanz, höchstens 15 s.
+- Erlaubt sind höchstens 500 Einträge mit je höchstens 200 Zeichen für `value` und `label`.
+- Im Formular steht `props.loadOptions(providerId)` bereit, sobald der Entwurf gespeichert ist.
 
 ### Aktionen
 

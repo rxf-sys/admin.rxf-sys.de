@@ -135,6 +135,15 @@ export interface ActionDefinition<C> {
   run(ctx: ActionContext<C>, target: ActionTarget | null, params: Record<string, unknown>): Promise<ActionResult>;
 }
 
+/** One choice for a form field, read from the device (ADR 0003, options providers). */
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/** Lists choices for a config field from the device, with the instance's credentials and collect rules. */
+type OptionsProvider<C> = { bivariant(ctx: PluginContext<C>): Promise<SelectOption[]> }['bivariant'];
+
 /** Method syntax keeps the parameter bivariant, like `targets()`, so typed plugins fit the registry. */
 type CollectorFactory<C> = { bivariant(config: C): Collector<C>[] }['bivariant'];
 
@@ -153,6 +162,8 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
    */
   collectors?: Collector<ConfigOf<ConfigDefinition<F>>>[] | CollectorFactory<ConfigOf<ConfigDefinition<F>>>;
   actions?: ActionDefinition<ConfigOf<ConfigDefinition<F>>>[];
+  /** Options providers by id, referenced from fields via `options: '<id>'`. */
+  options?: Readonly<Record<string, OptionsProvider<ConfigOf<ConfigDefinition<F>>>>>;
   /** Runs of this instance's collectors at the same time; 1 for weak devices (FRITZ!Box). Default: unlimited. */
   maxConcurrent?: number;
 }

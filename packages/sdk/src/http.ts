@@ -141,7 +141,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     let agent = agents.get(origin);
     if (agent) return agent;
     const { tls } = target;
-    const verify = tls.mode === 'system' || tls.mode === 'ca';
+    // `tofu` without a stored pin verifies like `system`; the core swaps in the pin once an admin trusted it.
+    const verify = tls.mode === 'system' || tls.mode === 'ca' || tls.mode === 'tofu';
     const connector = buildConnector({
       lookup: guard.lookup,
       timeout: options.timeoutMs,

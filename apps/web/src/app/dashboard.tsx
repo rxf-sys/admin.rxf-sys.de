@@ -20,6 +20,7 @@ import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { ManageActions, useActionAccess } from './actions.tsx';
 import styles from './dashboard.module.css';
+import { ReviewCertificate } from './trust.tsx';
 
 /** True while the element is on screen; `seen` stays true once it was, so code is loaded only once. */
 function useInView<T extends Element>() {
@@ -65,6 +66,7 @@ function healthNote(instance: InstanceResponse): string | null {
   if (instance.status === 'paused') return t('dashboard.paused');
   if (instance.health === 'failing') return t('dashboard.failing');
   if (instance.health === 'breaker-open') return t('dashboard.breakerOpen');
+  if (instance.health === 'certificate-changed') return t('dashboard.certificateChanged');
   return null;
 }
 
@@ -92,6 +94,7 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
             {note}
           </span>
         ) : null}
+        {isAdmin && instance.health === 'certificate-changed' ? <ReviewCertificate instance={instance} /> : null}
         {isAdmin ? <ManageActions instanceId={instance.id} name={instance.name} /> : null}
       </header>
       {plugin.data === null ? <p className={ui.muted}>{t('dashboard.unknownPlugin')}</p> : null}

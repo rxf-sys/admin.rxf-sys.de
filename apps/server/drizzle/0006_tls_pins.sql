@@ -1,0 +1,1 @@
+ALTER TABLE `plugin_instances` ADD `tls_pins_json` text DEFAULT '{}' NOT NULL;

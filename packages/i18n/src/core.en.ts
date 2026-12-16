@@ -99,6 +99,14 @@ export const coreEn: Translation<CoreCatalog> = {
   'dashboard.paused': 'Paused',
   'dashboard.failing': 'Requests are failing',
   'dashboard.breakerOpen': 'Requests suspended, a new attempt follows automatically',
+  'dashboard.certificateChanged': 'Certificate changed, requests stopped',
+  'trust.open': 'Review certificate',
+  'trust.title': 'Review the certificate of {name}',
+  'trust.intro':
+    'The device presents a different certificate than the stored one. Only trust it if you caused the change yourself, for example with an update or a new certificate.',
+  'trust.checking': 'Checking the connection …',
+  'trust.none': 'No new certificate to confirm was found.',
+  'trust.close': 'Close',
   'dashboard.widgetError': 'This widget could not be loaded.',
   'dashboard.unknownPlugin': 'This plugin has no widgets yet.',
   'onboarding.title': 'Add integration',
@@ -175,5 +183,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'error.TARGET_INVALID': 'The target does not fit this action.',
   'error.INVALID_STATE': 'The integration is not active right now.',
   'error.FORBIDDEN': 'Your role does not allow this.',
+  'error.CERTIFICATE_CHANGED': 'The device now presents a different certificate. Test the connection again.',
+  'error.NOT_PINNABLE': 'The core stores no certificates for this target.',
   'error.generic': 'That did not work. Please try again.',
 };

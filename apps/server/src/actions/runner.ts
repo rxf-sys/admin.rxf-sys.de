@@ -156,7 +156,7 @@ export class ActionRunner {
     const { row, plugin, action } = input;
     const { config: rawConfig, secretValues } = this.#deps.instances.runtimeConfig(row);
     const config = plugin.config.schema.parse(rawConfig);
-    const targets = plugin.targets(config);
+    const targets = this.#deps.instances.targets(plugin, row, config);
     const allowBlockedAddresses = plugin.allowBlockedAddresses?.(config) ?? false;
     const clientTimeout = Math.min(timeoutMs, HTTP_TIMEOUT_CAP_MS);
     return {
