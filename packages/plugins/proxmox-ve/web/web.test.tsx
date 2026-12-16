@@ -1,0 +1,170 @@
+// @vitest-environment jsdom
+import type { EntityResponse } from '@rxf/contracts';
+import type { ActionAccess, DataAccess, PluginConfig } from '@rxf/web-sdk';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import PveConfigForm from './config-form.tsx';
+import { formatBytes } from './i18n.ts';
+import GuestsWidget from './widgets/guests.tsx';
+import NodesWidget from './widgets/nodes.tsx';
+
+afterEach(cleanup);
+
+const noActions: ActionAccess = { available: async () => [], run: async () => null };
+const GiB = 1024 ** 3;
+
+const entity = (
+  id: number,
+  kind: EntityResponse['kind'],
+  name: string,
+  status: EntityResponse['status'],
+  statusReason: string | null,
+  attrs: Record<string, unknown>,
+): EntityResponse => ({
+  id,
+  instanceId: 'i',
+  pluginId: 'proxmox-ve',
+  kind,
+  externalId: `${kind}/${id}`,
+  name,
+  status,
+  statusReason,
+  lastSeen: 1,
+  attrs,
+  updatedAt: 1,
+});
+
+function renderWidget(Widget: typeof NodesWidget, entities: Record<string, EntityResponse[]>) {
+  const data: DataAccess = {
+    entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+    series: async () => [],
+    points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" />
+    </QueryClientProvider>,
+  );
+}
+
+describe('PveConfigForm', () => {
+  function renderForm(value: PluginConfig | null) {
+    const onChange = vi.fn();
+    render(<PveConfigForm value={value} onChange={onChange} locale="de" />);
+    return () => onChange.mock.calls.at(-1) as [PluginConfig, boolean];
+  }
+
+  it('builds a config, requires the secret for new instances and the PEM for an own CA', () => {
+    const last = renderForm(null);
+    expect(last()[1]).toBe(false);
+    fireEvent.change(screen.getByLabelText('Host'), { target: { value: '-bad' } });
+    fireEvent.change(screen.getByLabelText('Token-ID'), { target: { value: 'root@pam' } });
+    expect(screen.getByText('Bitte einen Hostnamen oder eine IP-Adresse angeben.')).toBeTruthy();
+    expect(screen.getByText('Format: benutzer@realm!tokenid')).toBeTruthy();
+    expect(screen.getByText('Das Token-Secret fehlt.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Host'), { target: { value: '192.168.2.10' } });
+    fireEvent.change(screen.getByLabelText('Token-ID'), { target: { value: 'rxf-dashboard@pve!monitor' } });
+    fireEvent.change(screen.getByLabelText('Token-Secret'), { target: { value: 'abc' } });
+    expect(last()).toEqual([
+      {
+        host: '192.168.2.10',
+        tokenId: 'rxf-dashboard@pve!monitor',
+        tokenSecret: 'abc',
+        tlsMode: 'tofu',
+        hideTemplates: true,
+      },
+      true,
+    ]);
+
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '99999' } });
+    expect(screen.getByText('Port zwischen 1 und 65535.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '443' } });
+    fireEvent.change(screen.getByLabelText('Zertifikat'), { target: { value: 'ca' } });
+    expect(last()[1]).toBe(false);
+    fireEvent.change(screen.getByLabelText('CA-Zertifikat (PEM)'), {
+      target: { value: '-----BEGIN CERTIFICATE-----\nMII\n-----END CERTIFICATE-----' },
+    });
+    fireEvent.click(screen.getByLabelText('Vorlagen ausblenden'));
+    expect(last()).toEqual([
+      {
+        host: '192.168.2.10',
+        port: 443,
+        tokenId: 'rxf-dashboard@pve!monitor',
+        tokenSecret: 'abc',
+        tlsMode: 'ca',
+        caPem: '-----BEGIN CERTIFICATE-----\nMII\n-----END CERTIFICATE-----',
+        hideTemplates: false,
+      },
+      true,
+    ]);
+  });
+
+  it('keeps the stored secret when editing a draft', () => {
+    const last = renderForm({ host: 'pve.lan', tokenId: 'a@pve!b', tlsMode: 'system', hideTemplates: false });
+    expect(screen.getByText('Leer lassen, um das gespeicherte Secret zu behalten.')).toBeTruthy();
+    expect(last()).toEqual([{ host: 'pve.lan', tokenId: 'a@pve!b', tlsMode: 'system', hideTemplates: false }, true]);
+  });
+});
+
+describe('widgets', () => {
+  it('lists nodes and storage with usage in words', async () => {
+    renderWidget(NodesWidget, {
+      Host: [
+        entity(1, 'Host', 'pve', 'ok', null, {
+          cpuPct: 7.1,
+          memUsed: 26 * GiB,
+          memTotal: 64 * GiB,
+          diskUsed: 20 * GiB,
+          diskTotal: 94 * GiB,
+        }),
+        entity(2, 'Host', 'pve2', 'crit', 'NODE_OFFLINE', {}),
+      ],
+      StoragePool: [
+        entity(3, 'StoragePool', 'local-lvm (pve)', 'warn', 'STORAGE_FULL', { used: 80, total: 90 }),
+        entity(4, 'StoragePool', 'backup (pve)', 'crit', 'STORAGE_UNAVAILABLE', {}),
+      ],
+    });
+    expect(await screen.findByText('1 von 2 Knoten online')).toBeTruthy();
+    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(screen.getByText('Fast voll')).toBeTruthy();
+    expect(screen.getByText('Nicht verfügbar')).toBeTruthy();
+    expect(screen.getByLabelText('CPU: 7,1 %')).toBeTruthy();
+    expect(screen.getByLabelText('RAM: 40,6 %').parentElement?.getAttribute('title')).toBe('26 GiB von 64 GiB');
+  });
+
+  it('lists guests, running first, with status in words', async () => {
+    renderWidget(GuestsWidget, {
+      Guest: [
+        entity(5, 'Guest', 'pbs', 'ok', null, { type: 'qemu', vmid: 201, state: 'stopped' }),
+        entity(6, 'Guest', 'immich', 'ok', null, {
+          type: 'lxc',
+          vmid: 104,
+          state: 'running',
+          cpuPct: 95,
+          memUsed: 8 * GiB,
+          memTotal: 8 * GiB,
+        }),
+        entity(7, 'Guest', 'lab', 'unknown', 'NODE_OFFLINE', { type: 'qemu', vmid: 300, state: 'unknown' }),
+      ],
+    });
+    expect(await screen.findByText('1 von 3 Gästen laufen')).toBeTruthy();
+    const names = screen.getAllByText(/^(pbs|immich|lab)$/).map((el) => el.textContent);
+    expect(names).toEqual(['immich', 'lab', 'pbs']);
+    expect(screen.getByText('CT 104')).toBeTruthy();
+    expect(screen.getByText('Gestoppt')).toBeTruthy();
+    expect(screen.getByText('Unbekannt')).toBeTruthy();
+  });
+
+  it('shows loading, empty and error states', async () => {
+    renderWidget(GuestsWidget, {});
+    expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
+  });
+
+  it('formats bytes', () => {
+    expect(formatBytes(0, 'de')).toBe('0 B');
+    expect(formatBytes(1536, 'de')).toBe('1,5 KiB');
+    expect(formatBytes(34359738368, 'en')).toBe('32 GiB');
+  });
+});

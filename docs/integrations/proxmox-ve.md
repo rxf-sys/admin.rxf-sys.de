@@ -245,3 +245,51 @@ Ablauf: TLS-Handshake (Fingerprint) → `GET /version` → `GET /access/permissi
 24. https://forum.proxmox.com/threads/http-api-error-596.84110/ – 595/596 bei Proxy-Fehlern zwischen Knoten [S]
 25. https://pve.proxmox.com/wiki/FAQ – Support-Zeiträume, PVE 8 EOL 08/2026 [S]
 26. https://forum.proxmox.com/threads/proxmox-virtual-environment-9-0-released.169257/ – PVE 9.0 erschienen am 05.08.2025 [S]
+
+## Umsetzung in Phase 5.3a (17.12.2026)
+
+Lesend, für einen Einzelknoten (Kickoff-Entscheidung 17.10.2026). Aktionen folgen in 5.3b: Start,
+Herunterfahren, Neustart, Hart-Stopp (`high`, nur Admin). Eine Snapshot-Aktion gibt es nicht
+(Owner-Entscheidung 16.12.2026), das Token braucht also nie `VM.Snapshot`.
+
+- **Konfiguration:**
+  - `host` und `port` (Standard 8006)
+  - `tokenId` (`user@realm!id`) und `tokenSecret` (Secret)
+  - `tlsMode`: `tofu` (Standard), `system` oder `ca` mit `caPem`
+  - `hideTemplates` (Standard an)
+
+  Mehrere Endpunkte mit Failover kommen erst, wenn ein Cluster dazukommt.
+- **TLS:** Bei `tofu` speichert der Kern den Pin, den der Admin nach dem Verbindungstest bestätigt
+  (Phase 5.2b). Ändert sich das Zertifikat, stoppt die Abfrage, bis ein Admin neu vertraut.
+- **Anfragen** (nur `GET`, Allowlist): `/api2/json/version`, `/api2/json/access/permissions` und
+  `/api2/json/cluster/resources`.
+- **Verbindungstest:**
+  - prüft zuerst die Version; unter 8 meldet er `VERSION_UNSUPPORTED`
+  - danach die Rechte des Tokens je Bereich: `Sys.Audit` auf `/nodes`, `VM.Audit` auf `/vms`,
+    `Datastore.Audit` auf `/storage`; ein Recht auf `/` gilt für alles darunter
+  - ohne Leserechte auf Knoten oder Gäste schlägt er fehl; ein Token ganz ohne ACL meldet
+    `PRIVSEP_NO_ACL`
+  - Schreibrechte (`VM.PowerMgmt`, `Sys.Modify` und Ähnliche) meldet er als `excessive`
+    (`TOKEN_TOO_POWERFUL`)
+- **Collector `resources`:** liest nur `/cluster/resources`, alle 10 s mit Zuschauer, sonst jede Minute.
+
+  | Entität | `externalId` | Status |
+  |---|---|---|
+  | `Host` | `node/<name>` | `ok`; `warn` bei CPU oder RAM über 90 % (`NODE_CPU_HIGH`, `NODE_MEM_HIGH`); `crit` bei `NODE_OFFLINE` |
+  | `Guest` | `qemu/<vmid>`, `lxc/<vmid>` | `ok` (laufend oder gestoppt, `attrs.state`); `warn` `GUEST_PAUSED`; `unknown` `NODE_OFFLINE`, wenn der Knoten weg ist |
+  | `StoragePool` | `storage/<id>` (geteilt) oder `storage/<node>/<id>` | `warn` ab 85 %, `crit` ab 95 % (`STORAGE_FULL`); `crit` `STORAGE_UNAVAILABLE` |
+
+  Serien: `pve.cpu_pct` und `pve.mem_pct` (Knoten und laufende Gäste) sowie `pve.disk_pct` (Knoten und
+  Speicher). RAM über dem Limit (Gastsicht unter PVE 9) wird auf 100 % begrenzt.
+- **Fehler der API** (`AUTH_FAILED`, `PERMISSION_DENIED`, `NODE_PROXY_FAILED`, `HTTP_STATUS`,
+  `INVALID_RESPONSE`) lassen den Lauf scheitern. Antworttexte landen nie in Meldungen oder im Log.
+- **Widgets:**
+  - „Knoten und Speicher“: CPU, RAM und Disk je Knoten, Füllstand je Speicher
+  - „VMs und Container“: Status in Worten, CPU und RAM laufender Gäste
+
+  Die Auslastung steht als natives `<meter>` mit Prozentwert im Text da, nicht nur als Farbe.
+- **Tests:** anonymisierte Antworten im Format der PVE-API (`server/fixtures`), darunter ein Knoten
+  offline, geteilter Speicher, eine Vorlage, ein pausierter Gast, RAM über dem Limit sowie
+  401/403/596-Antworten. Aufzeichnungen vom echten Knoten können sie später ersetzen.
+- **Offen:** RRD-Diagramme, Gast-IPs, Tasks, Backup-Lücken, HA-Status und SMART folgen mit den
+  Detailseiten (Phase 6).
