@@ -310,3 +310,15 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
   löscht beim Start einer Instanz die Entitäten von Collectors, die es nicht mehr gibt.
 - **`onMissing: 'delete'`:** Ein Collector kann fehlende Entitäten sofort löschen statt sie nach der
   Schonfrist auf `unknown` zu setzen.
+
+## Nachtrag: Umsetzung in Phase 5.2a (16.12.2026)
+
+- **Aktionen** wie oben beschrieben, mit diesen Festlegungen:
+  - Bestätigung bei `risk: high` durch den eingetippten Namen des Ziels, ohne Ziel den Namen der Instanz
+    (Owner-Entscheidung).
+  - `low` läuft ohne Dialog, `medium` mit Bestätigungsdialog, `high` mit Dialog, Re-Auth und Namen.
+  - Läufe stehen in `action_runs` (Migration 0005). Bricht ein Neustart einen Lauf ab, endet er als
+    `INTERRUPTED`.
+  - Freigeschaltete Aktionen stehen je Instanz in `plugin_instances.actions_json`.
+- **Erste Aktion:** Uptime `check.run` („Jetzt prüfen“, low, operator).
+- **Noch offen:** Aktionen mit eigenem Credential-Slot (`credentials.action`) kommen mit Cloudflare.

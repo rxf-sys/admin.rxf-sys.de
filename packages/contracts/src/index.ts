@@ -1,4 +1,18 @@
 export {
+  type ActionRisk,
+  type ActionRunResponse,
+  type ActionSummary,
+  actionIdPattern,
+  actionListResponse,
+  actionRisk,
+  actionRisks,
+  actionRunResponse,
+  actionRunStatus,
+  actionSummary,
+  enableActionsRequest,
+  runActionRequest,
+} from './actions.ts';
+export {
   backupCodesResponse,
   codeRequest,
   loginRequest,
@@ -48,6 +62,7 @@ export {
 export {
   catalogResponse,
   createInstanceRequest,
+  type InstanceListResponse,
   type InstanceResponse,
   instanceListResponse,
   instanceResponse,

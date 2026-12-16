@@ -1,0 +1,58 @@
+/* Action dialogs (ADR 0003): warnings and outcomes always carry words, colour only supports them. */
+
+.warning {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-inner);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+
+.warning[data-risk="high"] {
+  background: var(--crit-soft);
+}
+
+.status {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.status[data-status="succeeded"] {
+  color: var(--ok);
+}
+
+.status[data-status="failed"] {
+  color: var(--crit);
+}
+
+.progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.list {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  cursor: pointer;
+}
+
+.option > span {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.optionLabel {
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+}

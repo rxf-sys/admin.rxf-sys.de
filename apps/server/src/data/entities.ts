@@ -1,6 +1,6 @@
 import { type EntityKind, type EntityResponse, entityKind } from '@rxf/contracts';
 import type { CollectResult } from '@rxf/sdk';
-import { and, eq, lt, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod/mini';
 import type { DatabaseHandle } from '../db/database.ts';
 import { entities, pluginInstances } from '../db/schema.ts';
@@ -171,6 +171,11 @@ export class EntityStore {
     return [...new Set(rows.map((row) => row.kind))];
   }
 
+  /** One entity by id, or null. */
+  get(id: number): EntityResponse | null {
+    return this.#rows(eq(entities.id, id))[0] ?? null;
+  }
+
   /** Paused instances keep their entities, shown as `paused` (ADR 0003). Returns the affected kinds. */
   markPaused(instanceId: string, now: number): EntityKind[] {
     const rows = this.#handle.db
@@ -183,16 +188,20 @@ export class EntityStore {
   }
 
   list(filter: { instanceId?: string | undefined; kind?: EntityKind | undefined }): EntityResponse[] {
+    return this.#rows(
+      and(
+        filter.instanceId ? eq(entities.instanceId, filter.instanceId) : undefined,
+        filter.kind ? eq(entities.kind, filter.kind) : undefined,
+      ),
+    );
+  }
+
+  #rows(where: SQL | undefined): EntityResponse[] {
     const rows = this.#handle.db
       .select({ entity: entities, pluginId: pluginInstances.pluginId })
       .from(entities)
       .innerJoin(pluginInstances, eq(pluginInstances.id, entities.instanceId))
-      .where(
-        and(
-          filter.instanceId ? eq(entities.instanceId, filter.instanceId) : undefined,
-          filter.kind ? eq(entities.kind, filter.kind) : undefined,
-        ),
-      )
+      .where(where)
       .orderBy(entities.instanceId, entities.kind, entities.name)
       .all();
     return rows.map(({ entity, pluginId }) => ({

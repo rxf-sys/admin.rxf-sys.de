@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { EntityResponse } from '@rxf/contracts';
-import type { DataAccess, PluginConfig } from '@rxf/web-sdk';
+import type { ActionAccess, DataAccess, PluginConfig } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -215,6 +215,8 @@ describe('UptimeConfigForm check types', () => {
   });
 });
 
+const noActions: ActionAccess = { available: async () => [], run: async () => null };
+
 describe('ChecksWidget', () => {
   const entity = (
     id: number,
@@ -249,7 +251,7 @@ describe('ChecksWidget', () => {
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ChecksWidget instanceId="i" size="M" data={data} locale="de" />
+        <ChecksWidget instanceId="i" size="M" data={data} actions={noActions} locale="de" />
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Läuft bald ab')).toBeTruthy();
@@ -261,6 +263,64 @@ describe('ChecksWidget', () => {
     expect(screen.getByText('rxf-sys.de:443')).toBeTruthy();
     expect(screen.getByText('legacy.lan')).toBeTruthy();
     expect(screen.getByText('3 von 5 erreichbar')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /jetzt prüfen/ })).toBeNull();
+  });
+
+  it('offers "check now" when the action is available and shows the outcome', async () => {
+    const action = {
+      id: 'check.run',
+      label: { de: 'Jetzt prüfen', en: 'Check now' },
+      description: null,
+      risk: 'low' as const,
+      role: 'operator' as const,
+      cutsAccess: false,
+      target: 'Service' as const,
+      enabled: true,
+    };
+    const runs: unknown[] = [];
+    let finish: (ok: boolean) => void = () => {};
+    const actions: ActionAccess = {
+      available: async () => [action],
+      run: (instanceId, chosen, target) => {
+        runs.push([instanceId, chosen.id, target]);
+        return new Promise((resolve) => {
+          finish = (ok) =>
+            resolve({
+              id: 'r',
+              instanceId,
+              actionId: chosen.id,
+              entityId: 7,
+              targetName: 'Website',
+              status: ok ? 'succeeded' : 'failed',
+              progress: 100,
+              errorCode: ok ? null : 'TIMEOUT',
+              message: ok ? 'HTTP 200, 12 ms' : null,
+              startedAt: 1,
+              finishedAt: 2,
+            });
+        });
+      },
+    };
+    const data: DataAccess = {
+      entities: async () => [{ ...entity(7, 'ok', null, { target: 'rxf-sys.de', responseMs: 12 }), name: 'Website' }],
+      series: async () => [],
+      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChecksWidget instanceId="i" size="M" data={data} actions={actions} locale="de" />
+      </QueryClientProvider>,
+    );
+    const button = await screen.findByRole('button', { name: 'Website jetzt prüfen' });
+    fireEvent.click(button);
+    expect(await screen.findByText('Prüft …')).toBeTruthy();
+    expect(runs).toEqual([['i', 'check.run', { entityId: 7, name: 'Website' }]]);
+    finish(true);
+    expect(await screen.findByText('HTTP 200, 12 ms')).toBeTruthy();
+    fireEvent.click(button);
+    await screen.findByText('Prüft …');
+    finish(false);
+    expect(await screen.findByText('Prüfung fehlgeschlagen')).toBeTruthy();
   });
 });
 

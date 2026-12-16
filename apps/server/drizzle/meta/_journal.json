@@ -36,6 +36,13 @@
       "when": 1795100222387,
       "tag": "0004_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797462617078,
+      "tag": "0005_actions",
+      "breakpoints": true
     }
   ]
 }

@@ -159,6 +159,43 @@ export default defineServerPlugin({
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur
   Code und Fehlerklasse.
 
+### Aktionen
+
+```ts
+actions: [
+  {
+    id: 'guest.reboot',
+    label: { de: 'Neu starten', en: 'Reboot' },
+    risk: 'medium',                       // low | medium | high
+    role: 'operator',                     // high gilt immer als admin
+    cutsAccess: false,                    // true: kann den Weg zum Dashboard kappen
+    target: 'Guest',                      // Entitätstyp oder null für die ganze Instanz
+    params: z.object({ timeoutS: z.optional(z.number()) }),
+    requests: [{ method: 'POST', path: '/api2/json/nodes/*/qemu/*/status/reboot' }],
+    timeoutMs: 120_000,                   // höchstens 5 min, Standard 60 s
+    async run(ctx, target, params) {
+      ctx.progress(30);
+      /* … */
+      ctx.refresh();                      // Collectors sofort laufen lassen
+      return { message: 'UPID …' };       // kurz, ohne Geräteantworten oder Secrets
+    },
+  },
+],
+```
+
+- **Standardmäßig aus:** Ein Admin schaltet jede Aktion je Instanz frei, mit Re-Auth.
+- **Prüfungen des Kerns** vor jedem Lauf: Instanz aktiv, Aktion freigeschaltet, Rolle, Zieltyp der
+  Entität, Parameter gegen `params`. Bei `risk: 'high'` zusätzlich `admin`, frische Re-Auth und der
+  eingetippte Name des Ziels.
+- **Eigene Request-Allowlist:** Eine Aktion bekommt einen HTTP-Client, der nur ihre `requests` kennt.
+  Die `collect`-Regeln gelten nicht.
+- **Läufe:** je Instanz, Aktion und Ziel höchstens einer gleichzeitig; Fortschritt per SSE; Ergebnis und
+  Fehlercode im Audit-Log (`action.run`). Fehler meldet die Aktion per `PluginHttpError` oder Exception;
+  gespeichert wird nur der Code, nie die Nachricht.
+- **Web:** Widgets bekommen `props.actions`. `available(instanceId)` liefert die Aktionen, die
+  freigeschaltet sind und die die eigene Rolle erlaubt; `run(...)` übernimmt Bestätigung, Re-Auth und
+  Warten auf das Ergebnis.
+
 ## Web-Teil
 
 ```ts

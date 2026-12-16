@@ -46,7 +46,7 @@ export async function getJson<S extends z.ZodMiniType>(path: string, schema: S):
 
 /** Sends a state-changing request with the CSRF token and validates the answer. */
 export async function sendJson<S extends z.ZodMiniType>(
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   schema: S,
   body?: unknown,

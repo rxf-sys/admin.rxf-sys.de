@@ -201,6 +201,11 @@ export class Scheduler {
     return last !== undefined && this.#deps.now() - last < WATCH_GRACE_MS;
   }
 
+  /** Runs the instance's idle collectors now, e.g. after an action changed something (ADR 0003). */
+  refresh(instanceId: string): void {
+    this.#pullForward(instanceId);
+  }
+
   /** A viewer arrived: run now instead of waiting for the background interval. */
   #pullForward(instanceId: string): void {
     const runtime = this.#runtimes.get(instanceId);

@@ -31,6 +31,10 @@ export {
   type TlsProbe,
 } from './net.ts';
 export {
+  type ActionContext,
+  type ActionDefinition,
+  type ActionResult,
+  type ActionTarget,
   type Capability,
   type CapabilityStatus,
   type Collector,
