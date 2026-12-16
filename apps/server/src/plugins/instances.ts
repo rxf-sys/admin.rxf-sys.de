@@ -169,7 +169,6 @@ export class InstanceStore {
     this.#db.delete(pluginInstances).where(eq(pluginInstances.id, row.id)).run();
   }
 
-  /** Full config including decrypted secrets, for the plugin call that needs it. */
   /** Action ids an admin enabled; unknown ids (a plugin dropped an action) are simply never offered. */
   enabledActions(row: InstanceRow): string[] {
     const parsed = JSON.parse(row.actionsJson) as unknown;
@@ -185,6 +184,7 @@ export class InstanceStore {
       .get() as InstanceRow;
   }
 
+  /** Full config including decrypted secrets, for the plugin call that needs it. */
   runtimeConfig(row: InstanceRow): { config: Record<string, unknown>; secretValues: Record<string, string> } {
     const secretValues = this.#storedSecrets(row.id);
     return { config: { ...(JSON.parse(row.configJson) as Record<string, unknown>), ...secretValues }, secretValues };

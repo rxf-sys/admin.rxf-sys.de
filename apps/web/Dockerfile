@@ -13,6 +13,10 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @rxf/web build
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+# Alpine security fixes newer than the pinned base (the image job fails on fixable HIGH/CRITICAL findings).
+# OS_UPGRADE=0 only for local builds without access to the Alpine mirrors.
+ARG OS_UPGRADE=1
+RUN if [ "$OS_UPGRADE" = 1 ]; then apk upgrade --no-cache; fi
 ENV XDG_CONFIG_HOME=/tmp/caddy-config \
   XDG_DATA_HOME=/tmp/caddy-data
 COPY infrastructure-v2/Caddyfile /etc/caddy/Caddyfile
