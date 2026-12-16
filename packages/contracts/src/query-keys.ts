@@ -6,6 +6,8 @@ export const queryKeys = {
   instances: ['instances'] as const,
   catalog: ['catalog'] as const,
   entities: (instanceId: string, kind = 'all') => ['entities', instanceId, kind] as const,
+  actions: (instanceId: string) => ['instances', instanceId, 'actions'] as const,
+  actionRun: (runId: string) => ['action-runs', runId] as const,
   metricSeries: (entityId: number) => ['metrics', 'series', entityId] as const,
   metricPoints: (seriesId: number, from: number, to: number) => ['metrics', 'points', seriesId, from, to] as const,
 };

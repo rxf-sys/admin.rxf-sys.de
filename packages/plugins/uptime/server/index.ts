@@ -149,4 +149,31 @@ export default defineServerPlugin({
   },
 
   collectors: collectorsFor,
+
+  actions: [
+    {
+      id: 'check.run',
+      label: { de: 'Jetzt prüfen', en: 'Check now' },
+      description: {
+        de: 'Führt die Prüfung sofort aus und aktualisiert danach alle Prüfungen der Instanz.',
+        en: 'Runs the check right away and then refreshes all checks of the instance.',
+      },
+      risk: 'low',
+      role: 'operator',
+      target: 'Service',
+      // The same reads as the collector: a check only ever fetches its own URL.
+      requests: [
+        { method: 'GET', path: '/**' },
+        { method: 'HEAD', path: '/**' },
+      ],
+      timeoutMs: 35_000,
+      async run(ctx, target) {
+        const check = ctx.config.checks.find((c) => c.name === target?.externalId);
+        if (!check) throw new Error('the check is no longer configured');
+        const outcome = await probe(ctx, check);
+        ctx.refresh();
+        return { message: outcome.reason ? `${outcome.reason}: ${outcome.message}` : outcome.message };
+      },
+    },
+  ],
 });

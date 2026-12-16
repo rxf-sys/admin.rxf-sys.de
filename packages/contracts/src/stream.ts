@@ -18,6 +18,13 @@ export const streamEventData = {
     status: z.enum(['draft', 'active', 'paused', 'deleted']),
     health: instanceHealth,
   }),
+  /** Progress or outcome of an action run; the browser fetches the run for details. */
+  action: z.object({
+    runId: z.string(),
+    instanceId: z.string(),
+    status: z.enum(['running', 'succeeded', 'failed']),
+    progress: z.number(),
+  }),
   session: z.object({ revoked: z.literal(true) }),
   resync: z.object({}),
 };

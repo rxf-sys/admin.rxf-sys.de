@@ -68,4 +68,5 @@ export const testResultResponse = z.object({
 });
 
 export type InstanceResponse = z.infer<typeof instanceResponse>;
+export type InstanceListResponse = z.infer<typeof instanceListResponse>;
 export type TestResultResponse = z.infer<typeof testResultResponse>;

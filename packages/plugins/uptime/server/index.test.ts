@@ -500,3 +500,30 @@ describe('review follow-ups', () => {
     expect(parse({ type: 'icmp', name: 'v6', host: 'fd00::1' })).toBe(true);
   });
 });
+
+describe('check.run action', () => {
+  const action = plugin.actions?.find((a) => a.id === 'check.run');
+  const target = (name: string) => ({ kind: 'Service' as const, externalId: name, name, attrs: {} });
+
+  it('is a low-risk operator action on a check', () => {
+    expect(action).toMatchObject({ risk: 'low', role: 'operator', target: 'Service' });
+  });
+
+  it('probes the check, refreshes the instance and reports the outcome', async () => {
+    let refreshed = 0;
+    const checks: UptimeCheck[] = [
+      { name: 'web', url: 'http://a.lan/' },
+      { type: 'tcp', name: 'ssh', host: 'b.lan', port: 22 },
+    ];
+    const base = ctx(checks, async () => ({ status: 200, durationMs: 7 }), {
+      tcp: async () => {
+        throw new PluginHttpError('CONNECTION_REFUSED', 'refused');
+      },
+    });
+    const context = { ...base, progress() {}, refresh: () => refreshed++ };
+    expect(await action?.run(context, target('web'), {})).toEqual({ message: 'HTTP 200, 7 ms' });
+    expect(await action?.run(context, target('ssh'), {})).toEqual({ message: 'CONNECTION_REFUSED: refused' });
+    expect(refreshed).toBe(2);
+    await expect(action?.run(context, target('gone'), {})).rejects.toThrow('no longer configured');
+  });
+});

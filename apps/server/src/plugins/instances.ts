@@ -170,6 +170,21 @@ export class InstanceStore {
   }
 
   /** Full config including decrypted secrets, for the plugin call that needs it. */
+  /** Action ids an admin enabled; unknown ids (a plugin dropped an action) are simply never offered. */
+  enabledActions(row: InstanceRow): string[] {
+    const parsed = JSON.parse(row.actionsJson) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  }
+
+  setEnabledActions(row: InstanceRow, ids: readonly string[]): InstanceRow {
+    return this.#db
+      .update(pluginInstances)
+      .set({ actionsJson: JSON.stringify([...new Set(ids)].sort()), updatedAt: this.#now() })
+      .where(eq(pluginInstances.id, row.id))
+      .returning()
+      .get() as InstanceRow;
+  }
+
   runtimeConfig(row: InstanceRow): { config: Record<string, unknown>; secretValues: Record<string, string> } {
     const secretValues = this.#storedSecrets(row.id);
     return { config: { ...(JSON.parse(row.configJson) as Record<string, unknown>), ...secretValues }, secretValues };

@@ -1,6 +1,8 @@
 import { healthResponse } from '@rxf/contracts';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
+import { registerActionRoutes } from './actions/routes.ts';
+import { ActionRunner } from './actions/runner.ts';
 import { loadCommonPasswords } from './auth/passwords.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { resolveSession } from './auth/sessions.ts';
@@ -93,6 +95,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
     enabled: collectors,
   });
   registerPluginRoutes(app, { db, store, host, scheduler, entities, bus, now });
+  const runner = new ActionRunner({ db, instances: store, scheduler, bus, log: app.log, now });
+  registerActionRoutes(app, { db, store, host, entities, runner, now });
+  app.addHook('onReady', async () => {
+    const interrupted = runner.markInterrupted();
+    if (interrupted > 0) app.log.warn({ interrupted }, 'action runs from the last process marked as interrupted');
+  });
+  app.addHook('onClose', async () => {
+    await runner.stopAll();
+  });
   registerDataRoutes(app, { database: options.database, entities, now });
   registerStreamRoutes(app, {
     db,
