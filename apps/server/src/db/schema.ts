@@ -141,6 +141,8 @@ export const pluginInstances = sqliteTable('plugin_instances', {
   configJson: text('config_json').notNull(),
   /** Ids of the actions an admin enabled for this instance; actions are off by default (ADR 0001 §5). */
   actionsJson: text('actions_json').notNull().default('[]'),
+  /** Certificates an admin trusted for `tofu` targets, by origin (ADR 0008, T10). Never secrets: hashes only. */
+  tlsPinsJson: text('tls_pins_json').notNull().default('{}'),
   createdBy: integer('created_by'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),

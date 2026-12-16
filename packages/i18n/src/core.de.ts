@@ -98,6 +98,14 @@ export const coreDe = {
   'dashboard.paused': 'Pausiert',
   'dashboard.failing': 'Abfragen schlagen fehl',
   'dashboard.breakerOpen': 'Abfragen ausgesetzt, neuer Versuch folgt automatisch',
+  'dashboard.certificateChanged': 'Zertifikat hat sich geändert, Abfragen gestoppt',
+  'trust.open': 'Zertifikat prüfen',
+  'trust.title': 'Zertifikat von {name} prüfen',
+  'trust.intro':
+    'Das Gerät zeigt ein anderes Zertifikat als das gespeicherte. Vertraue ihm nur, wenn du den Wechsel selbst veranlasst hast, etwa durch ein Update oder ein neues Zertifikat.',
+  'trust.checking': 'Verbindung wird geprüft …',
+  'trust.none': 'Kein neues Zertifikat zum Bestätigen gefunden.',
+  'trust.close': 'Schließen',
   'dashboard.widgetError': 'Dieses Widget konnte nicht geladen werden.',
   'dashboard.unknownPlugin': 'Für dieses Plugin gibt es noch keine Widgets.',
   'onboarding.title': 'Integration hinzufügen',
@@ -175,6 +183,8 @@ export const coreDe = {
   'error.TARGET_INVALID': 'Das Ziel passt nicht zu dieser Aktion.',
   'error.INVALID_STATE': 'Die Integration ist gerade nicht aktiv.',
   'error.FORBIDDEN': 'Deine Rolle erlaubt das nicht.',
+  'error.CERTIFICATE_CHANGED': 'Das Gerät zeigt inzwischen ein anderes Zertifikat. Prüfe die Verbindung erneut.',
+  'error.NOT_PINNABLE': 'Für dieses Ziel speichert der Kern keine Zertifikate.',
   'error.generic': 'Das hat nicht geklappt. Bitte versuche es noch einmal.',
 } as const;
 

@@ -15,10 +15,19 @@ export const tlsSettings = z.object({
 
 export type TlsSettings = z.infer<typeof tlsSettings>;
 
+/**
+ * Trust on first use, kept by the core (ADR 0008, T10): the connection test shows the certificate, an admin
+ * confirms it with a re-authentication, and the core pins it for this origin. Until then the system trust
+ * store applies, so a self-signed device fails with `TLS_SELF_SIGNED` and its certificate can be shown.
+ */
+export interface TofuTls {
+  mode: 'tofu';
+}
+
 /** One allowed peer: an origin (`scheme://host:port`) plus its TLS settings. */
 export interface Target {
   origin: string;
-  tls: TlsSettings;
+  tls: TlsSettings | TofuTls;
 }
 
 /**

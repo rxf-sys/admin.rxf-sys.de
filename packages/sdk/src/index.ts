@@ -44,7 +44,16 @@ export {
   type MetricInput,
   type PluginContext,
   type PluginLogger,
+  type SelectOption,
   type ServerPlugin,
   type TestResult,
 } from './plugin.ts';
-export { originOf, type Target, type TlsMode, type TlsSettings, tlsModes, tlsSettings } from './targets.ts';
+export {
+  originOf,
+  type Target,
+  type TlsMode,
+  type TlsSettings,
+  type TofuTls,
+  tlsModes,
+  tlsSettings,
+} from './targets.ts';

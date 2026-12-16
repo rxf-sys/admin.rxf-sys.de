@@ -45,6 +45,8 @@ interface Runtime {
   failures: number;
   /** Set while the circuit is open; the first run after it is the half-open trial. */
   openUntil: number | null;
+  /** Set when a pinned certificate changed; nothing runs until the instance restarts. */
+  halted: boolean;
   breakerMs: number;
   trialRunning: boolean;
   health: InstanceHealth;
@@ -131,7 +133,7 @@ export class Scheduler {
     this.#removeOrphans(row.id, collectors);
     if (collectors.length === 0) return;
     const timeoutMs = Math.min(Math.max(...collectors.map((c) => c.timeoutMs)), HTTP_TIMEOUT_CAP_MS);
-    const targets = plugin.targets(config);
+    const targets = this.#deps.instances.targets(plugin, row, config);
     const allowBlockedAddresses = plugin.allowBlockedAddresses?.(config) ?? false;
     const runtime: Runtime = {
       row,
@@ -145,6 +147,7 @@ export class Scheduler {
       collectors: collectors.map((def) => ({ def, timer: null, running: false })),
       failures: 0,
       openUntil: null,
+      halted: false,
       breakerMs: BREAKER_FIRST_MS,
       trialRunning: false,
       health: 'ok',
@@ -209,7 +212,7 @@ export class Scheduler {
   /** A viewer arrived: run now instead of waiting for the background interval. */
   #pullForward(instanceId: string): void {
     const runtime = this.#runtimes.get(instanceId);
-    if (!runtime || runtime.openUntil !== null) return;
+    if (!runtime || runtime.openUntil !== null || runtime.halted) return;
     for (const state of runtime.collectors) {
       if (state.running || !state.timer) continue;
       clearTimeout(state.timer);
@@ -218,7 +221,7 @@ export class Scheduler {
   }
 
   #schedule(runtime: Runtime, state: CollectorState, delayMs: number): void {
-    if (this.#runtimes.get(runtime.row.id) !== runtime) return;
+    if (this.#runtimes.get(runtime.row.id) !== runtime || runtime.halted) return;
     state.timer = setTimeout(() => {
       state.timer = null;
       void this.#run(runtime, state);
@@ -248,6 +251,11 @@ export class Scheduler {
       delay = this.#succeeded(runtime, state);
     } catch (error) {
       if (runtime.controller.signal.aborted) return;
+      if (error instanceof PluginHttpError && error.code === 'TLS_PIN_MISMATCH') {
+        state.running = false;
+        if (trial) runtime.trialRunning = false;
+        return this.#halt(runtime);
+      }
       delay = this.#failed(runtime, state, error);
     } finally {
       state.running = false;
@@ -335,8 +343,26 @@ export class Scheduler {
     if (kinds.length > 0) this.#deps.bus.publish('entities', { instanceId, kinds, version: this.#deps.now() });
   }
 
+  /**
+   * A pinned certificate changed (ADR 0008, T10): no more runs until an admin trusts the new one, which
+   * restarts the instance. Retrying would only hammer a device that may be impersonated.
+   */
+  #halt(runtime: Runtime): void {
+    for (const state of runtime.collectors) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = null;
+    }
+    runtime.halted = true;
+    this.#deps.log.warn(
+      { instanceId: runtime.row.id, code: 'TLS_PIN_MISMATCH' },
+      'certificate changed, collectors stopped',
+    );
+    this.#setHealth(runtime, 'certificate-changed');
+  }
+
   #setHealth(runtime: Runtime, health: InstanceHealth): void {
-    if (runtime.health === health) return;
+    // A run that finishes after the halt must not hide the changed certificate.
+    if (runtime.health === health || (runtime.halted && health !== 'certificate-changed')) return;
     runtime.health = health;
     this.#publishInstance(runtime);
   }

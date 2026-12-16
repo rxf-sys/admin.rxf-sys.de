@@ -887,3 +887,69 @@ describe('action dialog for risky actions', () => {
     await waitFor(() => expect(done).toHaveBeenCalledWith(null));
   });
 });
+
+describe('changed certificates', () => {
+  const certificate = {
+    origin: 'https://pve.lan:8006',
+    leafSha256: 'ab'.repeat(32),
+    spkiSha256: 'cd'.repeat(32),
+    subject: 'CN=pve',
+    issuer: 'CN=pve',
+    subjectAltName: null,
+    validTo: 'Jan  1 00:00:00 2030 GMT',
+    trusted: false,
+    pinnable: true,
+  };
+
+  beforeEach(() => {
+    on('GET', '/api/instances', { instances: [instance('active', 'certificate-changed')] });
+    on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [] });
+    on('GET', `/api/instances/${INSTANCE_ID}/actions`, { actions: [] });
+    on('POST', '/api/stream/watch', { ok: true });
+  });
+
+  it('tells everyone, and lets admins review and trust the new certificate', async () => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, {
+      ok: false,
+      capabilities: [{ id: 'read', status: 'failed', code: 'TLS_PIN_MISMATCH' }],
+      tls: [certificate, { ...certificate, origin: 'https://other:1', leafSha256: 'ef'.repeat(32), pinnable: false }],
+    });
+    on('POST', `/api/instances/${INSTANCE_ID}/trust`, instance('active'));
+    renderAt('/');
+    expect(await screen.findByText('Zertifikat hat sich geändert, Abfragen gestoppt')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zertifikat prüfen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Zertifikat von Dienste prüfen' });
+    expect(await within(dialog).findByText('Zertifikat von https://pve.lan:8006')).toBeTruthy();
+    expect(within(dialog).queryByText('Zertifikat von https://other:1')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Diesem Zertifikat vertrauen' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === `POST /api/instances/${INSTANCE_ID}/trust`)?.body).toEqual({
+        origin: 'https://pve.lan:8006',
+        leafSha256: 'ab'.repeat(32),
+      }),
+    );
+  });
+
+  it('reports when nothing new is there to trust, and an error from the server', async () => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: true, capabilities: [] });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Zertifikat prüfen' }));
+    expect(await screen.findByText('Kein neues Zertifikat zum Bestätigen gefunden.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: false, capabilities: [], tls: [certificate] });
+    on('POST', `/api/instances/${INSTANCE_ID}/trust`, () => fail(409, 'CERTIFICATE_CHANGED'));
+    fireEvent.click(screen.getByRole('button', { name: 'Zertifikat prüfen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Diesem Zertifikat vertrauen' }));
+    expect(await screen.findByText(/inzwischen ein anderes Zertifikat/)).toBeTruthy();
+  });
+
+  it('offers no review to viewers', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    renderAt('/');
+    expect(await screen.findByText('Zertifikat hat sich geändert, Abfragen gestoppt')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zertifikat prüfen' })).toBeNull();
+  });
+});
