@@ -44,6 +44,11 @@ function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): 
         void queryClient.invalidateQueries({ queryKey: ['instances'] });
       }
       return;
+    case 'action': {
+      const event = streamEventData.action.safeParse(data);
+      if (event.success) void queryClient.invalidateQueries({ queryKey: ['action-runs', event.data.runId] });
+      return;
+    }
     case 'session':
       // The server ended the session: drop what it could see, as a manual logout does, and reload the
       // session, which sends the tab to the sign-in screen.
@@ -57,7 +62,7 @@ function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): 
   }
 }
 
-const EVENT_TYPES = ['entities', 'metrics', 'instance', 'session', 'resync'] as const;
+const EVENT_TYPES = ['entities', 'metrics', 'instance', 'action', 'session', 'resync'] as const;
 
 type Register = (instanceId: string, visible: boolean) => void;
 const WatchContext = createContext<Register>(() => {});

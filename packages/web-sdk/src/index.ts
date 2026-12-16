@@ -1,4 +1,6 @@
 import type {
+  ActionRunResponse,
+  ActionSummary,
   EntityKind,
   EntityResponse,
   MetricPointsResponse,
@@ -23,10 +25,26 @@ export interface DataAccess {
   points(seriesId: number, range: { from: number; to: number }): Promise<MetricPointsResponse>;
 }
 
+/**
+ * Plugin actions as widgets see them (ADR 0003). The core asks for confirmation, a re-authentication and the
+ * typed target name where the risk demands it; widgets only offer the button.
+ */
+export interface ActionAccess {
+  /** Actions of the instance that are enabled and allowed for the signed-in role. */
+  available(instanceId: string): Promise<ActionSummary[]>;
+  /** Runs one action and resolves with the finished run, or null when the person cancelled. */
+  run(
+    instanceId: string,
+    action: ActionSummary,
+    target: { entityId: number; name: string } | null,
+  ): Promise<ActionRunResponse | null>;
+}
+
 export interface WidgetProps {
   instanceId: string;
   size: WidgetSize;
   data: DataAccess;
+  actions: ActionAccess;
   locale: Locale;
 }
 

@@ -18,6 +18,7 @@ import { t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
 import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
+import { ManageActions, useActionAccess } from './actions.tsx';
 import styles from './dashboard.module.css';
 
 /** True while the element is on screen; `seen` stays true once it was, so code is loaded only once. */
@@ -68,8 +69,9 @@ function healthNote(instance: InstanceResponse): string | null {
 }
 
 /** The widgets of one instance; plugin code loads only when the frame first scrolls into view (ADR 0003). */
-function InstanceWidgets({ instance }: { instance: InstanceResponse }) {
+function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; isAdmin: boolean }) {
   const { ref, visible, seen } = useInView<HTMLElement>();
+  const actions = useActionAccess();
   useWatch(instance.id, visible && instance.status === 'active');
   const plugin = useQuery({
     queryKey: ['web-plugin', instance.pluginId],
@@ -90,6 +92,7 @@ function InstanceWidgets({ instance }: { instance: InstanceResponse }) {
             {note}
           </span>
         ) : null}
+        {isAdmin ? <ManageActions instanceId={instance.id} name={instance.name} /> : null}
       </header>
       {plugin.data === null ? <p className={ui.muted}>{t('dashboard.unknownPlugin')}</p> : null}
       {widgets.map(([widgetId, definition]) => {
@@ -99,7 +102,7 @@ function InstanceWidgets({ instance }: { instance: InstanceResponse }) {
             <h3 className={styles.widgetTitle}>{definition.title.de}</h3>
             <WidgetBoundary>
               <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-                <Widget instanceId={instance.id} size="L" data={dataAccess} locale="de" />
+                <Widget instanceId={instance.id} size="L" data={dataAccess} actions={actions} locale="de" />
               </Suspense>
             </WidgetBoundary>
           </div>
@@ -142,7 +145,7 @@ export function DashboardPage({ isAdmin }: { isAdmin: boolean }) {
       ) : null}
       <div className={styles.board}>
         {shown.map((instance) => (
-          <InstanceWidgets key={instance.id} instance={instance} />
+          <InstanceWidgets key={instance.id} instance={instance} isAdmin={isAdmin} />
         ))}
       </div>
     </>

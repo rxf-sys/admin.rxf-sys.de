@@ -101,3 +101,24 @@ test('onboarding: uptime check against the server itself; an empty board loads n
   expect(pluginScripts.length).toBeGreaterThan(0);
   expect(pluginScripts.every((path) => path.includes('/plugin-uptime-'))).toBe(true);
 });
+
+test('actions: an admin enables "check now" behind a re-authentication and runs it', async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByText('1 von 1 erreichbar')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Aktionen' }).click();
+  const manage = page.getByRole('dialog', { name: /Aktionen für/ });
+  await manage.getByRole('checkbox', { name: /Jetzt prüfen/ }).check();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'actions-manage');
+  await manage.getByRole('button', { name: 'Speichern' }).click();
+
+  // Enabling actions is a security setting: admin plus a fresh re-authentication (ADR 0003).
+  const reauth = page.getByRole('dialog', { name: 'Identität bestätigen' });
+  await reauth.getByLabel('Passwort', { exact: true }).fill(credentials().password);
+  await reauth.getByLabel('Code aus der App oder Backup-Code').fill(takeBackupCode());
+  await reauth.getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await expect(manage).toBeHidden();
+
+  await page.getByRole('button', { name: 'Dashboard-API jetzt prüfen' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /HTTP 200, \d+ ms/ })).toBeVisible({ timeout: 15_000 });
+});

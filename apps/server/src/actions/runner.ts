@@ -10,7 +10,7 @@ import {
   PluginHttpError,
   type ServerPlugin,
 } from '@rxf/sdk';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { recordAudit } from '../audit.ts';
 import type { Scheduler } from '../collect/scheduler.ts';
@@ -21,7 +21,7 @@ import type { InstanceRow, InstanceStore } from '../plugins/instances.ts';
 import type { EventBus } from '../stream/bus.ts';
 
 /** ADR 0003: long actions run as a job with progress and at most 5 minutes. */
-export const ACTION_TIMEOUT_MAX_MS = 5 * 60_000;
+const ACTION_TIMEOUT_MAX_MS = 5 * 60_000;
 const ACTION_TIMEOUT_DEFAULT_MS = 60_000;
 const HTTP_TIMEOUT_CAP_MS = 60_000;
 const MAX_MESSAGE = 200;
@@ -111,18 +111,6 @@ export class ActionRunner {
     const row = this.#deps.db.select().from(actionRuns).where(eq(actionRuns.id, runId)).get();
     if (!row) throw new AppError(404, 'ACTION_RUN_NOT_FOUND', 'There is no such action run');
     return runView(row);
-  }
-
-  /** The latest runs of one instance, newest first. */
-  recent(instanceId: string, limit = 20): ActionRunResponse[] {
-    return this.#deps.db
-      .select()
-      .from(actionRuns)
-      .where(eq(actionRuns.instanceId, instanceId))
-      .orderBy(desc(actionRuns.startedAt))
-      .limit(limit)
-      .all()
-      .map(runView);
   }
 
   start(input: StartRun): ActionRunResponse {
