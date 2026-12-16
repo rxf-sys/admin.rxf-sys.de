@@ -12,6 +12,14 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @rxf/web build
 
+# Caddy from source with current Go and dependencies (owner decision 16.12.2026): the official 2.11.9 binary
+# links x/net, stdlib and compress versions with known vulnerabilities. go.mod and go.sum pin every module.
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS caddy
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+WORKDIR /src
+COPY infrastructure-v2/caddy/go.mod infrastructure-v2/caddy/go.sum infrastructure-v2/caddy/main.go ./
+RUN go mod download && go mod verify && go build -trimpath -ldflags "-s -w" -o /out/caddy .
+
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 # Alpine security fixes newer than the pinned base (the image job fails on fixable HIGH/CRITICAL findings).
 # OS_UPGRADE=0 only for local builds without access to the Alpine mirrors.
@@ -19,6 +27,7 @@ ARG OS_UPGRADE=1
 RUN if [ "$OS_UPGRADE" = 1 ]; then apk upgrade --no-cache; fi
 ENV XDG_CONFIG_HOME=/tmp/caddy-config \
   XDG_DATA_HOME=/tmp/caddy-data
+COPY --from=caddy /out/caddy /usr/bin/caddy
 COPY infrastructure-v2/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /repo/apps/web/dist /srv
 RUN rm -f /srv/.vite/manifest.json && rmdir /srv/.vite

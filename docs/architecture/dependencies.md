@@ -116,7 +116,8 @@ CSS-Übergänge; `motion` lädt mit dem ersten Chunk, der es braucht
 | osv-scanner | Lückenscan des Lockfiles | Apache-2.0 |
 | Trivy | Image-Scan | Apache-2.0 |
 | cosign | Image-Signatur und -Prüfung (ADR 0009, Option B) | Apache-2.0 |
-| Caddy 2 (Image) | Frontend ausliefern, `/api` proxyen, Sicherheits-Header | Apache-2.0 |
+| Caddy 2 (Image als Basis, Binary aus dem Quellcode gebaut: `infrastructure-v2/caddy`) | Frontend ausliefern, `/api` proxyen, Sicherheits-Header | Apache-2.0 |
+| Go 1.27 (Image `golang`, nur Build-Stage) | baut Caddy mit aktuellen Abhängigkeiten (Owner-Entscheidung 16.12.2026) | BSD-3-Clause |
 | Node 26 (Image) | Laufzeit `server` | MIT |
 | iputils-ping (Debian-Paket im Server-Image) | Ping-Checks des Uptime-Plugins, ohne setuid über ICMP-Datagram-Sockets (Owner-Entscheidung 19.11.2026) | GPL-2.0-or-later / BSD-3-Clause |
 

@@ -48,10 +48,13 @@ Weitere Schutzmaßnahmen aus Phase 4:
 
 | Befund | Wo | Gültig bis | Begründung |
 |---|---|---|---|
-| GHSA-fc5q-39xc-vjpf (picomatch ReDoS) | `osv-scanner.toml` | 17.12.2026 | nur Dev-/Build-Werkzeuge, Muster aus eigener Konfiguration |
-| CVE-2026-78661 (golang.org/x/net/html DoS) | `.trivyignore.yaml` | 19.12.2026 | im Caddy-Binary; Caddy verarbeitet bei uns kein HTML; kein Caddy-Release mit Fix |
+| GHSA-fc5q-39xc-vjpf (picomatch ReDoS) | `osv-scanner.toml` | 16.01.2027 | nur Dev-/Build-Werkzeuge, Muster aus eigener Konfiguration; am 16.12.2026 um 30 Tage verlängert, es gibt noch keine Version mit Fix |
 
 Läuft ein Eintrag ab, wird der jeweilige CI-Job wieder rot.
+
+Seit 16.12.2026 baut das Web-Image Caddy selbst (`infrastructure-v2/caddy`, Go 1.27.5, aktuelle `x/net` und
+`compress`), weil das offizielle Caddy-Binary bekannte Lücken in Go-Bibliotheken enthielt. Damit entfällt die
+Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 
 ## ASVS 5 (Level 2), Stand je Kapitel
 
