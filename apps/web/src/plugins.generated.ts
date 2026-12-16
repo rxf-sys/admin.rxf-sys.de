@@ -3,5 +3,6 @@ import type { WebPlugin } from '@rxf/web-sdk';
 
 /** Only dynamic imports: plugin code never lands in the entry chunk (ADR 0003, checked in CI). */
 export const webPluginRegistry: Readonly<Record<string, () => Promise<{ default: WebPlugin }>>> = {
+  'proxmox-ve': () => import('@rxf/plugin-proxmox-ve/web'),
   'uptime': () => import('@rxf/plugin-uptime/web'),
 };

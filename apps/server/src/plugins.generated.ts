@@ -8,6 +8,10 @@ export interface RegisteredPlugin {
 
 export const pluginRegistry: readonly RegisteredPlugin[] = [
   {
+    manifest: {"id":"proxmox-ve","name":{"de":"Proxmox VE","en":"Proxmox VE"},"description":{"de":"Knoten, VMs, Container und Speicher eines Proxmox-VE-Servers: Status und Auslastung.","en":"Nodes, VMs, containers and storage of a Proxmox VE server: status and load."},"version":"0.1.0","core":"^2.0.0","icon":"server","category":"virtualization","multiInstance":true,"docs":"docs/integrations/proxmox-ve.md"},
+    load: () => import('@rxf/plugin-proxmox-ve/server'),
+  },
+  {
     manifest: {"id":"uptime","name":{"de":"Uptime","en":"Uptime"},"description":{"de":"Eigene Prüfungen per HTTP(S): Erreichbarkeit, Antwortzeit und Zertifikat.","en":"Own HTTP(S) checks: reachability, response time and certificate."},"version":"0.1.0","core":"^2.0.0","icon":"activity","category":"monitoring","multiInstance":false,"docs":"docs/integrations/uptime.md"},
     load: () => import('@rxf/plugin-uptime/server'),
   },
