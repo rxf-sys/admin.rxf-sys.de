@@ -114,6 +114,42 @@
   text-align: right;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.actionButton {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.actionButton[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.actionResult {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.actionResult:empty {
+  display: none;
+}
+
 @media (max-width: 520px) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;

@@ -3,6 +3,11 @@ import type { Locale } from '@rxf/web-sdk';
 
 /** Catalog of the Proxmox VE web part, German first like the core (packages/i18n). */
 const de = {
+  'action.for': '{action}: {name}',
+  'action.running': 'Läuft …',
+  'action.done': 'Erledigt',
+  'action.failed': 'Fehlgeschlagen',
+  'action.failedCode': 'Fehlgeschlagen ({code})',
   'widget.loading': 'Wird geladen …',
   'widget.error': 'Die Daten konnten nicht geladen werden.',
   'widget.empty': 'Noch keine Daten. Die erste Abfrage läuft gleich.',
@@ -52,6 +57,11 @@ const de = {
 } as const;
 
 const en: Translation<typeof de> = {
+  'action.for': '{action}: {name}',
+  'action.running': 'Running …',
+  'action.done': 'Done',
+  'action.failed': 'Failed',
+  'action.failedCode': 'Failed ({code})',
   'widget.loading': 'Loading …',
   'widget.error': 'The data could not be loaded.',
   'widget.empty': 'No data yet. The first query runs shortly.',

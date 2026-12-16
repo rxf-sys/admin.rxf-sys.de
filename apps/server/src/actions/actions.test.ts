@@ -106,6 +106,26 @@ const fixture = defineServerPlugin({
         }),
     },
     {
+      id: 'coded.thing',
+      label: { de: 'Code', en: 'Code' },
+      risk: 'low',
+      role: 'operator',
+      target: null,
+      run: async () => {
+        throw Object.assign(new Error('task said no'), { code: 'TASK_FAILED' });
+      },
+    },
+    {
+      id: 'odd.thing',
+      label: { de: 'Seltsam', en: 'Odd' },
+      risk: 'low',
+      role: 'operator',
+      target: null,
+      run: async () => {
+        throw Object.assign(new Error('x'), { code: 'not a code; DROP TABLE' });
+      },
+    },
+    {
       id: 'broken.thing',
       label: { de: 'Kaputt', en: 'Broken' },
       risk: 'low',
@@ -275,7 +295,12 @@ describe('plugin actions', () => {
       status: 'failed',
       errorCode: 'CONNECTION_REFUSED',
     });
-    const audit = audits('action.run').at(-1);
+    await enable('slow.thing', 'broken.thing', 'coded.thing', 'odd.thing');
+    expect(await finished((await run('coded.thing')).json().id)).toMatchObject({ errorCode: 'TASK_FAILED' });
+    expect(await finished((await run('odd.thing')).json().id)).toMatchObject({ errorCode: 'ACTION_FAILED' });
+    const audit = audits('action.run').find(
+      (row) => row.detailsJson.includes('broken.thing') && row.result === 'failure',
+    );
     expect(audit?.result).toBe('failure');
     expect(audit?.detailsJson).not.toContain('token abc');
   });

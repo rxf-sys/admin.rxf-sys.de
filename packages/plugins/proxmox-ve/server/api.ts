@@ -21,8 +21,12 @@ const envelope = z.object({ data: z.unknown() });
  * GET on `/api2/json…` with the API token (`PVEAPIToken=id=secret`, docs/integrations/proxmox-ve.md). Status
  * codes become stable error codes; the response body never reaches a message or the log.
  */
-export async function pveGet(ctx: Ctx, path: string, timeoutMs = 10_000): Promise<unknown> {
-  const res = await ctx.http.request('GET', `${originOfConfig(ctx.config)}/api2/json${path}`, {
+export function pveGet(ctx: Ctx, path: string, timeoutMs = 10_000): Promise<unknown> {
+  return pveRequest(ctx, 'GET', path, timeoutMs);
+}
+
+export async function pveRequest(ctx: Ctx, method: 'GET' | 'POST', path: string, timeoutMs = 10_000): Promise<unknown> {
+  const res = await ctx.http.request(method, `${originOfConfig(ctx.config)}/api2/json${path}`, {
     headers: { authorization: `PVEAPIToken=${ctx.config.tokenId}=${ctx.secrets.tokenSecret ?? ''}` },
     timeoutMs,
     signal: ctx.signal,

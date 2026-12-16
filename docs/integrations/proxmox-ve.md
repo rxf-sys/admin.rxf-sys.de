@@ -293,3 +293,30 @@ Herunterfahren, Neustart, Hart-Stopp (`high`, nur Admin). Eine Snapshot-Aktion g
   401/403/596-Antworten. Aufzeichnungen vom echten Knoten können sie später ersetzen.
 - **Offen:** RRD-Diagramme, Gast-IPs, Tasks, Backup-Lücken, HA-Status und SMART folgen mit den
   Detailseiten (Phase 6).
+
+## Umsetzung in Phase 5.3b (17.12.2026)
+
+- **Aktionen** (Owner-Entscheidungen 16.12.2026), jeweils für einen Gast:
+
+  | Aktion | Risiko | Rolle | Zeitlimit |
+  |---|---|---|---|
+  | `guest.start` Starten | low | operator | 2 min |
+  | `guest.shutdown` Herunterfahren | medium | operator | 5 min |
+  | `guest.reboot` Neu starten | medium | operator | 5 min |
+  | `guest.stop` Hart stoppen | high (Re-Auth und eingetippter Gastname) | admin | 1 min |
+
+  Eine Snapshot-Aktion gibt es nicht.
+- **Ablauf:** `POST …/{qemu|lxc}/{vmid}/status/{befehl}`, dann alle 2 s `GET …/tasks/{upid}/status`, bis
+  PVE `stopped` meldet. Erfolg gibt es nur bei `exitstatus` `OK`, sonst `TASK_FAILED`. Die UPID wird
+  geprüft und im Pfad codiert; den Knoten für die Abfrage liefert die UPID.
+- **Daten aus dem Collector:** Knoten, Typ und VMID stammen aus der Entität. Ist der Knoten des Gasts
+  offline, verweigert die Aktion den Lauf mit `NODE_OFFLINE`, ohne PVE zu fragen.
+- **Allowlist je Aktion:** nur der eigene `POST`-Pfad (QEMU und LXC) und die Task-Abfrage.
+- **Rechte:** Für Aktionen braucht das Token `VM.PowerMgmt` auf `/vms` (eigene Rolle `RxfGuestPower`, für
+  Benutzer und Token). Der Verbindungstest zeigt das als Fähigkeit `power`. `VM.PowerMgmt` gilt nicht
+  mehr als zu weites Recht; `VM.Snapshot` und andere Schreibrechte schon.
+- **Kern:** Ein Aktionslauf übernimmt jetzt den Fehlercode des Plugins (`TASK_FAILED`, `PERMISSION_DENIED`
+  und Ähnliche), wenn er dem Muster `[A-Z][A-Z0-9_]*` entspricht. Alles andere bleibt `ACTION_FAILED`.
+- **Web:** Das Widget „VMs und Container“ bietet je Gast die passenden, freigeschalteten Aktionen an:
+  laufend „Herunterfahren“, „Neu starten“ und „Hart stoppen“, gestoppt „Starten“. Bestätigung und Re-Auth
+  übernimmt der Kern.

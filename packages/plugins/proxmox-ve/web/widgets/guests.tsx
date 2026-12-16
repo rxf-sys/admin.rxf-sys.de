@@ -1,6 +1,6 @@
-import { type EntityResponse, queryKeys } from '@rxf/contracts';
-import type { Locale, WidgetProps } from '@rxf/web-sdk';
-import { useQuery } from '@tanstack/react-query';
+import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
+import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
 import styles from '../pve.module.css';
 import { percent, UsageMeter } from './usage.tsx';
@@ -15,7 +15,72 @@ function stateText(entity: EntityResponse, t: ReturnType<typeof translator>): st
     : t('state.unknown');
 }
 
-function GuestRow({ entity, locale }: { entity: EntityResponse; locale: Locale }) {
+/** Which power actions fit the guest's state; the server checks role and enablement again. */
+const FOR_STATE: Record<string, readonly string[]> = {
+  running: ['guest.shutdown', 'guest.reboot', 'guest.stop'],
+  stopped: ['guest.start'],
+  paused: ['guest.stop'],
+};
+
+function GuestActions({
+  entity,
+  available,
+  actions,
+  t,
+}: {
+  entity: EntityResponse;
+  available: readonly ActionSummary[];
+  actions: ActionAccess;
+  t: ReturnType<typeof translator>;
+}) {
+  const run = useMutation({
+    mutationFn: (action: ActionSummary) =>
+      actions.run(entity.instanceId, action, { entityId: entity.id, name: entity.name }),
+  });
+  if (entity.statusReason === 'NODE_OFFLINE') return null;
+  const fitting = (FOR_STATE[String(entity.attrs.state)] ?? [])
+    .map((id) => available.find((a) => a.id === id))
+    .filter((a): a is ActionSummary => a !== undefined);
+  if (fitting.length === 0) return null;
+  const outcome = run.isError
+    ? t('action.failed')
+    : run.data
+      ? run.data.status === 'succeeded'
+        ? t('action.done')
+        : t('action.failedCode', { code: run.data.errorCode ?? '' })
+      : '';
+  return (
+    <span className={styles.actions}>
+      {fitting.map((action) => (
+        <button
+          key={action.id}
+          type="button"
+          className={styles.actionButton}
+          disabled={run.isPending}
+          aria-label={t('action.for', { action: action.label.de, name: entity.name })}
+          onClick={() => run.mutate(action)}
+        >
+          {action.label.de}
+        </button>
+      ))}
+      <span className={styles.actionResult} role="status">
+        {run.isPending ? t('action.running') : outcome}
+      </span>
+    </span>
+  );
+}
+
+function GuestRow({
+  entity,
+  locale,
+  available,
+  actions,
+}: {
+  entity: EntityResponse;
+  locale: Locale;
+  available: readonly ActionSummary[];
+  actions: ActionAccess;
+}) {
   const t = translator(locale);
   const a = entity.attrs;
   const kind = a.type === 'lxc' ? 'type.lxc' : 'type.qemu';
@@ -39,13 +104,18 @@ function GuestRow({ entity, locale }: { entity: EntityResponse; locale: Locale }
           locale={locale}
         />
       </span>
+      <GuestActions entity={entity} available={available} actions={actions} t={t} />
     </li>
   );
 }
 
 /** VMs and containers: running first, then by name; status in words, CPU and RAM while running. */
-export default function GuestsWidget({ instanceId, data, locale }: WidgetProps) {
+export default function GuestsWidget({ instanceId, data, actions, locale }: WidgetProps) {
   const t = translator(locale);
+  const available = useQuery({
+    queryKey: queryKeys.availableActions(instanceId),
+    queryFn: () => actions.available(instanceId),
+  });
   const guests = useQuery({
     queryKey: queryKeys.entities(instanceId, 'Guest'),
     queryFn: () => data.entities(instanceId, 'Guest'),
@@ -62,7 +132,13 @@ export default function GuestsWidget({ instanceId, data, locale }: WidgetProps) 
       <p className={styles.summary}>{t('guests.summary', { running: running.length, total: guests.data.length })}</p>
       <ul className={styles.list}>
         {sorted.map((entity) => (
-          <GuestRow key={entity.id} entity={entity} locale={locale} />
+          <GuestRow
+            key={entity.id}
+            entity={entity}
+            locale={locale}
+            available={available.data ?? []}
+            actions={actions}
+          />
         ))}
       </ul>
     </div>
