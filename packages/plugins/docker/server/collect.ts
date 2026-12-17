@@ -9,6 +9,7 @@ import {
   HEALTH_IN_LIST,
   info,
   negotiate,
+  refuseRawSocket,
   stats,
   version,
 } from './api.ts';
@@ -42,7 +43,15 @@ function externalIdOf(c: Container): string {
 /** Whether a container may only be restarted by an admin (config, or the defaults). */
 export function isProtected(cfg: DockerConfig, name: string, compose: string | null): boolean {
   const list = cfg.protectedContainers ?? DEFAULT_PROTECTED;
-  return list.some((ref) => ref === name || (compose !== null && ref === compose));
+  const bare = name.replace(/^\//, '');
+  const service = compose?.split('/')[1] ?? null;
+  return list.some((ref) => {
+    if (ref.includes('/')) return ref === compose;
+    // A bare name also covers the compose service of that name and compose's generated names
+    // (`<project>-<service>-<n>`), so a stack without `container_name` stays protected.
+    const generated = /^(.+)[-_]\d+$/.exec(bare)?.[1] ?? '';
+    return ref === bare || ref === service || generated.endsWith(`-${ref}`) || generated.endsWith(`_${ref}`);
+  });
 }
 
 const EXIT = /^Exited \((-?\d+)\)/;
@@ -137,6 +146,8 @@ async function usageAll(ctx: Ctx, v: string, ids: string[]): Promise<Map<string,
 /** The engine as a host, then one guest per container with state, health and (optionally) usage. */
 export async function collectContainers(ctx: Ctx): Promise<CollectResult> {
   const { version: v } = await negotiate(ctx);
+  // Re-checked on every run: a proxy loosened after the connection test must not stay in use.
+  await refuseRawSocket(ctx, v);
   const now = ctx.now();
   const all = ctx.config.includeStopped !== false;
   const engine = version.safeParse(await dockerJson(ctx, '/version', v, 'PROXY_DENIED_VERSION'));

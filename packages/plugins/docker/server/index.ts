@@ -15,6 +15,7 @@ import {
   dockerRequest,
   negotiate,
   PROBE,
+  refuseRawSocket,
 } from './api.ts';
 import { collectContainers, isProtected } from './collect.ts';
 import { config, type DockerConfig, originOfConfig } from './config.ts';
@@ -118,15 +119,18 @@ export default defineServerPlugin({
             }
           : { id: 'restart', status: 'ok' },
       );
-      const images = await dockerRequest(ctx, 'GET', '/images/json', {
-        version: v,
-        query: { filters: JSON.stringify({ reference: [PROBE] }) },
-      });
+      const images = await refuseRawSocket(ctx, v).then(
+        () => false,
+        (error: unknown) => {
+          if (error instanceof DockerError && error.code === 'PROXY_TOO_PERMISSIVE') return true;
+          throw error;
+        },
+      );
       const rename = await dockerRequest(ctx, 'POST', `/containers/${PROBE}/rename`, {
         version: v,
         query: { name: `${PROBE}-x` },
       });
-      if (images.status === 200 || !deniedByProxy(rename)) {
+      if (images || !deniedByProxy(rename)) {
         capabilities.push({
           id: 'least-privilege',
           status: 'failed',

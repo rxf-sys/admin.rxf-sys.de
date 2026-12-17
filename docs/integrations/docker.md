@@ -304,13 +304,16 @@ Was umgesetzt ist:
 - **Anfragen** (Allowlist):
   - `GET` auf `/_ping`, `/version`, `/info`, `/containers/json`, `/containers/*/stats`
   - die Proben des Verbindungstests: `GET /images/json` und `POST` auf `restart`/`rename` des festen,
-    nicht existierenden Containers `rxf-permission-probe`
+    nicht existierenden Containers `_rxf-permission-probe` (der Unterstrich am Anfang ist als Docker-Name
+    unzulässig, ein echter Container kann also nie getroffen werden)
   - für die Aktionen nur `POST /containers/*/restart?t=10`
 - **Verbindungstest:**
   - Ping, Version, `/info` und Containerliste. Ein fehlender Proxy-Abschnitt meldet `PROXY_DENIED_*`.
   - Die Restart-Probe zeigt, ob `ALLOW_RESTARTS=1` gesetzt ist. Fehlt es, ist das nur ein Hinweis.
   - Erlaubt der Endpunkt Images oder `rename` (roher Socket oder `POST=1`), schlägt der Test mit
     `PROXY_TOO_PERMISSIVE` fehl.
+  - Die Image-Probe läuft zusätzlich bei jedem Collector-Lauf. Ein später gelockerter Proxy wird damit
+    nicht weiter benutzt.
 - **Collector `containers`** (30 s aktiv / 2 min Hintergrund):
 
   | Entität | Inhalt |
@@ -330,7 +333,14 @@ Was umgesetzt ist:
   - `container.restart-protected`: Risiko high (Name tippen plus Re-Auth), nur Admin, `cutsAccess`.
 
   Ob ein Container geschützt ist, entscheidet die aktuelle Konfiguration, nicht der gespeicherte
-  Snapshot. Die Container-ID muss 64 Hex-Zeichen haben. Fehlercodes: `TARGET_UNKNOWN`, `TARGET_INVALID`,
+  Snapshot.
+
+  Ein Eintrag ohne `/` trifft:
+  - den Containernamen,
+  - den Compose-Service gleichen Namens,
+  - die von Compose erzeugten Namen (`<projekt>-<service>-<n>`).
+
+  Ein Stack ohne `container_name` bleibt so geschützt. Eine leere Liste hebt den Schutz bewusst ganz auf. Die Container-ID muss 64 Hex-Zeichen haben. Fehlercodes: `TARGET_UNKNOWN`, `TARGET_INVALID`,
   `PROXY_DENIED_RESTART`, `CONTAINER_NOT_FOUND`, `DOCKER_ERROR`.
 - **Widget „Docker-Container“:** Zusammenfassung mit Engine-Version, dann Container mit Problemen zuerst,
   Zustand in Worten, CPU-Meter, RAM und Hinweis „geschützt“. Den Neustart-Button sieht nur, wer ihn
@@ -339,3 +349,6 @@ Was umgesetzt ist:
   - Log-Auszug, Events-Stream und Container-Detailseite folgen mit den Detailseiten. Dafür braucht es die
     Entscheidung zu Punkt 5 (Logs für `viewer`).
   - Die Liste der Docker-Hosts fehlt noch (Punkt 1).
+  - **Restrisiko Variante B:** `CONTAINERS=1` erlaubt jedem, der Port 2375 erreicht, auch
+    `GET /containers/{id}/json` mit den Umgebungsvariablen (oft Secrets). Das Plugin liest sie nie. Schutz
+    bietet allein die Firewall-Regel: Port 2375 nur von CT 113 zulassen.

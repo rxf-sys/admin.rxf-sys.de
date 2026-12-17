@@ -20,8 +20,8 @@ const TESTED = [1, 52] as const;
 const OLDEST = [1, 40] as const;
 export const HEALTH_IN_LIST = '1.52';
 
-/** A container name that can never exist (Docker names start alphanumerically, this one is fixed). */
-export const PROBE = 'rxf-permission-probe';
+/** Never a real container: Docker names must start with a letter or digit, so `_` rules it out. */
+export const PROBE = '_rxf-permission-probe';
 
 const parse = (v: string): [number, number] | null => {
   const m = /^(\d+)\.(\d+)$/.exec(v.trim());
@@ -137,3 +137,12 @@ export const stats = z.object({
 });
 
 export const CONTAINER_ID = /^[0-9a-f]{64}$/;
+
+/** Images are never needed; a proxy that serves them is a raw socket or far too open. */
+export async function refuseRawSocket(ctx: Ctx, v: string): Promise<void> {
+  const images = await dockerRequest(ctx, 'GET', '/images/json', {
+    version: v,
+    query: { filters: JSON.stringify({ reference: [PROBE] }) },
+  });
+  if (images.status === 200) throw new DockerError('PROXY_TOO_PERMISSIVE', 'the endpoint serves images');
+}

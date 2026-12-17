@@ -112,6 +112,7 @@ const full: Record<string, Answer> = {
   'GET /containers/json': json(containers),
   [`GET /containers/${ID(1)}/stats`]: statsOf(150, 100, 600_000),
   [`GET /containers/${ID(2)}/stats`]: html403,
+  'GET /images/json': html403,
 };
 
 const collector = () => {
@@ -137,7 +138,10 @@ describe('docker config and targets', () => {
 
   it('only reads while collecting, except for the two probes on a fixed name', () => {
     const posts = plugin.requests.collect.filter((r) => r.method !== 'GET').map((r) => r.path);
-    expect(posts).toEqual(['/*/containers/rxf-permission-probe/restart', '/*/containers/rxf-permission-probe/rename']);
+    expect(posts).toEqual([
+      '/*/containers/_rxf-permission-probe/restart',
+      '/*/containers/_rxf-permission-probe/rename',
+    ]);
   });
 
   it('compares API versions', () => {
@@ -149,9 +153,9 @@ describe('docker config and targets', () => {
 
 describe('docker test()', () => {
   const probes: Record<string, Answer> = {
-    'POST /containers/rxf-permission-probe/restart': json({ message: 'No such container' }, 404),
+    'POST /containers/_rxf-permission-probe/restart': json({ message: 'No such container' }, 404),
     'GET /images/json': html403,
-    'POST /containers/rxf-permission-probe/rename': html403,
+    'POST /containers/_rxf-permission-probe/rename': html403,
   };
 
   it('passes for a least-privilege proxy and notes whether restarts are allowed', async () => {
@@ -164,7 +168,7 @@ describe('docker test()', () => {
       { id: 'restart', status: 'ok' },
     ]);
     const denied = await plugin.test(
-      ctx({ ...full, ...probes, 'POST /containers/rxf-permission-probe/restart': html403 }).context,
+      ctx({ ...full, ...probes, 'POST /containers/_rxf-permission-probe/restart': html403 }).context,
     );
     expect(denied.ok).toBe(true);
     expect(denied.capabilities.at(-1)).toMatchObject({ status: 'missing', code: 'PROXY_DENIED_RESTART' });
@@ -175,7 +179,7 @@ describe('docker test()', () => {
     expect(raw.ok).toBe(false);
     expect(raw.capabilities.at(-1)).toMatchObject({ status: 'failed', code: 'PROXY_TOO_PERMISSIVE' });
     const post = await plugin.test(
-      ctx({ ...full, ...probes, 'POST /containers/rxf-permission-probe/rename': json({}, 404) }).context,
+      ctx({ ...full, ...probes, 'POST /containers/_rxf-permission-probe/rename': json({}, 404) }).context,
     );
     expect(post.ok).toBe(false);
   });
@@ -259,7 +263,39 @@ describe('docker containers collector', () => {
     });
     expect(result.entities[1]).toMatchObject({ statusReason: 'CONTAINER_UNHEALTHY' });
     expect(seen.some((s) => s.path.endsWith('/stats'))).toBe(false);
-    expect(seen.every((s) => s.path === '/_ping' || s.query === '' || s.query.includes('all=false'))).toBe(true);
+    expect(
+      seen.every(
+        (s) => s.path === '/_ping' || s.path === '/images/json' || s.query === '' || s.query.includes('all=false'),
+      ),
+    ).toBe(true);
+  });
+
+  it('stops using an endpoint that serves images', async () => {
+    await expect(collector().run(ctx({ ...full, 'GET /images/json': json([]) }).context)).rejects.toMatchObject({
+      code: 'PROXY_TOO_PERMISSIVE',
+    });
+  });
+
+  it('protects compose stacks without container_name by service and generated name', async () => {
+    const result = await collector().run(
+      ctx({
+        ...full,
+        'GET /containers/json': json([
+          {
+            Id: ID(1),
+            Names: ['/cf-cloudflared-1'],
+            State: 'running',
+            Labels: { 'com.docker.compose.project': 'cf', 'com.docker.compose.service': 'cloudflared' },
+          },
+          { Id: ID(2), Names: ['/vault_vaultwarden_1'], State: 'running' },
+          { Id: ID(3), Names: ['/notcloudflared'], State: 'running' },
+          { Id: ID(4), Names: ['/cloudflared-1x'], State: 'running' },
+        ]),
+        [`GET /containers/${ID(3)}/stats`]: html403,
+        [`GET /containers/${ID(4)}/stats`]: html403,
+      }).context,
+    );
+    expect(result.entities.slice(0, 4).map((e) => e.attrs?.protected)).toEqual([true, true, false, false]);
   });
 
   it('rejects unexpected shapes and denied sections', async () => {
