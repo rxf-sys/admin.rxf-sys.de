@@ -1,0 +1,14 @@
+{
+  "id": "unifi-network",
+  "name": { "de": "UniFi Network", "en": "UniFi Network" },
+  "description": {
+    "de": "Gateway, Switches und Access Points: Status, Auslastung, Firmware und Clients.",
+    "en": "Gateway, switches and access points: status, load, firmware and clients."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "wifi",
+  "category": "network",
+  "multiInstance": true,
+  "docs": "docs/integrations/unifi-network.md"
+}

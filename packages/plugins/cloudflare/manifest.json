@@ -1,0 +1,14 @@
+{
+  "id": "cloudflare",
+  "name": { "de": "Cloudflare", "en": "Cloudflare" },
+  "description": {
+    "de": "Tunnel und Connectors, Edge-Zertifikate und Traffic deiner Zonen.",
+    "en": "Tunnels and connectors, edge certificates and traffic of your zones."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "cloud",
+  "category": "dns-edge",
+  "multiInstance": true,
+  "docs": "docs/integrations/cloudflare.md"
+}

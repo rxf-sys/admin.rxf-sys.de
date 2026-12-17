@@ -85,7 +85,7 @@ describe('proxmox-ve test()', () => {
   it('reports the version and the token rights per area, and flags write rights', async () => {
     const { context, seen } = ctx({
       '/version': ok({ version: '9.1.4', release: '9.1' }),
-      '/access/permissions': ok({ '/': { ...AUDITOR, 'VM.PowerMgmt': 1 } }),
+      '/access/permissions': ok({ '/': { ...AUDITOR, 'VM.PowerMgmt': 1, 'VM.Snapshot': 1 } }),
     });
     const result = await plugin.test(context);
     expect(result.ok).toBe(true);
@@ -94,7 +94,8 @@ describe('proxmox-ve test()', () => {
       { id: 'nodes', status: 'ok' },
       { id: 'guests', status: 'ok' },
       { id: 'storage', status: 'ok' },
-      { id: 'read-only', status: 'excessive', code: 'TOKEN_TOO_POWERFUL', message: 'VM.PowerMgmt' },
+      { id: 'power', status: 'ok' },
+      { id: 'read-only', status: 'excessive', code: 'TOKEN_TOO_POWERFUL', message: 'VM.Snapshot' },
     ]);
     expect(seen[0]).toEqual({
       url: 'https://192.168.2.10:8006/api2/json/version',
@@ -115,6 +116,7 @@ describe('proxmox-ve test()', () => {
       ['nodes', 'ok', undefined],
       ['guests', 'missing', 'PERM_VMS'],
       ['storage', 'ok', undefined],
+      ['power', 'missing', 'PERM_ACTIONS'],
     ]);
     const empty = await plugin.test(
       ctx({ '/version': ok({ version: '9.1.4' }), '/access/permissions': ok({}) }).context,

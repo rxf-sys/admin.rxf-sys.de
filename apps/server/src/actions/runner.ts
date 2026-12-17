@@ -82,6 +82,9 @@ function failureCode(error: unknown): string {
   if (error instanceof PluginHttpError) return error.code;
   if (error instanceof Error && error.name === 'ActionTimeout') return 'TIMEOUT';
   if (error instanceof Error && error.name === 'ActionAborted') return 'INTERRUPTED';
+  // A plugin's own errors may carry a stable code (e.g. Proxmox `TASK_FAILED`); anything else stays generic.
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code)) return code;
   return 'ACTION_FAILED';
 }
 

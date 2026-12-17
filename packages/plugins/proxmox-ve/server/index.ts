@@ -1,4 +1,5 @@
 import { type Capability, defineServerPlugin, PluginHttpError, type TlsInfo } from '@rxf/sdk';
+import { actions } from './actions.ts';
 import { PveError, permissions, pveGet, version } from './api.ts';
 import { collectResources } from './collect.ts';
 import { config, originOfConfig } from './config.ts';
@@ -12,7 +13,7 @@ const AREAS = [
 
 /** Privileges a monitoring token should not have; their presence is reported, not refused. */
 const WRITE_PRIVILEGES =
-  /^(VM\.(Allocate|Config|PowerMgmt|Snapshot|Console|Migrate|Clone|Backup)|Sys\.(Modify|PowerMgmt|Console)|Permissions\.Modify|User\.Modify|Datastore\.(Allocate|AllocateSpace))/;
+  /^(VM\.(Allocate|Config\..+|Snapshot|Snapshot\.Rollback|Console|Migrate|Clone|Backup)|Sys\.(Modify|PowerMgmt|Console)|Permissions\.Modify|User\.Modify|Datastore\.(Allocate|AllocateSpace))$/;
 
 const granted = (map: Record<string, number | boolean> | undefined, privilege: string) =>
   map !== undefined && (map[privilege] === 1 || map[privilege] === true);
@@ -69,6 +70,12 @@ export default defineServerPlugin({
               : { id: area.id, status: 'missing', code: area.code, message: `${area.privilege} on ${area.path}` },
           );
         }
+        // Power actions are optional: VM.PowerMgmt on /vms (role RxfGuestPower) enables them, nothing more.
+        capabilities.push(
+          has(map, '/vms', 'VM.PowerMgmt')
+            ? { id: 'power', status: 'ok' }
+            : { id: 'power', status: 'missing', code: 'PERM_ACTIONS', message: 'VM.PowerMgmt on /vms' },
+        );
         const extra = Object.values(map).flatMap((privs) => Object.keys(privs).filter((p) => WRITE_PRIVILEGES.test(p)));
         if (extra.length > 0) {
           capabilities.push({
@@ -99,6 +106,8 @@ export default defineServerPlugin({
     const ok = !capabilities.some((c) => c.status === 'failed') && readable('nodes') && readable('guests');
     return tls.length > 0 ? { ok, capabilities, tls } : { ok, capabilities };
   },
+
+  actions,
 
   collectors: [
     {

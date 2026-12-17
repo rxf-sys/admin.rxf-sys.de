@@ -39,6 +39,8 @@ export interface HttpClient {
     url: string,
     init?: {
       headers?: Record<string, string>;
+      /** Request body for POST/PUT/PATCH, e.g. JSON; the plugin sets `content-type`. At most 64 KiB. */
+      body?: string;
       /** Shorter than the client timeout for this request; longer values are capped. */
       timeoutMs?: number;
       /** Aborts the request, e.g. when the instance is paused. */
@@ -52,6 +54,9 @@ export interface HttpClient {
   inspectTls(origin: string, init?: { servername?: string }): Promise<TlsInfo>;
   close(): Promise<void>;
 }
+
+/** Plugins send small JSON documents (GraphQL queries, purge lists), never uploads. */
+const MAX_REQUEST_BODY = 64 * 1024;
 
 export interface HttpClientOptions {
   targets: readonly Target[];
@@ -188,12 +193,19 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
       ) {
         throw new PluginHttpError('REQUEST_NOT_ALLOWED', `${method} ${parsed.pathname} is not an allowed request`);
       }
+      if (
+        init.body !== undefined &&
+        (method === 'GET' || method === 'HEAD' || Buffer.byteLength(init.body) > MAX_REQUEST_BODY)
+      ) {
+        throw new PluginHttpError('REQUEST_NOT_ALLOWED', `${method} with this body is not allowed`);
+      }
       guard.assertAllowed(bareHost(parsed.hostname));
       const started = performance.now();
       try {
         const response = await request(parsed, {
           method,
           headers: init.headers,
+          ...(init.body !== undefined ? { body: init.body } : {}),
           // undici's request() never follows redirects without a redirect interceptor; a test pins this.
           dispatcher: agentFor(target),
           signal: requestSignal(init, options.timeoutMs),

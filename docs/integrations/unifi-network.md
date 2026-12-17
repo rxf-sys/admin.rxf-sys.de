@@ -209,3 +209,47 @@ Ablauf: TCP/TLS → Fingerabdruck → `GET /v1/info` → `GET /v1/sites` (Site a
 7. https://github.com/unpoller/unifi (`site.go`, `endpoints_data/stat-health.json`) [D*]: Feldnamen `rx_bytes-r`, `isp_name`, `xput_*` im Subsystem `www`.
 8. Release-Notes-Spiegel Network 9.0.92 (ubiquiti-networks-forum.de) [S]: Einführung Network Application API, UniFi OS ≥ 4.1.9.
 9. Altcode: `backend/app/clients/unifi.py`, `backend/app/clients/unifi_remote.py`, `backend/app/routers/network.py`, `backend/app/config.py`, `backend/app/models.py`, `backend/app/main.py`, `backend/tests/test_unifi.py`, `backend/tests/test_unifi_remote.py`, `docs/SETUP.md` (2.4a/2.4b), `infrastructure/.env.example` [A].
+
+## Umsetzung in Phase 5.6 (17.12.2026)
+
+Owner-Entscheidungen vom 17.12.2026:
+- **Aktionen:** Neustart von Access Point und Switch sowie Neustart des Gateways. Kein PoE-Power-Cycle
+  (offener Punkt 6 entfällt damit vorerst).
+- **Zertifikat:** Trust on first use; der Kern merkt sich den Pin (`tofu`-Ziel).
+
+Was umgesetzt ist:
+- **Konfiguration:**
+  - `host` und `port` (Standard 443), nur Admins
+  - `apiKey` (Secret, 10–200 Zeichen)
+  - `site` (optional, Name, `internalReference` oder UUID; leer heißt `default`)
+  - `tlsMode`: `tofu` (Standard) oder `system`, nur Admins
+- **Nur die lokale Integration API** (`/proxy/network/integration/v1`) mit `X-API-KEY`. Legacy-`stat/*`
+  und Site Manager sind nicht angebunden; WAN-Durchsatz und ISP-Metriken folgen erst nach Klärung der
+  offenen Punkte 2 und 3.
+- **Anfragen** (Allowlist):
+  - `GET` auf `/info`, `/sites`, `/sites/*/devices`, `/sites/*/devices/*/statistics/latest`, `/sites/*/clients`
+  - für die Aktionen nur `POST /sites/*/devices/*/actions` mit `{"action":"RESTART"}`
+- **Verbindungstest:** Version, Site und Geräteliste. Er meldet immer `KEY_FULL_ADMIN` als „zu viele
+  Rechte“, weil UniFi-Keys stets die vollen Rechte ihres Admins tragen; begrenzt wird über die Allowlists
+  des Plugins. Fehlercodes: `AUTH_INVALID`, `AUTH_FORBIDDEN`, `API_NOT_AVAILABLE`, `SITE_NOT_FOUND`,
+  `HTTP_STATUS`, `INVALID_RESPONSE`, dazu die TLS-Codes des Kerns.
+- **Collector `devices`** (30 s aktiv / 5 min Hintergrund):
+
+  | Entität | Inhalt |
+  |---|---|
+  | `NetworkDevice` `mac/<mac>` | Rolle aus `features` (Gateway, Switch, AP), Modell, IP, Firmware und Update-Hinweis, CPU, RAM, Uptime, Clients je Gerät (über `uplinkDeviceId`); Zustand `ONLINE` ok, `OFFLINE` crit (`DEVICE_OFFLINE`), `CONNECTION_INTERRUPTED` warn, Adoption/Update warn (`DEVICE_BUSY`), sonst unknown |
+  | `Service` `site/<uuid>` | Clients gesamt, per Kabel und per WLAN |
+
+  Metriken: `unifi.cpu_pct`, `unifi.mem_pct`, `unifi.clients` (je Gerät und Site). Geräte mit
+  ungültiger UUID oder MAC werden übersprungen; Listen werden mit `offset`/`limit=200` bis 2.000 Einträge
+  gelesen.
+- **Aktionen:**
+  - `device.restart`: Risiko medium, ab Operator, nur AP und Switch; Geräte mit unbekannter Rolle bekommen keinen Neustart.
+  - `gateway.restart`: Risiko high (Name tippen plus Re-Auth), nur Admin, `cutsAccess`. Der Dialog
+    warnt, dass Internet und Tunnel und damit das Dashboard von außen für einige Minuten weg sind.
+  - Beide nehmen Site- und Geräte-ID nur aus der gespeicherten Entität, prüfen sie als UUID und laufen
+    nur bei Geräten im Zustand `ONLINE`. Fehlercodes: `TARGET_UNKNOWN`, `TARGET_INVALID`, `DEVICE_OFFLINE`.
+- **Widget „UniFi-Geräte“:** Site-Zusammenfassung, dann Gateway, Switches und APs mit Zustand in Worten,
+  CPU/RAM als Meter, Clients und Firmware-Hinweis. Den Neustart-Button sieht nur, wer ihn ausführen darf.
+- **Offen:** WAN/ISP-Daten, Clients-Seite, VLANs und Ports folgen mit den Detailseiten; offene Punkte 1–5
+  brauchen einen Test an der UCG Ultra.

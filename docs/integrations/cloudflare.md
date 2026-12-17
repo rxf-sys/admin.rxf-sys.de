@@ -267,3 +267,50 @@ GraphQL kann **HTTP 200 mit `errors[]`** liefern. Ohne Fehler ist `errors` `null
 23. https://developers.cloudflare.com/api/resources/zones/methods/list/ – [S] `Zone Read` für `GET /zones`
 24. https://developers.cloudflare.com/cloudflare-one/insights/logs/dashboard-logs/access-authentication-logs/ – [S] `Access: Audit Logs Read` für `access_requests`
 25. https://community.cloudflare.com/t/api-access-error-9109/206487 – [S] Fehler 9109 bei IP-Filter
+
+## Umsetzung in Phase 5.5 (17.12.2026)
+
+Owner-Entscheidungen vom 17.12.2026:
+- **Purge nur mit eigenem Aktions-Token:** Das Lese-Token kann den Cache nie leeren.
+- **Umfang:** Das Plugin zeigt alle Zonen und Tunnel, die das Token sieht.
+
+Was umgesetzt ist:
+- **Konfiguration:**
+  - `accountId` (32 Hex-Zeichen)
+  - `apiToken` (Secret, nur lesen)
+  - `actionToken` (Secret, optional, nur `Zone › Cache Purge`)
+  - `certWarnDays` (Standard 14)
+
+  Einziges Ziel ist `https://api.cloudflare.com`, fest im Code, mit System-CA.
+- **SDK:** `ctx.http.request` nimmt jetzt einen `body` an, höchstens 64 KiB und nicht bei `GET`/`HEAD`.
+  Gebraucht wird das für GraphQL und Purge.
+- **Anfragen** (Allowlist):
+  - `GET` auf Token-Verify (User und Account), Zonen, Zertifikats-Packs, Tunnel und Tunnel-Connections
+  - `POST /client/v4/graphql` für Analytics
+  - für die Aktion nur `POST /client/v4/zones/*/purge_cache`
+- **Verbindungstest:**
+  - Prüft das Token zuerst über User-Verify, dann über Account-Verify; danach je Recht eine Leseanfrage
+    (Zonen, Tunnel, Analytics). Teil-Erfolg ist möglich.
+  - Ein gesetztes Aktions-Token prüft er ebenfalls per Verify.
+  - Fehlercodes: `CF_AUTH_INVALID`, `CF_TOKEN_INACTIVE`, `CF_IP_RESTRICTED`, `CF_SCOPE_*`,
+    `CF_RATE_LIMITED`, `CF_UPSTREAM`.
+- **Collectors:**
+
+  | Collector | Intervall aktiv / Hintergrund | Entitäten |
+  |---|---|---|
+  | `tunnels` | 30 s / 2 min | `Service` `tunnel/<id>`: `healthy` ok, `degraded` warn, `down` crit, `inactive` unknown (nie gestartet); dazu Connectors, Verbindungen, Colos, Versionen |
+  | `zones` | 5 min / 15 min | `Service` `zone/<id>` mit Anfragen, Cache-Trefferquote und Bytes der letzten Stunde (GraphQL `httpRequestsAdaptiveGroups`, bis 10 Zonen je Abfrage); `Certificate` `cert/<zone>` mit dem frühesten Ablauf aktiver Zertifikate aktiver Packs |
+
+  Zertifikate: `CERT_EXPIRING` warnt ab `certWarnDays` und ist unter 7 Tagen kritisch. Dazu kommen
+  `CERT_PACK_ISSUE` (Pack nicht aktiv oder mit Validierungsfehlern) und `CERT_NONE`.
+
+  Fehlt dem Token Analytics oder erlaubt der Plan sie nicht, bleiben Zonen und Zertifikate sichtbar; der
+  Traffic zeigt dann „nicht verfügbar“.
+- **Aktion `zone.purge-everything`:** Risiko medium (Bestätigungsdialog), ab Operator. Fehlt das
+  Aktions-Token, meldet die Aktion `CF_ACTION_TOKEN`; fehlt ihm das Recht, `CF_SCOPE_PURGE`. Die
+  Rückmeldung lautet „Auftrag angenommen“, denn Cloudflare bestätigt nur die Annahme.
+- **Widget „Cloudflare“:** Tunnel mit Zustand in Worten; Zonen mit Traffic und Zertifikat. Den
+  Purge-Button sieht nur, wer ihn ausführen darf.
+- **Offen:**
+  - DNS-Konsistenz (Tunnel-CNAMEs), Threats und Ratelimit-Header folgen mit den Detailseiten und Alarmen.
+  - Die Ingress-Hostnamen als Vorschläge für Uptime-Checks folgen mit den Verknüpfungen zwischen Plugins.

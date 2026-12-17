@@ -168,3 +168,69 @@ describe('widgets', () => {
     expect(formatBytes(34359738368, 'en')).toBe('32 GiB');
   });
 });
+
+describe('guest actions', () => {
+  const summary = (id: string, label: string, risk: 'low' | 'medium' | 'high') => ({
+    id,
+    label: { de: label, en: label },
+    description: null,
+    risk,
+    role: risk === 'high' ? ('admin' as const) : ('operator' as const),
+    cutsAccess: false,
+    target: 'Guest' as const,
+    enabled: true,
+  });
+
+  it('offers the actions that fit each guest and shows the outcome', async () => {
+    const runs: unknown[] = [];
+    const actions: ActionAccess = {
+      available: async () => [
+        summary('guest.start', 'Starten', 'low'),
+        summary('guest.reboot', 'Neu starten', 'medium'),
+        summary('guest.stop', 'Hart stoppen', 'high'),
+      ],
+      run: async (instanceId, action, target) => {
+        runs.push([instanceId, action.id, target]);
+        return {
+          id: 'r',
+          instanceId,
+          actionId: action.id,
+          entityId: target?.entityId ?? null,
+          targetName: target?.name ?? null,
+          status: action.id === 'guest.start' ? 'succeeded' : 'failed',
+          progress: 100,
+          errorCode: action.id === 'guest.start' ? null : 'TASK_FAILED',
+          message: null,
+          startedAt: 1,
+          finishedAt: 2,
+        };
+      },
+    };
+    const data: DataAccess = {
+      entities: async () => [
+        entity(1, 'Guest', 'pbs', 'ok', null, { type: 'qemu', vmid: 201, state: 'stopped' }),
+        entity(2, 'Guest', 'immich', 'ok', null, { type: 'lxc', vmid: 104, state: 'running' }),
+        entity(3, 'Guest', 'lab', 'unknown', 'NODE_OFFLINE', { type: 'qemu', vmid: 300, state: 'unknown' }),
+      ],
+      series: async () => [],
+      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GuestsWidget instanceId="i" size="L" data={data} actions={actions} locale="de" />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Starten: pbs' }));
+    expect(await screen.findByText('Erledigt')).toBeTruthy();
+    // Running guests get reboot and hard stop (shutdown is not enabled here); offline ones get nothing.
+    expect(screen.getByRole('button', { name: 'Neu starten: immich' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /: lab$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Starten: immich' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hart stoppen: immich' }));
+    expect(await screen.findByText('Fehlgeschlagen (TASK_FAILED)')).toBeTruthy();
+    expect(runs).toEqual([
+      ['i', 'guest.start', { entityId: 1, name: 'pbs' }],
+      ['i', 'guest.stop', { entityId: 2, name: 'immich' }],
+    ]);
+  });
+});

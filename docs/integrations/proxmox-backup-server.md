@@ -217,3 +217,42 @@ Ablauf: TLS (Fingerprint) → `GET /version` → `GET /access/permissions` (eige
 16. https://forum.proxmox.com/goto/post?id=586423 – Fehlermeldungen bei falschem Header-Format [S]
 17. https://lists.proxmox.com/pipermail/pbs-devel/2021-September/004088.html – UPID-Format von PBS [S]
 18. https://endoflife.ai/article-proxmox-8-family-eol – PBS 3 EOL mit PVE 8 [S]
+
+## Umsetzung in Phase 5.4 (17.12.2026)
+
+Nur lesend. Owner-Entscheidungen vom 17.12.2026:
+- **Keine Verify-Aktion:** Das Token braucht nie `DatastoreReader` und kann keine Backup-Inhalte lesen.
+- **Überfällig ab 26 Stunden**, je Instanz änderbar; ab dem Doppelten gilt die Sicherung als kritisch.
+- **Host-Kennzahlen kommen vom PBS selbst** (Audit auf `/system/status`).
+
+Was umgesetzt ist:
+- **Konfiguration:**
+  - `host`, `port` (Standard 8007)
+  - `tokenId` (`user@realm!name`) und `tokenSecret` (Secret)
+  - `tlsMode` `tofu` (Standard), `system` oder `ca`
+  - `overdueHours`
+  - Als Header geht `PBSAPIToken=id:secret` mit; vor dem Secret steht ein Doppelpunkt, anders als bei PVE.
+- **Anfragen** (nur `GET`): `/version`, `/access/permissions`, `/status/datastore-usage`,
+  `/admin/datastore/*/groups` und `/nodes/localhost/status`. Datastore-Namen vom Gerät kommen nur in den
+  Pfad, wenn sie dem PBS-Namensmuster entsprechen.
+- **Verbindungstest:**
+  - Pflicht ist `Datastore.Audit` auf einem `/datastore`-Pfad; `Sys.Audit` auf `/system/status` ist optional.
+  - Rechte wie `Datastore.Read`, `Modify`, `Prune`, `Backup` oder `Verify` meldet er als `excessive`.
+  - Ein Token ohne ACL ergibt `NO_ACL`, eine Version unter 3 `VERSION_UNSUPPORTED`.
+- **Collectors:**
+
+  | Collector | Intervall aktiv / Hintergrund | Entität | Status |
+  |---|---|---|---|
+  | `datastores` | 1 min / 10 min | `StoragePool` `datastore/<store>` | `DATASTORE_ERROR`; `DATASTORE_FULL` (80 % warn, 90 % crit); `DATASTORE_FULL_SOON` (Prognose unter 30 Tagen warn, unter 7 Tagen crit) |
+  | `groups` | 2 min / 15 min | `Backup` `<store>/<typ>/<id>` | `BACKUP_OVERDUE` (über der Schwelle warn, über dem Doppelten crit); `BACKUP_NEVER` |
+  | `host` | 30 s / 5 min | `Host` `host` | `HOST_LOAD_HIGH` ab 90 % CPU oder RAM. Ohne Recht (403) meldet der Lauf nichts, statt die Instanz als gestört zu zeigen. |
+
+  Serien: `pbs.disk_pct`, `pbs.backup_age_h`, `pbs.cpu_pct`, `pbs.mem_pct`.
+- **Widgets:**
+  - „Sicherungen“: Was ist überfällig? Dringendes zuerst, Alter in Worten; der Kommentar der Gruppe
+    (meist der Gastname) dient als Titel.
+  - „Backup-Server und Datastores“: Host-Auslastung, Belegung je Datastore und „voll etwa am“.
+- **Offen:**
+  - Namespaces: Gelesen wird nur der Root-Namespace.
+  - Verify-, Prune- und GC-Status sowie fehlgeschlagene Tasks folgen mit den Detailseiten (Phase 6).
+  - Die Zuordnung zum PVE-Gast folgt mit den Verknüpfungen zwischen Plugins.
