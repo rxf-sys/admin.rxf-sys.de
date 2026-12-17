@@ -296,6 +296,9 @@ describe('unifi-network actions', () => {
     await expect(action('gateway.restart').run(c.action, target({}), {})).rejects.toMatchObject({
       code: 'TARGET_INVALID',
     });
+    await expect(action('device.restart').run(c.action, target({ role: 'other' }), {})).rejects.toMatchObject({
+      code: 'TARGET_INVALID',
+    });
     await expect(action('device.restart').run(c.action, null, {})).rejects.toMatchObject({ code: 'TARGET_UNKNOWN' });
     await expect(action('device.restart').run(c.action, target({ deviceId: '../x' }), {})).rejects.toMatchObject({
       code: 'TARGET_UNKNOWN',

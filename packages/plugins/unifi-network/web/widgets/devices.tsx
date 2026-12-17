@@ -39,8 +39,9 @@ function DeviceActions({
     mutationFn: (action: ActionSummary) =>
       actions.run(entity.instanceId, action, { entityId: entity.id, name: entity.name }),
   });
-  if (entity.attrs.state !== 'ONLINE') return null;
-  const action = available.find((a) => a.id === (roleOf(entity) === 'gateway' ? 'gateway.restart' : 'device.restart'));
+  const role = roleOf(entity);
+  if (entity.attrs.state !== 'ONLINE' || role === 'other') return null;
+  const action = available.find((a) => a.id === (role === 'gateway' ? 'gateway.restart' : 'device.restart'));
   if (!action) return null;
   const outcome = run.isError
     ? t('action.failed')

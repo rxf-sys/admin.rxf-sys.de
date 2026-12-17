@@ -244,7 +244,7 @@ Was umgesetzt ist:
   ungültiger UUID oder MAC werden übersprungen; Listen werden mit `offset`/`limit=200` bis 2.000 Einträge
   gelesen.
 - **Aktionen:**
-  - `device.restart`: Risiko medium, ab Operator, nur AP und Switch.
+  - `device.restart`: Risiko medium, ab Operator, nur AP und Switch; Geräte mit unbekannter Rolle bekommen keinen Neustart.
   - `gateway.restart`: Risiko high (Name tippen plus Re-Auth), nur Admin, `cutsAccess`. Der Dialog
     warnt, dass Internet und Tunnel und damit das Dashboard von außen für einige Minuten weg sind.
   - Beide nehmen Site- und Geräte-ID nur aus der gespeicherten Entität, prüfen sie als UUID und laufen

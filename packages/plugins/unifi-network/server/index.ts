@@ -17,7 +17,9 @@ function deviceOf(target: ActionTarget | null, gateway: boolean): { siteId: stri
     throw new UnifiError('TARGET_UNKNOWN', 'the device is not known yet');
   }
   // The gateway carries the internet and the Cloudflare tunnel: only the high-risk action may restart it.
-  if ((role === 'gateway') !== gateway) throw new UnifiError('TARGET_INVALID', 'wrong action for this device');
+  // Fails closed: a device whose role is unknown gets neither restart.
+  const allowed = gateway ? role === 'gateway' : role === 'ap' || role === 'switch';
+  if (!allowed) throw new UnifiError('TARGET_INVALID', 'wrong action for this device');
   if (state !== 'ONLINE') throw new UnifiError('DEVICE_OFFLINE', 'the device is not online');
   return { siteId, deviceId };
 }
