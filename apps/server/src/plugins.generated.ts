@@ -8,6 +8,10 @@ export interface RegisteredPlugin {
 
 export const pluginRegistry: readonly RegisteredPlugin[] = [
   {
+    manifest: {"id":"proxmox-backup-server","name":{"de":"Proxmox Backup Server","en":"Proxmox Backup Server"},"description":{"de":"Datastores, letzte Sicherung je Gast und was überfällig ist.","en":"Datastores, the last backup per guest and what is overdue."},"version":"0.1.0","core":"^2.0.0","icon":"archive","category":"backup","multiInstance":true,"docs":"docs/integrations/proxmox-backup-server.md"},
+    load: () => import('@rxf/plugin-proxmox-backup-server/server'),
+  },
+  {
     manifest: {"id":"proxmox-ve","name":{"de":"Proxmox VE","en":"Proxmox VE"},"description":{"de":"Knoten, VMs, Container und Speicher eines Proxmox-VE-Servers: Status und Auslastung.","en":"Nodes, VMs, containers and storage of a Proxmox VE server: status and load."},"version":"0.1.0","core":"^2.0.0","icon":"server","category":"virtualization","multiInstance":true,"docs":"docs/integrations/proxmox-ve.md"},
     load: () => import('@rxf/plugin-proxmox-ve/server'),
   },

@@ -17,6 +17,9 @@
       "path": "packages/plugins/proxmox-ve"
     },
     {
+      "path": "packages/plugins/proxmox-backup-server"
+    },
+    {
       "path": "apps/server"
     }
   ]

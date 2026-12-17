@@ -15,6 +15,14 @@ export default defineConfig({
         extends: true,
         test: { name: 'plugin-proxmox-ve', root: 'packages/plugins/proxmox-ve', environment: 'node' },
       },
+      {
+        extends: true,
+        test: {
+          name: 'plugin-proxmox-backup-server',
+          root: 'packages/plugins/proxmox-backup-server',
+          environment: 'node',
+        },
+      },
       { extends: true, test: { name: 'server', root: 'apps/server', environment: 'node' } },
       { extends: true, test: { name: 'web', root: 'apps/web', environment: 'jsdom' } },
     ],
