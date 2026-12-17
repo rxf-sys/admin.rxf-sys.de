@@ -90,8 +90,11 @@ export default defineServerPlugin({
         cfGraphql(ctx, 'query { viewer { zones(limit: 1) { zoneTag } } }', {}),
       );
       if (ctx.secrets.actionToken) {
+        const token = ctx.secrets.actionToken;
+        // User token first, then account token, like the read token.
         const purge = verify.safeParse(
-          await cfCall(ctx, 'GET', '/user/tokens/verify', { token: ctx.secrets.actionToken })
+          await cfCall(ctx, 'GET', '/user/tokens/verify', { token })
+            .catch(() => cfCall(ctx, 'GET', `/accounts/${ctx.config.accountId}/tokens/verify`, { token }))
             .then((r) => r.result)
             .catch(() => null),
         );

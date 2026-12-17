@@ -127,6 +127,20 @@ describe('cloudflare test()', () => {
       ok: false,
       capabilities: [{ id: 'token', status: 'failed', code: 'CF_TOKEN_INACTIVE', message: 'disabled or expired' }],
     });
+    const accountAction = await plugin.test(
+      ctx(
+        {
+          'GET /user/tokens/verify': (_b, auth) =>
+            auth === 'Bearer purge-token' ? fail(401, 10000) : env({ status: 'active' }),
+          [`GET /accounts/${ACCOUNT}/tokens/verify`]: env({ status: 'active' }),
+          'GET /zones': env([]),
+          [`GET /accounts/${ACCOUNT}/cfd_tunnel`]: env([]),
+          'POST /graphql': { status: 200, body: { data: {}, errors: null } },
+        },
+        { actionToken: 'purge-token' },
+      ).context,
+    );
+    expect(accountAction.capabilities.at(-1)).toEqual({ id: 'purge-token', status: 'ok' });
     const blocked = await plugin.test(ctx({ 'GET /user/tokens/verify': fail(403, 9109) }).context);
     expect(blocked.capabilities[0]).toMatchObject({ code: 'CF_IP_RESTRICTED' });
   });
