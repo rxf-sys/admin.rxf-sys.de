@@ -12,6 +12,10 @@ export const pluginRegistry: readonly RegisteredPlugin[] = [
     load: () => import('@rxf/plugin-cloudflare/server'),
   },
   {
+    manifest: {"id":"docker","name":{"de":"Docker","en":"Docker"},"description":{"de":"Container je Docker-Host über einen Socket-Proxy: Status, Health, CPU und RAM, Neustart.","en":"Containers per Docker host through a socket proxy: state, health, CPU and RAM, restart."},"version":"0.1.0","core":"^2.0.0","icon":"box","category":"container","multiInstance":true,"docs":"docs/integrations/docker.md"},
+    load: () => import('@rxf/plugin-docker/server'),
+  },
+  {
     manifest: {"id":"proxmox-backup-server","name":{"de":"Proxmox Backup Server","en":"Proxmox Backup Server"},"description":{"de":"Datastores, letzte Sicherung je Gast und was überfällig ist.","en":"Datastores, the last backup per guest and what is overdue."},"version":"0.1.0","core":"^2.0.0","icon":"archive","category":"backup","multiInstance":true,"docs":"docs/integrations/proxmox-backup-server.md"},
     load: () => import('@rxf/plugin-proxmox-backup-server/server'),
   },
