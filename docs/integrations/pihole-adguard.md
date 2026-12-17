@@ -304,3 +304,9 @@ Begründung: Alles, was das SDK pro Plugin verlangt (Manifest, Schema, `test()`,
 23. https://github.com/AdguardTeam/AdGuardHome/wiki/Configuration und `/wiki/Encryption` – `users`, `auth_attempts`, eigenes Zertifikat nötig
 24. https://github.com/AdguardTeam/AdGuardHome/issues/997 (+ #3806, #1245) – kein Rollenmodell, Feature offen
 25. https://github.com/AdguardTeam/AdGuardHome/releases – aktuelle Version v0.107.79 (18.08.2026)
+
+## Entscheidung vom 17.12.2026
+
+Beim Owner läuft weder Pi-hole noch AdGuard Home; die Werbeblockierung macht UniFi. Das Plugin entfällt
+in Welle 2. Ob die UniFi-Integration-API Statistiken zur Werbeblockierung liefert, wird nach einem Test an
+der UCG Ultra geprüft (`docs/integrations/unifi-network.md`, offener Punkt 7).
