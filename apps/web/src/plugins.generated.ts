@@ -6,5 +6,6 @@ export const webPluginRegistry: Readonly<Record<string, () => Promise<{ default:
   'cloudflare': () => import('@rxf/plugin-cloudflare/web'),
   'proxmox-backup-server': () => import('@rxf/plugin-proxmox-backup-server/web'),
   'proxmox-ve': () => import('@rxf/plugin-proxmox-ve/web'),
+  'unifi-network': () => import('@rxf/plugin-unifi-network/web'),
   'uptime': () => import('@rxf/plugin-uptime/web'),
 };

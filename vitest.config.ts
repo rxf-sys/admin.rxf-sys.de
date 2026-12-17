@@ -24,6 +24,10 @@ export default defineConfig({
         },
       },
       { extends: true, test: { name: 'plugin-cloudflare', root: 'packages/plugins/cloudflare', environment: 'node' } },
+      {
+        extends: true,
+        test: { name: 'plugin-unifi-network', root: 'packages/plugins/unifi-network', environment: 'node' },
+      },
       { extends: true, test: { name: 'server', root: 'apps/server', environment: 'node' } },
       { extends: true, test: { name: 'web', root: 'apps/web', environment: 'jsdom' } },
     ],

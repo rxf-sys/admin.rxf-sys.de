@@ -23,6 +23,9 @@
       "path": "packages/plugins/cloudflare"
     },
     {
+      "path": "packages/plugins/unifi-network"
+    },
+    {
       "path": "apps/server"
     }
   ]

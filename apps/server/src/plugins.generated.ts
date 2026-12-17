@@ -20,6 +20,10 @@ export const pluginRegistry: readonly RegisteredPlugin[] = [
     load: () => import('@rxf/plugin-proxmox-ve/server'),
   },
   {
+    manifest: {"id":"unifi-network","name":{"de":"UniFi Network","en":"UniFi Network"},"description":{"de":"Gateway, Switches und Access Points: Status, Auslastung, Firmware und Clients.","en":"Gateway, switches and access points: status, load, firmware and clients."},"version":"0.1.0","core":"^2.0.0","icon":"wifi","category":"network","multiInstance":true,"docs":"docs/integrations/unifi-network.md"},
+    load: () => import('@rxf/plugin-unifi-network/server'),
+  },
+  {
     manifest: {"id":"uptime","name":{"de":"Uptime","en":"Uptime"},"description":{"de":"Eigene Prüfungen per HTTP(S): Erreichbarkeit, Antwortzeit und Zertifikat.","en":"Own HTTP(S) checks: reachability, response time and certificate."},"version":"0.1.0","core":"^2.0.0","icon":"activity","category":"monitoring","multiInstance":false,"docs":"docs/integrations/uptime.md"},
     load: () => import('@rxf/plugin-uptime/server'),
   },
