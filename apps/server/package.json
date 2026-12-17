@@ -11,6 +11,7 @@
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
     "@rxf/contracts": "workspace:*",
+    "@rxf/plugin-cloudflare": "workspace:*",
     "@rxf/plugin-proxmox-backup-server": "workspace:*",
     "@rxf/plugin-proxmox-ve": "workspace:*",
     "@rxf/plugin-uptime": "workspace:*",

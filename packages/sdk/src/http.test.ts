@@ -33,6 +33,13 @@ const handler = (req: import('node:http').IncomingMessage, res: import('node:htt
     res.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data' }).end();
   } else if (req.url === '/big') {
     res.end('x'.repeat(5000));
+  } else if (req.url === '/echo') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+    req.on('end', () => res.end(`${req.method} ${body}`));
+    return;
   } else if (req.url === '/slow') {
     setTimeout(() => res.end('late'), 2000);
   } else {
@@ -92,6 +99,30 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
   expect(error).toBeInstanceOf(PluginHttpError);
   return (error as PluginHttpError).code;
 }
+
+describe('createHttpClient bodies', () => {
+  it('sends a body on allowed POSTs and refuses bodies on GET or above 64 KiB', async () => {
+    const http = createHttpClient({
+      targets: [{ origin: httpUrl, tls: { mode: 'system' } }],
+      requests: [
+        { method: 'POST', path: '/echo' },
+        { method: 'GET', path: '/echo' },
+      ],
+      timeoutMs: 2000,
+      allowBlockedAddresses: true,
+    });
+    const res = await http.request('POST', `${httpUrl}/echo`, {
+      headers: { 'content-type': 'application/json' },
+      body: '{"a":1}',
+    });
+    expect(res.body).toBe('POST {"a":1}');
+    expect(await codeOf(http.request('GET', `${httpUrl}/echo`, { body: 'x' }))).toBe('REQUEST_NOT_ALLOWED');
+    expect(await codeOf(http.request('POST', `${httpUrl}/echo`, { body: 'x'.repeat(65 * 1024) }))).toBe(
+      'REQUEST_NOT_ALLOWED',
+    );
+    await http.close();
+  });
+});
 
 describe('createHttpClient allowlists', () => {
   it('answers allowed requests with status, body and duration', async () => {

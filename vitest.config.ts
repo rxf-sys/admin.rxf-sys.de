@@ -23,6 +23,7 @@ export default defineConfig({
           environment: 'node',
         },
       },
+      { extends: true, test: { name: 'plugin-cloudflare', root: 'packages/plugins/cloudflare', environment: 'node' } },
       { extends: true, test: { name: 'server', root: 'apps/server', environment: 'node' } },
       { extends: true, test: { name: 'web', root: 'apps/web', environment: 'jsdom' } },
     ],

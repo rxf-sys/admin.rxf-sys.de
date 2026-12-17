@@ -8,6 +8,10 @@ export interface RegisteredPlugin {
 
 export const pluginRegistry: readonly RegisteredPlugin[] = [
   {
+    manifest: {"id":"cloudflare","name":{"de":"Cloudflare","en":"Cloudflare"},"description":{"de":"Tunnel und Connectors, Edge-Zertifikate und Traffic deiner Zonen.","en":"Tunnels and connectors, edge certificates and traffic of your zones."},"version":"0.1.0","core":"^2.0.0","icon":"cloud","category":"dns-edge","multiInstance":true,"docs":"docs/integrations/cloudflare.md"},
+    load: () => import('@rxf/plugin-cloudflare/server'),
+  },
+  {
     manifest: {"id":"proxmox-backup-server","name":{"de":"Proxmox Backup Server","en":"Proxmox Backup Server"},"description":{"de":"Datastores, letzte Sicherung je Gast und was überfällig ist.","en":"Datastores, the last backup per guest and what is overdue."},"version":"0.1.0","core":"^2.0.0","icon":"archive","category":"backup","multiInstance":true,"docs":"docs/integrations/proxmox-backup-server.md"},
     load: () => import('@rxf/plugin-proxmox-backup-server/server'),
   },

@@ -20,6 +20,9 @@
       "path": "packages/plugins/proxmox-backup-server"
     },
     {
+      "path": "packages/plugins/cloudflare"
+    },
+    {
       "path": "apps/server"
     }
   ]
