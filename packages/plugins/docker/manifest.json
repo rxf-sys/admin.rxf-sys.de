@@ -1,0 +1,14 @@
+{
+  "id": "docker",
+  "name": { "de": "Docker", "en": "Docker" },
+  "description": {
+    "de": "Container je Docker-Host über einen Socket-Proxy: Status, Health, CPU und RAM, Neustart.",
+    "en": "Containers per Docker host through a socket proxy: state, health, CPU and RAM, restart."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "box",
+  "category": "container",
+  "multiInstance": true,
+  "docs": "docs/integrations/docker.md"
+}

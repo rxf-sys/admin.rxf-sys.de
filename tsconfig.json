@@ -26,6 +26,9 @@
       "path": "packages/plugins/unifi-network"
     },
     {
+      "path": "packages/plugins/docker"
+    },
+    {
       "path": "apps/server"
     }
   ]

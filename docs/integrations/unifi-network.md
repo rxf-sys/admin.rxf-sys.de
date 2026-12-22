@@ -197,6 +197,8 @@ Ablauf: TCP/TLS → Fingerabdruck → `GET /v1/info` → `GET /v1/sites` (Site a
 4. Maximaler `limit`-Wert der Integration API, lokale Rate-Limits.
 5. Bleibt der SPKI des Konsolen-Zertifikats bei Firmware-Updates stabil?
 6. Owner-Entscheid: Ist PoE-Power-Cycle immer `high`, oder `medium` für Ports ohne Infrastrukturgerät?
+7. Liefert die Integration API Statistiken der UniFi-Werbeblockierung (Ad Blocking)? Owner-Entscheid
+   17.12.2026: nach einem Test an der UCG Ultra prüfen, dann ggf. ins Plugin aufnehmen.
 
 ## Quellen
 
