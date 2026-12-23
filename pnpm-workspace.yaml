@@ -1,4 +1,3 @@
-# v2 workspace. The legacy app (backend/, frontend/, infrastructure/) stays outside until phase 9.
 packages:
   - apps/*
   - packages/*

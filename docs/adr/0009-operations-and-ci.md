@@ -225,3 +225,9 @@ Live-Verbindung, 6,5 Minuten.
 - Bis zu 25 Sicherungen (15 tägliche, 10 vor Deploys) sind je fast so groß wie die Datenbank. Der Platzbedarf hängt
   also an den Sicherungen, nicht an der Datenbank (`docs/OPERATIONS.md`).
 - Nicht gemessen: echte Geräte, die Platte auf CT 101, ein Lauf über Tage und das Cloudflare-Plugin.
+
+## Nachtrag: Umstieg abgeschlossen (23.12.2026)
+
+v2 hat auf CT 101 Port 80 übernommen. Der Altcode samt CI und CD ist aus dem Repo entfernt, früher als die
+geplanten ein bis zwei Wochen (Owner-Entscheidung). Zurück zu v1 geht es nur noch auf dem LXC, solange dort
+`/opt/rxf-admin`, die v1-Images und das Volume `rxf-admin-data` liegen (`docs/OPERATIONS.md`).

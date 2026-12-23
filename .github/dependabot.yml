@@ -46,7 +46,6 @@ updates:
       base-images:
         patterns: ["*"]
 
-  # All workflows, the legacy ones included: they are the same files on v2 and reach main with the next merge.
   - package-ecosystem: "github-actions"
     directories: ["/", "/.github/actions/setup-v2"]
     target-branch: "v2"
@@ -57,34 +56,3 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-
-  # Legacy app (v1) on main.
-  - package-ecosystem: "pip"
-    directory: "/backend"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    groups:
-      backend-dependencies:
-        patterns:
-          - "*"
-
-  - package-ecosystem: "npm"
-    directory: "/frontend"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    groups:
-      frontend-dependencies:
-        patterns:
-          - "*"
-
-  - package-ecosystem: "docker"
-    directory: "/backend"
-    schedule:
-      interval: "monthly"
-
-  - package-ecosystem: "docker"
-    directory: "/frontend"
-    schedule:
-      interval: "monthly"

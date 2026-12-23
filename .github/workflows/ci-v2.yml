@@ -1,5 +1,5 @@
-# CI for the v2 rebuild (ADR 0009). The legacy ci.yml/cd.yml keep serving main until the switch-over.
-# The v2 code is merged into main as well, so its gates run there too; publishing stays v2-only.
+# CI (ADR 0009). The gates run on v2 and main, images are published from v2 only: deploy.sh accepts nothing but
+# signatures of this file on that branch, so renaming either one stops the deploys.
 name: CI v2
 
 on:

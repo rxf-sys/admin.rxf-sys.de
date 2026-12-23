@@ -123,3 +123,9 @@ Paketnamen: `@rxf/server`, `@rxf/web`, `@rxf/sdk`, `@rxf/contracts`,
   `linux-x64` (glibc oder musl) oder Build-Werkzeuge im Build-Stage.
 - Drizzle 1.0 bringt Breaking Changes in den Relational Queries. Der Kern nutzt
   deshalb vorerst nur den Query-Builder, nicht `db.query.*`.
+
+## Nachtrag: Altcode entfernt (23.12.2026)
+
+Der Umstieg auf CT 101 ist abgeschlossen. `backend/`, `frontend/`, `infrastructure/` und die Workflows `ci.yml` und
+`cd.yml` sind entfernt (letzter Stand: Commit `8145418`). `infrastructure-v2/`, `ci-v2.yml` und der Branch `v2` behalten
+ihre Namen: Timer und Pfade auf dem LXC und die Signaturprüfung in `deploy.sh` hängen daran.

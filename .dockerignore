@@ -1,4 +1,4 @@
-# Build context of the v2 images (ADR 0009). The legacy images build from backend/ and frontend/.
+# Build context of the images (ADR 0009).
 **/node_modules
 **/dist
 **/coverage
@@ -6,9 +6,6 @@
 .git
 .github
 .claude
-backend
-frontend
-infrastructure
 design
 docs
 e2e/test-results
