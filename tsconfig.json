@@ -14,6 +14,21 @@
       "path": "packages/plugins/uptime"
     },
     {
+      "path": "packages/plugins/proxmox-ve"
+    },
+    {
+      "path": "packages/plugins/proxmox-backup-server"
+    },
+    {
+      "path": "packages/plugins/cloudflare"
+    },
+    {
+      "path": "packages/plugins/unifi-network"
+    },
+    {
+      "path": "packages/plugins/docker"
+    },
+    {
       "path": "apps/server"
     }
   ]

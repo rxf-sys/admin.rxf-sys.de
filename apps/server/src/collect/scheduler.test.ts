@@ -1,4 +1,11 @@
-import { type CollectResult, defineConfig, defineServerPlugin, field, type PluginContext } from '@rxf/sdk';
+import {
+  type CollectResult,
+  defineConfig,
+  defineServerPlugin,
+  field,
+  type PluginContext,
+  PluginHttpError,
+} from '@rxf/sdk';
 import type { FastifyBaseLogger } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
@@ -285,6 +292,79 @@ describe('Scheduler timeouts', () => {
     await vi.waitFor(() => expect(scheduler.health(row.id)).toBe('failing'));
     const logged = JSON.stringify((silent.warn as ReturnType<typeof vi.fn>).mock.calls.at(-1));
     expect(logged).toContain('TIMEOUT');
+    await scheduler.stopAll();
+  });
+});
+
+describe('Scheduler with collectors from the config', () => {
+  it('builds collectors per config, hands them the net client and removes entities of vanished ones', async () => {
+    const seenNet: boolean[] = [];
+    const derived = defineServerPlugin({
+      config: defineConfig({ label: field(z.string(), { label: { de: 'L', en: 'L' } }) }),
+      targets: () => [],
+      requests: { collect: [] },
+      test: async () => ({ ok: true, capabilities: [] }),
+      collectors: (cfg) =>
+        cfg.label.split(',').map((id) => ({
+          id,
+          interval: { activeMs: 10_000, backgroundMs: 60_000 },
+          timeoutMs: 5_000,
+          async run(ctx: PluginContext<{ label: string }>) {
+            seenNet.push(typeof ctx.net.tcp === 'function');
+            return {
+              entities: [{ kind: 'Service' as const, externalId: id, name: id, status: 'ok' as const }],
+              metrics: [],
+            };
+          },
+        })),
+    });
+    const host = new PluginHost([{ manifest, load: async () => ({ default: derived as never }) }]);
+    const bus = new EventBus(Date.now);
+    bus.subscribe((event) => events.push(event));
+    const entities = new EntityStore(database);
+    const scheduler = new Scheduler({ host, instances, entities, bus, log: silent, now: Date.now, enabled: true });
+    const row = instances.setStatus(
+      instances.create(derived as never, { pluginId: 'fake', name: 'F', config: { label: 'a,b' } }, 1),
+      'active',
+    );
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(entities.list({}).map((e) => e.externalId)).toEqual(['a', 'b']);
+    expect(seenNet).toEqual([true, true]);
+
+    const updated = instances.update(derived as never, row, { config: { label: 'a' } });
+    events = [];
+    await scheduler.restart(updated);
+    expect(entities.list({}).map((e) => e.externalId)).toEqual(['a']);
+    expect(events.find((e) => e.type === 'entities')?.data).toMatchObject({ instanceId: row.id, kinds: ['Service'] });
+    await scheduler.stopAll();
+  });
+});
+
+describe('Scheduler and changed certificates', () => {
+  it('stops all collectors of the instance when a pinned certificate changed, until a restart', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    behaviours = [
+      async () => {
+        throw new PluginHttpError('TLS_PIN_MISMATCH', 'certificate of https://pve:8006 does not match the stored pin');
+      },
+    ];
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scheduler.health(row.id)).toBe('certificate-changed');
+    expect(healthEvents()).toContain('certificate-changed');
+    const after = calls;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(calls).toBe(after);
+    // Watching does not pull a halted instance forward either.
+    scheduler.watch('c'.repeat(22), [row.id]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls).toBe(after);
+
+    await scheduler.restart(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBeGreaterThan(after);
+    expect(scheduler.health(row.id)).toBe('ok');
     await scheduler.stopAll();
   });
 });

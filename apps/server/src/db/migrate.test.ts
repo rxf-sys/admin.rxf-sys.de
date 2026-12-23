@@ -65,11 +65,20 @@ describe('migrateDatabase', () => {
     const handle = openDatabase(join(dir, 'rxf-admin-v2.db'));
     const result = migrateDatabase(handle, { backupDir: join(dir, 'backups') });
     expect(result).toEqual({
-      applied: ['0000_audit_events', '0001_auth', '0002_plugins', '0003_metrics', '0004_passkeys'],
+      applied: [
+        '0000_audit_events',
+        '0001_auth',
+        '0002_plugins',
+        '0003_metrics',
+        '0004_passkeys',
+        '0005_actions',
+        '0006_tls_pins',
+      ],
       backupFile: null,
     });
     expect(tables(handle.sqlite)).toEqual([
       '__drizzle_migrations',
+      'action_runs',
       'audit_events',
       'entities',
       'login_attempts',
@@ -133,6 +142,8 @@ describe('migrateDatabase', () => {
     expect(migrateDatabase(handle, { backupDir: join(dir, 'backups') }).applied).toEqual([
       '0003_metrics',
       '0004_passkeys',
+      '0005_actions',
+      '0006_tls_pins',
     ]);
     const sql = (name: string) =>
       (handle.sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(name) as { sql: string }).sql;

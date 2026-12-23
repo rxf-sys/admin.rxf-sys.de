@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { InstanceHealth, InstanceResponse } from '@rxf/contracts';
-import { adminOnlyFieldNames, type ServerPlugin, secretFieldNames } from '@rxf/sdk';
+import { adminOnlyFieldNames, originOf, type ServerPlugin, secretFieldNames, type Target } from '@rxf/sdk';
 import { and, eq } from 'drizzle-orm';
 import type { MasterKey } from '../crypto/master-key.ts';
 import { openSecret, sealSecret } from '../crypto/secret-box.ts';
@@ -9,6 +9,13 @@ import { pluginInstances, secrets } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 
 export type InstanceRow = typeof pluginInstances.$inferSelect;
+
+/** A certificate an admin trusted: the leaf's SHA-256, when and by whom (ADR 0008, T10). */
+export interface StoredPin {
+  sha256: string;
+  trustedAt: number;
+  trustedBy: number;
+}
 
 const SLOT = 'config';
 
@@ -167,6 +174,50 @@ export class InstanceStore {
   /** Removes the instance; secrets go with it through the foreign key (ADR 0004). */
   delete(row: InstanceRow): void {
     this.#db.delete(pluginInstances).where(eq(pluginInstances.id, row.id)).run();
+  }
+
+  /** Pins an admin confirmed for `tofu` targets, by normalised origin (ADR 0008, T10). */
+  tlsPins(row: InstanceRow): Record<string, StoredPin> {
+    const parsed = JSON.parse(row.tlsPinsJson) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, StoredPin>) : {};
+  }
+
+  setTlsPin(row: InstanceRow, origin: string, pin: StoredPin): InstanceRow {
+    const pins = { ...this.tlsPins(row), [originOf(origin)]: pin };
+    return this.#db
+      .update(pluginInstances)
+      .set({ tlsPinsJson: JSON.stringify(pins), updatedAt: this.#now() })
+      .where(eq(pluginInstances.id, row.id))
+      .returning()
+      .get() as InstanceRow;
+  }
+
+  /**
+   * The plugin's targets with stored pins applied: a `tofu` target with a pin connects as `pin-leaf`, one
+   * without keeps `tofu` and verifies like `system` until an admin trusts its certificate.
+   */
+  targets(plugin: ServerPlugin, row: InstanceRow, config: unknown): Target[] {
+    const pins = this.tlsPins(row);
+    return plugin.targets(config as never).map((target) => {
+      if (target.tls.mode !== 'tofu') return target;
+      const pin = pins[originOf(target.origin)];
+      return pin ? { origin: target.origin, tls: { mode: 'pin-leaf' as const, pinSha256: pin.sha256 } } : target;
+    });
+  }
+
+  /** Action ids an admin enabled; unknown ids (a plugin dropped an action) are simply never offered. */
+  enabledActions(row: InstanceRow): string[] {
+    const parsed = JSON.parse(row.actionsJson) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  }
+
+  setEnabledActions(row: InstanceRow, ids: readonly string[]): InstanceRow {
+    return this.#db
+      .update(pluginInstances)
+      .set({ actionsJson: JSON.stringify([...new Set(ids)].sort()), updatedAt: this.#now() })
+      .where(eq(pluginInstances.id, row.id))
+      .returning()
+      .get() as InstanceRow;
   }
 
   /** Full config including decrypted secrets, for the plugin call that needs it. */

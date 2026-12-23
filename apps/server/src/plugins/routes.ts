@@ -3,10 +3,19 @@ import {
   createInstanceRequest,
   instanceListResponse,
   instanceResponse,
+  optionsResponse,
   testResultResponse,
+  trustCertificateRequest,
   updateInstanceRequest,
 } from '@rxf/contracts';
-import { createHttpClient, type ServerPlugin, type TestResult } from '@rxf/sdk';
+import {
+  createHttpClient,
+  createNetClient,
+  originOf,
+  PluginHttpError,
+  type ServerPlugin,
+  type TestResult,
+} from '@rxf/sdk';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import * as z from 'zod/mini';
@@ -32,6 +41,15 @@ export interface PluginRouteDeps {
 
 const TEST_TIMEOUT_MS = 10_000;
 const TEST_TOTAL_MS = 60_000;
+const OPTIONS_TOTAL_MS = 15_000;
+const optionParams = z.object({
+  id: z.string().check(z.regex(/^[0-9a-f-]{36}$/)),
+  providerId: z.string().check(z.regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/), z.maxLength(64)),
+});
+/** What a provider may return: at most 500 short choices (ADR 0003). */
+const optionList = z
+  .array(z.object({ value: z.string().check(z.maxLength(200)), label: z.string().check(z.maxLength(200)) }))
+  .check(z.maxLength(500));
 const idParams = z.object({ id: z.string().check(z.regex(/^[0-9a-f-]{36}$/)) });
 const ok = z.object({ ok: z.literal(true) });
 
@@ -65,28 +83,48 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     }
   }
 
-  /** Runs the plugin's test() through an HTTP client limited to the instance's own targets and requests. */
-  async function runTest(request: FastifyRequest, row: InstanceRow): Promise<TestResult> {
-    const plugin = await withPlugin(row);
+  /** A plugin context for one call, limited to the instance's targets (stored pins applied) and collect rules. */
+  function callContext(request: FastifyRequest, row: InstanceRow, plugin: ServerPlugin, totalMs: number) {
     const { config, secretValues } = store.runtimeConfig(row);
     const typed = plugin.config.schema.parse(config);
+    const targets = store.targets(plugin, row, typed);
+    const allowBlockedAddresses = plugin.allowBlockedAddresses?.(typed) ?? false;
     const http = createHttpClient({
-      targets: plugin.targets(typed),
+      targets,
       requests: plugin.requests.collect,
       timeoutMs: TEST_TIMEOUT_MS,
-      allowBlockedAddresses: plugin.allowBlockedAddresses?.(typed) ?? false,
+      allowBlockedAddresses,
     });
+    const net = createNetClient({ targets, timeoutMs: TEST_TIMEOUT_MS, allowBlockedAddresses });
+    const ctx = {
+      config: typed,
+      secrets: secretValues,
+      http,
+      net,
+      log: request.log.child({ instanceId: row.id, pluginId: row.pluginId }),
+      now,
+      signal: AbortSignal.timeout(totalMs),
+    };
+    return { ctx, targets: plugin.targets(typed) };
+  }
+
+  /**
+   * Runs the plugin's test() through clients limited to the instance's own targets and requests. Certificates
+   * of `tofu` targets are marked `pinnable`: the core can store their pin (ADR 0008, T10).
+   */
+  async function runTest(request: FastifyRequest, row: InstanceRow): Promise<TestResult> {
+    const plugin = await withPlugin(row);
+    const { ctx, targets } = callContext(request, row, plugin, TEST_TOTAL_MS);
     try {
-      return await plugin.test({
-        config: typed,
-        secrets: secretValues,
-        http,
-        log: request.log.child({ instanceId: row.id, pluginId: row.pluginId }),
-        now,
-        signal: AbortSignal.timeout(TEST_TOTAL_MS),
-      });
+      const result = await plugin.test(ctx);
+      if (!result.tls) return result;
+      const tofu = new Set(targets.filter((t) => t.tls.mode === 'tofu').map((t) => originOf(t.origin)));
+      return {
+        ...result,
+        tls: result.tls.map((info) => (tofu.has(originOf(info.origin)) ? { ...info, pinnable: true } : info)),
+      };
     } finally {
-      await http.close();
+      await ctx.http.close();
     }
   }
 
@@ -242,6 +280,87 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
       },
     );
   }
+
+  api.post(
+    '/api/instances/:id/trust',
+    {
+      config: { auth: { role: 'admin', elevated: true } },
+      schema: { params: idParams, body: trustCertificateRequest, response: { 200: instanceResponse } },
+    },
+    async (request) => {
+      const row = store.get(request.params.id);
+      const plugin = await withPlugin(row);
+      const { ctx, targets } = callContext(request, row, plugin, TEST_TIMEOUT_MS);
+      try {
+        const origin = URL.canParse(request.body.origin) ? originOf(request.body.origin) : '';
+        const target = targets.find((t) => originOf(t.origin) === origin);
+        if (target?.tls.mode !== 'tofu') {
+          throw new AppError(400, 'NOT_PINNABLE', 'The core stores pins only for trust-on-first-use targets');
+        }
+        // Read the certificate again: the pin must be the one the admin saw, not whatever answers now.
+        const seen = await ctx.http.inspectTls(origin).catch((error: unknown) => {
+          if (error instanceof PluginHttpError) throw new AppError(502, error.code, 'The device did not answer');
+          throw error;
+        });
+        if (seen.leafSha256 !== request.body.leafSha256) {
+          audit(request, {
+            event: 'instance.certificate_trusted',
+            result: 'denied',
+            targetId: row.id,
+            instanceId: row.id,
+            details: { origin, offered: request.body.leafSha256, seen: seen.leafSha256 },
+          });
+          throw new AppError(409, 'CERTIFICATE_CHANGED', 'The device now presents a different certificate');
+        }
+        const previous = store.tlsPins(row)[origin]?.sha256 ?? null;
+        const updated = store.setTlsPin(row, origin, {
+          sha256: seen.leafSha256,
+          trustedAt: now(),
+          trustedBy: session(request).userId,
+        });
+        audit(request, {
+          event: 'instance.certificate_trusted',
+          result: 'success',
+          targetId: row.id,
+          instanceId: row.id,
+          details: { origin, previous, current: seen.leafSha256 },
+        });
+        // New pins take effect with fresh collectors; a halted instance starts again.
+        if (updated.status === 'active') await scheduler.restart(updated);
+        return view(plugin, updated);
+      } finally {
+        await ctx.http.close();
+      }
+    },
+  );
+
+  api.post(
+    '/api/instances/:id/options/:providerId',
+    {
+      config: { auth: { role: 'admin' } },
+      schema: { params: optionParams, response: { 200: optionsResponse } },
+    },
+    async (request) => {
+      const row = store.get(request.params.id);
+      const plugin = await withPlugin(row);
+      const provider = plugin.options?.[request.params.providerId];
+      if (!provider || !Object.hasOwn(plugin.options ?? {}, request.params.providerId)) {
+        throw new AppError(404, 'OPTIONS_NOT_FOUND', 'The plugin has no such options provider');
+      }
+      const { ctx } = callContext(request, row, plugin, OPTIONS_TOTAL_MS);
+      try {
+        const listed = await provider(ctx);
+        const parsed = optionList.safeParse(listed);
+        if (!parsed.success) throw new AppError(502, 'INVALID_OPTIONS', 'The plugin returned unusable options');
+        return { options: parsed.data };
+      } catch (error) {
+        if (error instanceof PluginHttpError) throw new AppError(502, error.code, 'The device did not answer');
+        throw error;
+      } finally {
+        await ctx.http.close();
+      }
+    },
+  );
 
   api.delete(
     '/api/instances/:id',

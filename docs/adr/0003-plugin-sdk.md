@@ -301,3 +301,35 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
 - **Übersicht:** eine feste Vorlage (Owner-Entscheidung 18.11.2026) mit den Widgets aller aktiven und
   pausierten Instanzen. Plugin-Code lädt erst, wenn der Rahmen der Instanz sichtbar wird
   (IntersectionObserver).
+
+## Nachtrag: Umsetzung in Phase 5.1a (19.11.2026)
+
+- **`ctx.net`:** TCP-, TLS-, DNS- und Ping-Prüfungen unter denselben Regeln wie `ctx.http`. Ziele heißen
+  `tcp://`, `tls://`, `dns://` und `icmp://`. Beide Clients teilen die Adressprüfung (`guard.ts`).
+- **Collectors aus der Konfiguration:** `collectors` darf eine Funktion der Konfiguration sein. Der Kern
+  löscht beim Start einer Instanz die Entitäten von Collectors, die es nicht mehr gibt.
+- **`onMissing: 'delete'`:** Ein Collector kann fehlende Entitäten sofort löschen statt sie nach der
+  Schonfrist auf `unknown` zu setzen.
+
+## Nachtrag: Umsetzung in Phase 5.2a (16.12.2026)
+
+- **Aktionen** wie oben beschrieben, mit diesen Festlegungen:
+  - Bestätigung bei `risk: high` durch den eingetippten Namen des Ziels, ohne Ziel den Namen der Instanz
+    (Owner-Entscheidung).
+  - `low` läuft ohne Dialog, `medium` mit Bestätigungsdialog, `high` mit Dialog, Re-Auth und Namen.
+  - Läufe stehen in `action_runs` (Migration 0005). Bricht ein Neustart einen Lauf ab, endet er als
+    `INTERRUPTED`.
+  - Freigeschaltete Aktionen stehen je Instanz in `plugin_instances.actions_json`.
+- **Erste Aktion:** Uptime `check.run` („Jetzt prüfen“, low, operator).
+- **Noch offen:** Aktionen mit eigenem Credential-Slot (`credentials.action`) kommen mit Cloudflare.
+
+## Nachtrag: Umsetzung in Phase 5.2b (16.12.2026)
+
+- **Gespeicherte TLS-Pins:** Ziel-Modus `tofu`. Der Kern hält die bestätigten Pins je Instanz in
+  `plugin_instances.tls_pins_json` (Migration 0006, Owner-Freigabe 16.12.2026). Beim Vertrauen liest der
+  Server das Zertifikat erneut und speichert nur, wenn es dem angezeigten entspricht. Alter und neuer
+  Fingerabdruck stehen im Audit-Log.
+- **Zertifikat geändert:** Wirft ein Collector `TLS_PIN_MISMATCH`, stoppt der Kern alle Collectors der
+  Instanz (`health: certificate-changed`), bis ein Admin neu vertraut. Der Alarm dazu kommt mit Phase 7.
+- **Options-Provider:** `options` am Plugin, `field(..., { options: '<id>' })`, im Web
+  `ConfigFormProps.loadOptions`.

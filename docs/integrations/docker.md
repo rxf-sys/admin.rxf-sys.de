@@ -281,3 +281,74 @@ Die Probe-Requests zielen auf einen garantiert nicht existierenden Container (Zu
 16. https://raw.githubusercontent.com/proxmox/pve-docs/master/pct.adoc – Anwendungscontainer in VM als „recommended practice“, Nesting
 17. https://www.docker.com/blog/docker-engine-version-29/ – `DOCKER_MIN_API_VERSION` (nur Suche) [S]
 18. Altcode: `infrastructure/setup-lxc.sh`, `infrastructure/docker-compose.yml`, `infrastructure/deploy.sh`, `backend/app/config.py:51`, `docs/adr/0001-kickoff-decisions.md`
+
+## Umsetzung in Phase 5.7 (17.12.2026)
+
+Owner-Entscheidungen vom 17.12.2026:
+- **Anbindung:** Variante B: `linuxserver/socket-proxy` je Host auf Port 2375 an der LAN-IP. Die
+  Proxmox-Firewall lässt den Port nur vom v2-LXC (CT 113) zu. Kein mTLS (offener Punkt 3).
+- **Neustart:** Jeder Container darf neu gestartet werden. Geschützte Container (Vorbelegung
+  `socket-proxy`, `cloudflared`, `vaultwarden`, `rxf-admin-v2/server`, `rxf-admin-v2/web`) startet nur ein
+  Admin mit Bestätigung neu (offener Punkt 4).
+- **Instanz je Docker-Host** (offener Punkt 6). Welche Hosts Docker haben, klärt der Owner noch (Punkt 1).
+
+Was umgesetzt ist:
+- **Konfiguration:**
+  - `host` und `port` (Standard 2375), nur Admins
+  - `includeStopped` (Standard ja)
+  - `stats` (Standard ja)
+  - `protectedContainers`: Name oder `Compose-Projekt/Service`, nur Admins
+
+  Ziel ist `http://<host>:<port>`, die API-Version wird über `/_ping` ausgehandelt (höchstens 1.52,
+  mindestens 1.40).
+- **Anfragen** (Allowlist):
+  - `GET` auf `/_ping`, `/version`, `/info`, `/containers/json`, `/containers/*/stats`
+  - die Proben des Verbindungstests: `GET /images/json` und `POST` auf `restart`/`rename` des festen,
+    nicht existierenden Containers `_rxf-permission-probe` (der Unterstrich am Anfang ist als Docker-Name
+    unzulässig, ein echter Container kann also nie getroffen werden)
+  - für die Aktionen nur `POST /containers/*/restart?t=10`
+- **Verbindungstest:**
+  - Ping, Version, `/info` und Containerliste. Ein fehlender Proxy-Abschnitt meldet `PROXY_DENIED_*`.
+  - Die Restart-Probe zeigt, ob `ALLOW_RESTARTS=1` gesetzt ist. Fehlt es, ist das nur ein Hinweis.
+  - Erlaubt der Endpunkt Images oder `rename` (roher Socket oder `POST=1`), schlägt der Test mit
+    `PROXY_TOO_PERMISSIVE` fehl.
+  - Die Image-Probe läuft zusätzlich bei jedem Collector-Lauf. Ein später gelockerter Proxy wird damit
+    nicht weiter benutzt.
+- **Collector `containers`** (30 s aktiv / 2 min Hintergrund):
+
+  | Entität | Inhalt |
+  |---|---|
+  | `Host` `engine` | Engine-Version, API, CPUs, RAM, Betriebssystem; Zähler laufend, gestoppt, mit Problemen |
+  | `Guest` `compose/<projekt>/<service>[/<n>]` oder `name/<name>` | Image, Zustand, Health, Exit-Code, geschützt ja/nein, CPU %, RAM (ohne Page-Cache) |
+
+  Statusabbildung wie oben vorgeschlagen. Ohne Restart-Policy in der Liste gilt `exited` mit Code 0 als
+  ok, jeder andere Exit-Code als `CONTAINER_EXITED`. `paused` wird zu warn (`CONTAINER_PAUSED`).
+
+  Vor API 1.52 kommt die Health aus zwei gefilterten Listen. Stats laufen mit `stream=false` (gibt
+  `precpu_stats`), höchstens vier gleichzeitig. Fällt eine einzelne Abfrage aus, fehlt nur dieser Wert.
+
+  Metriken: `docker.cpu_pct`, `docker.mem_bytes`, `docker.running`.
+- **Aktionen:**
+  - `container.restart`: Risiko medium, ab Operator, nur ungeschützte Container.
+  - `container.restart-protected`: Risiko high (Name tippen plus Re-Auth), nur Admin, `cutsAccess`.
+
+  Ob ein Container geschützt ist, entscheidet die aktuelle Konfiguration, nicht der gespeicherte
+  Snapshot.
+
+  Ein Eintrag ohne `/` trifft:
+  - den Containernamen,
+  - den Compose-Service gleichen Namens,
+  - die von Compose erzeugten Namen (`<projekt>-<service>-<n>`).
+
+  Ein Stack ohne `container_name` bleibt so geschützt. Eine leere Liste hebt den Schutz bewusst ganz auf. Die Container-ID muss 64 Hex-Zeichen haben. Fehlercodes: `TARGET_UNKNOWN`, `TARGET_INVALID`,
+  `PROXY_DENIED_RESTART`, `CONTAINER_NOT_FOUND`, `DOCKER_ERROR`.
+- **Widget „Docker-Container“:** Zusammenfassung mit Engine-Version, dann Container mit Problemen zuerst,
+  Zustand in Worten, CPU-Meter, RAM und Hinweis „geschützt“. Den Neustart-Button sieht nur, wer ihn
+  ausführen darf.
+- **Offen:**
+  - Log-Auszug, Events-Stream und Container-Detailseite folgen mit den Detailseiten. Dafür braucht es die
+    Entscheidung zu Punkt 5 (Logs für `viewer`).
+  - Die Liste der Docker-Hosts fehlt noch (Punkt 1).
+  - **Restrisiko Variante B:** `CONTAINERS=1` erlaubt jedem, der Port 2375 erreicht, auch
+    `GET /containers/{id}/json` mit den Umgebungsvariablen (oft Secrets). Das Plugin liest sie nie. Schutz
+    bietet allein die Firewall-Regel: Port 2375 nur von CT 113 zulassen.

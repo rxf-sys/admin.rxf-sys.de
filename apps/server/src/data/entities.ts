@@ -1,6 +1,6 @@
 import { type EntityKind, type EntityResponse, entityKind } from '@rxf/contracts';
 import type { CollectResult } from '@rxf/sdk';
-import { and, eq, lt, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod/mini';
 import type { DatabaseHandle } from '../db/database.ts';
 import { entities, pluginInstances } from '../db/schema.ts';
@@ -85,10 +85,18 @@ export class EntityStore {
   }
 
   /**
-   * Writes one collector run in a single transaction: upserts its entities, marks entities of the same
-   * collector that have been missing longer than `graceMs` as `unknown` and appends the metrics.
+   * Writes one collector run in a single transaction: upserts its entities, handles entities of the same
+   * collector that the run no longer reports and appends the metrics. Missing entities turn `unknown` once
+   * they have been missing longer than `graceMs`, or are deleted with their series (`onMissing: 'delete'`).
    */
-  applySnapshot(instanceId: string, collectorId: string, raw: unknown, now: number, graceMs: number): SnapshotOutcome {
+  applySnapshot(
+    instanceId: string,
+    collectorId: string,
+    raw: unknown,
+    now: number,
+    options: { graceMs: number; onMissing?: 'unknown' | 'delete' },
+  ): SnapshotOutcome {
+    const { graceMs } = options;
     const result = validate(raw);
     const db = this.#handle.db;
     return db.transaction(() => {
@@ -113,20 +121,25 @@ export class EntityStore {
       }
 
       const present = [...ids.values()];
-      const missing = db
-        .update(entities)
-        .set({ status: 'unknown', statusReason: 'MISSING', updatedAt: now })
-        .where(
-          and(
-            eq(entities.instanceId, instanceId),
-            eq(entities.collectorId, collectorId),
-            ne(entities.status, 'unknown'),
-            or(lt(entities.lastSeen, now - graceMs), sql`${entities.lastSeen} IS NULL`),
-            present.length > 0 ? notInArray(entities.id, present) : undefined,
-          ),
-        )
-        .returning({ kind: entities.kind })
-        .all();
+      const notPresent = present.length > 0 ? notInArray(entities.id, present) : undefined;
+      const sameCollector = and(eq(entities.instanceId, instanceId), eq(entities.collectorId, collectorId));
+      // Series and points follow through ON DELETE CASCADE.
+      const missing =
+        options.onMissing === 'delete'
+          ? db.delete(entities).where(and(sameCollector, notPresent)).returning({ kind: entities.kind }).all()
+          : db
+              .update(entities)
+              .set({ status: 'unknown', statusReason: 'MISSING', updatedAt: now })
+              .where(
+                and(
+                  sameCollector,
+                  ne(entities.status, 'unknown'),
+                  or(lt(entities.lastSeen, now - graceMs), sql`${entities.lastSeen} IS NULL`),
+                  notPresent,
+                ),
+              )
+              .returning({ kind: entities.kind })
+              .all();
 
       const seriesIds = writeMetrics(
         this.#handle.sqlite,
@@ -143,6 +156,26 @@ export class EntityStore {
     });
   }
 
+  /** Deletes the entities (and series) of collectors the instance no longer has. Returns the affected kinds. */
+  removeOrphans(instanceId: string, collectorIds: readonly string[]): EntityKind[] {
+    const rows = this.#handle.db
+      .delete(entities)
+      .where(
+        and(
+          eq(entities.instanceId, instanceId),
+          collectorIds.length > 0 ? notInArray(entities.collectorId, [...collectorIds]) : undefined,
+        ),
+      )
+      .returning({ kind: entities.kind })
+      .all();
+    return [...new Set(rows.map((row) => row.kind))];
+  }
+
+  /** One entity by id, or null. */
+  get(id: number): EntityResponse | null {
+    return this.#rows(eq(entities.id, id))[0] ?? null;
+  }
+
   /** Paused instances keep their entities, shown as `paused` (ADR 0003). Returns the affected kinds. */
   markPaused(instanceId: string, now: number): EntityKind[] {
     const rows = this.#handle.db
@@ -155,16 +188,20 @@ export class EntityStore {
   }
 
   list(filter: { instanceId?: string | undefined; kind?: EntityKind | undefined }): EntityResponse[] {
+    return this.#rows(
+      and(
+        filter.instanceId ? eq(entities.instanceId, filter.instanceId) : undefined,
+        filter.kind ? eq(entities.kind, filter.kind) : undefined,
+      ),
+    );
+  }
+
+  #rows(where: SQL | undefined): EntityResponse[] {
     const rows = this.#handle.db
       .select({ entity: entities, pluginId: pluginInstances.pluginId })
       .from(entities)
       .innerJoin(pluginInstances, eq(pluginInstances.id, entities.instanceId))
-      .where(
-        and(
-          filter.instanceId ? eq(entities.instanceId, filter.instanceId) : undefined,
-          filter.kind ? eq(entities.kind, filter.kind) : undefined,
-        ),
-      )
+      .where(where)
       .orderBy(entities.instanceId, entities.kind, entities.name)
       .all();
     return rows.map(({ entity, pluginId }) => ({

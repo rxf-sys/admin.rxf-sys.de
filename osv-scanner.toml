@@ -3,5 +3,5 @@
 
 [[IgnoredVulns]]
 id = "GHSA-fc5q-39xc-vjpf"
-ignoreUntil = 2026-12-17
-reason = "picomatch <= 4.0.7 ReDoS via crafted extglob patterns; no fixed version yet. Only in dev/build tooling (fdir/tinyglobby under vite, vitest, knip) with patterns from our own config, not in the server or web runtime. Owner decision 17.11.2026."
+ignoreUntil = 2027-01-16
+reason = "picomatch <= 4.0.7 ReDoS via crafted extglob patterns; no fixed version yet. Only in dev/build tooling (fdir/tinyglobby under vite, vitest, knip) with patterns from our own config, not in the server or web runtime. Owner decision 17.11.2026, extended by 30 days on 16.12.2026 (4.0.7 is still the latest release)."

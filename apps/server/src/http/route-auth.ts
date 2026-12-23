@@ -29,6 +29,11 @@ declare module 'fastify' {
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const RANK: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
 
+/** For checks the route declaration cannot express, e.g. the role an action needs (ADR 0003). */
+export function roleAtLeast(role: Role, minimum: Role): boolean {
+  return RANK[role] >= RANK[minimum];
+}
+
 function originHost(origin: string): string | null {
   return URL.canParse(origin) ? new URL(origin).host : null;
 }
@@ -77,7 +82,7 @@ export function registerRouteGuard(app: FastifyInstance, deps: GuardDeps): void 
 
     const session = request.session;
     if (!session) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
-    if (RANK[session.role] < RANK[auth.role]) throw new AppError(403, 'FORBIDDEN', 'Your role does not allow this');
+    if (!roleAtLeast(session.role, auth.role)) throw new AppError(403, 'FORBIDDEN', 'Your role does not allow this');
     if (auth.mfa !== 'optional' && !session.mfaDone) {
       throw new AppError(403, 'MFA_REQUIRED', 'Complete the second factor first');
     }

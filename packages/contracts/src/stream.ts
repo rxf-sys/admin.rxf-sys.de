@@ -2,7 +2,8 @@ import * as z from 'zod/mini';
 import { entityKind } from './entities.ts';
 
 /** Collector health of an instance, as shown next to its status (ADR 0003, 0007). */
-export const instanceHealth = z.enum(['idle', 'ok', 'failing', 'breaker-open']);
+/** `certificate-changed`: a pinned certificate no longer matches; collectors stay stopped until re-trusted. */
+export const instanceHealth = z.enum(['idle', 'ok', 'failing', 'breaker-open', 'certificate-changed']);
 export type InstanceHealth = z.infer<typeof instanceHealth>;
 
 /**
@@ -17,6 +18,13 @@ export const streamEventData = {
     instanceId: z.string(),
     status: z.enum(['draft', 'active', 'paused', 'deleted']),
     health: instanceHealth,
+  }),
+  /** Progress or outcome of an action run; the browser fetches the run for details. */
+  action: z.object({
+    runId: z.string(),
+    instanceId: z.string(),
+    status: z.enum(['running', 'succeeded', 'failed']),
+    progress: z.number(),
   }),
   session: z.object({ revoked: z.literal(true) }),
   resync: z.object({}),

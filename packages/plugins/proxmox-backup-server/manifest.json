@@ -1,0 +1,14 @@
+{
+  "id": "proxmox-backup-server",
+  "name": { "de": "Proxmox Backup Server", "en": "Proxmox Backup Server" },
+  "description": {
+    "de": "Datastores, letzte Sicherung je Gast und was überfällig ist.",
+    "en": "Datastores, the last backup per guest and what is overdue."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "archive",
+  "category": "backup",
+  "multiInstance": true,
+  "docs": "docs/integrations/proxmox-backup-server.md"
+}

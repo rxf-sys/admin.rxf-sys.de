@@ -3,7 +3,9 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
+import { ActionsProvider, useActionAccess } from './app/actions.tsx';
 import { createAppRouter } from './router.tsx';
+import { ReauthProvider } from './ui/reauth.tsx';
 
 // The WebAuthn ceremony itself is the browser's; the server-side checks are tested in apps/server.
 const webauthn = vi.hoisted(() => ({
@@ -686,5 +688,268 @@ describe('passkeys', () => {
     renderAt('/enrol');
     fireEvent.click(await screen.findByRole('button', { name: 'Stattdessen einen Passkey einrichten' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Dieser Passkey ist schon eingerichtet.');
+  });
+});
+
+describe('actions', () => {
+  const checkRun = {
+    id: 'check.run',
+    label: { de: 'Jetzt prüfen', en: 'Check now' },
+    description: null,
+    risk: 'low',
+    role: 'operator',
+    cutsAccess: false,
+    target: 'Service',
+  };
+  const website = {
+    id: 7,
+    instanceId: INSTANCE_ID,
+    pluginId: 'uptime',
+    kind: 'Service',
+    externalId: 'web',
+    name: 'Website',
+    status: 'ok',
+    statusReason: null,
+    lastSeen: 1,
+    attrs: { target: 'rxf-sys.de', responseMs: 42 },
+    updatedAt: 1,
+  };
+  const runResponse = (status: 'running' | 'succeeded' | 'failed', extra: Record<string, unknown> = {}) => ({
+    id: 'run-1',
+    instanceId: INSTANCE_ID,
+    actionId: 'check.run',
+    entityId: 7,
+    targetName: 'Website',
+    status,
+    progress: status === 'running' ? 0 : 100,
+    errorCode: null,
+    message: null,
+    startedAt: 1,
+    finishedAt: status === 'running' ? null : 2,
+    ...extra,
+  });
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [instance('active')] });
+    on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [website] });
+    on('GET', '/api/metrics/series?entityId=7', { series: [] });
+    on('POST', '/api/stream/watch', { ok: true });
+  });
+
+  it('lets an admin enable actions per instance', async () => {
+    on('GET', `/api/instances/${INSTANCE_ID}/actions`, { actions: [{ ...checkRun, enabled: false }] });
+    on('PUT', `/api/instances/${INSTANCE_ID}/actions`, (body: { enabled: string[] }) =>
+      json({ actions: [{ ...checkRun, enabled: body.enabled.includes('check.run') }] }),
+    );
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktionen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Aktionen für Dienste' });
+    const box = await within(dialog).findByRole('checkbox', { name: /Jetzt prüfen/ });
+    expect(within(dialog).getByText(/Risiko niedrig · ab Operator/)).toBeTruthy();
+    fireEvent.click(box);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === `PUT /api/instances/${INSTANCE_ID}/actions`)?.body).toEqual({
+        enabled: ['check.run'],
+      }),
+    );
+  });
+
+  it('runs "check now" from the widget and shows the outcome', async () => {
+    on('GET', `/api/instances/${INSTANCE_ID}/actions`, { actions: [{ ...checkRun, enabled: true }] });
+    on('POST', `/api/instances/${INSTANCE_ID}/actions/check.run/run`, () => json(runResponse('running'), 202));
+    on('GET', '/api/action-runs/run-1', runResponse('succeeded', { message: 'HTTP 200, 9 ms' }));
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Website jetzt prüfen' }));
+    expect(await screen.findByText('HTTP 200, 9 ms')).toBeTruthy();
+    expect(calls.find((c) => c.key.startsWith('POST /api/instances'))?.body).toEqual({ entityId: 7 });
+  });
+
+  it('hides the button from viewers and while the action is off', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', `/api/instances/${INSTANCE_ID}/actions`, { actions: [{ ...checkRun, enabled: true }] });
+    renderAt('/');
+    expect(await screen.findByText('1 von 1 erreichbar')).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.key.endsWith('/actions'))).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Website jetzt prüfen' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aktionen' })).toBeNull();
+  });
+});
+
+describe('action dialog for risky actions', () => {
+  const wipe = {
+    id: 'box.wipe',
+    label: { de: 'Zurücksetzen', en: 'Reset' },
+    description: { de: 'Setzt das Gerät zurück.', en: 'Resets the device.' },
+    risk: 'high' as const,
+    role: 'admin' as const,
+    cutsAccess: true,
+    target: 'Service' as const,
+    enabled: true,
+  };
+
+  function Trigger({ onDone }: { onDone: (run: unknown) => void }) {
+    const access = useActionAccess();
+    return (
+      <button
+        type="button"
+        onClick={async () => onDone(await access.run(INSTANCE_ID, wipe, { entityId: 7, name: 'NAS' }))}
+      >
+        start
+      </button>
+    );
+  }
+
+  function renderTrigger() {
+    const done = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ReauthProvider>
+          <ActionsProvider>
+            <Trigger onDone={done} />
+          </ActionsProvider>
+        </ReauthProvider>
+      </QueryClientProvider>,
+    );
+    return done;
+  }
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+  });
+
+  it('warns, wants the name typed, re-authenticates and shows the outcome', async () => {
+    let attempts = 0;
+    on('POST', `/api/instances/${INSTANCE_ID}/actions/box.wipe/run`, () =>
+      attempts++ === 0
+        ? fail(403, 'REAUTH_REQUIRED')
+        : json(
+            {
+              id: 'run-2',
+              instanceId: INSTANCE_ID,
+              actionId: 'box.wipe',
+              entityId: 7,
+              targetName: 'NAS',
+              status: 'running',
+              progress: 0,
+              errorCode: null,
+              message: null,
+              startedAt: 1,
+              finishedAt: null,
+            },
+            202,
+          ),
+    );
+    on('POST', '/api/auth/reauth', { elevatedUntil: 99 });
+    on('GET', '/api/action-runs/run-2', {
+      id: 'run-2',
+      instanceId: INSTANCE_ID,
+      actionId: 'box.wipe',
+      entityId: 7,
+      targetName: 'NAS',
+      status: 'failed',
+      progress: 40,
+      errorCode: 'TIMEOUT',
+      message: null,
+      startedAt: 1,
+      finishedAt: 2,
+    });
+    const done = renderTrigger();
+    fireEvent.click(screen.getByRole('button', { name: 'start' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Zurücksetzen ausführen?' });
+    expect(within(dialog).getByText(/riskant/)).toBeTruthy();
+    expect(within(dialog).getByText(/Dashboard womöglich/)).toBeTruthy();
+    const run = within(dialog).getByRole('button', { name: 'Ausführen' }) as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Zum Bestätigen „NAS“ eintippen'), { target: { value: 'NAS' } });
+    fireEvent.click(run);
+
+    const reauth = await screen.findByRole('dialog', { name: 'Identität bestätigen' });
+    fireEvent.change(within(reauth).getByLabelText('Passwort'), { target: { value: 'pw' } });
+    fireEvent.change(within(reauth).getByLabelText(/Code/), { target: { value: '123456' } });
+    fireEvent.click(within(reauth).getByRole('button', { name: 'Bestätigen' }));
+
+    expect(await within(dialog).findByText('Fehlgeschlagen (TIMEOUT)')).toBeTruthy();
+    expect(calls.filter((c) => c.key.endsWith('/box.wipe/run')).map((c) => c.body)).toEqual([
+      { entityId: 7, confirm: 'NAS' },
+      { entityId: 7, confirm: 'NAS' },
+    ]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+    await waitFor(() => expect(done).toHaveBeenCalledWith(expect.objectContaining({ errorCode: 'TIMEOUT' })));
+  });
+
+  it('resolves with null when cancelled', async () => {
+    const done = renderTrigger();
+    fireEvent.click(screen.getByRole('button', { name: 'start' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Zurücksetzen ausführen?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(done).toHaveBeenCalledWith(null));
+  });
+});
+
+describe('changed certificates', () => {
+  const certificate = {
+    origin: 'https://pve.lan:8006',
+    leafSha256: 'ab'.repeat(32),
+    spkiSha256: 'cd'.repeat(32),
+    subject: 'CN=pve',
+    issuer: 'CN=pve',
+    subjectAltName: null,
+    validTo: 'Jan  1 00:00:00 2030 GMT',
+    trusted: false,
+    pinnable: true,
+  };
+
+  beforeEach(() => {
+    on('GET', '/api/instances', { instances: [instance('active', 'certificate-changed')] });
+    on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [] });
+    on('GET', `/api/instances/${INSTANCE_ID}/actions`, { actions: [] });
+    on('POST', '/api/stream/watch', { ok: true });
+  });
+
+  it('tells everyone, and lets admins review and trust the new certificate', async () => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, {
+      ok: false,
+      capabilities: [{ id: 'read', status: 'failed', code: 'TLS_PIN_MISMATCH' }],
+      tls: [certificate, { ...certificate, origin: 'https://other:1', leafSha256: 'ef'.repeat(32), pinnable: false }],
+    });
+    on('POST', `/api/instances/${INSTANCE_ID}/trust`, instance('active'));
+    renderAt('/');
+    expect(await screen.findByText('Zertifikat hat sich geändert, Abfragen gestoppt')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zertifikat prüfen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Zertifikat von Dienste prüfen' });
+    expect(await within(dialog).findByText('Zertifikat von https://pve.lan:8006')).toBeTruthy();
+    expect(within(dialog).queryByText('Zertifikat von https://other:1')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Diesem Zertifikat vertrauen' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.key === `POST /api/instances/${INSTANCE_ID}/trust`)?.body).toEqual({
+        origin: 'https://pve.lan:8006',
+        leafSha256: 'ab'.repeat(32),
+      }),
+    );
+  });
+
+  it('reports when nothing new is there to trust, and an error from the server', async () => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: true, capabilities: [] });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Zertifikat prüfen' }));
+    expect(await screen.findByText('Kein neues Zertifikat zum Bestätigen gefunden.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: false, capabilities: [], tls: [certificate] });
+    on('POST', `/api/instances/${INSTANCE_ID}/trust`, () => fail(409, 'CERTIFICATE_CHANGED'));
+    fireEvent.click(screen.getByRole('button', { name: 'Zertifikat prüfen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Diesem Zertifikat vertrauen' }));
+    expect(await screen.findByText(/inzwischen ein anderes Zertifikat/)).toBeTruthy();
+  });
+
+  it('offers no review to viewers', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    renderAt('/');
+    expect(await screen.findByText('Zertifikat hat sich geändert, Abfragen gestoppt')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zertifikat prüfen' })).toBeNull();
   });
 });

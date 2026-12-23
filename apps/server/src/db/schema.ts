@@ -139,6 +139,10 @@ export const pluginInstances = sqliteTable('plugin_instances', {
   name: text('name').notNull(),
   status: text('status', { enum: ['draft', 'active', 'paused'] }).notNull(),
   configJson: text('config_json').notNull(),
+  /** Ids of the actions an admin enabled for this instance; actions are off by default (ADR 0001 §5). */
+  actionsJson: text('actions_json').notNull().default('[]'),
+  /** Certificates an admin trusted for `tofu` targets, by origin (ADR 0008, T10). Never secrets: hashes only. */
+  tlsPinsJson: text('tls_pins_json').notNull().default('{}'),
   createdBy: integer('created_by'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
@@ -237,3 +241,31 @@ export const metric5m = sqliteTable('metric_5m', rollupColumns(), (table) => [
 export const metric1h = sqliteTable('metric_1h', rollupColumns(), (table) => [
   primaryKey({ columns: [table.seriesId, table.bucket] }),
 ]);
+
+/** One execution of a plugin action (ADR 0003): who ran what on which target, with progress and outcome. */
+export const actionRuns = sqliteTable(
+  'action_runs',
+  {
+    id: text('id').primaryKey(),
+    instanceId: text('instance_id')
+      .notNull()
+      .references(() => pluginInstances.id, { onDelete: 'cascade' }),
+    actionId: text('action_id').notNull(),
+    entityId: integer('entity_id').references(() => entities.id, { onDelete: 'set null' }),
+    /** Kept when the entity goes away, so the history still names the target. */
+    targetName: text('target_name'),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    status: text('status', { enum: ['running', 'succeeded', 'failed'] }).notNull(),
+    progress: integer('progress').notNull().default(0),
+    /** Stable code on failure, e.g. `TIMEOUT`, `INTERRUPTED`, `HTTP_TIMEOUT`. */
+    errorCode: text('error_code'),
+    /** Short result text from the plugin; never device answers or secrets. */
+    message: text('message'),
+    startedAt: integer('started_at').notNull(),
+    finishedAt: integer('finished_at'),
+  },
+  (table) => [
+    index('action_runs_instance_started').on(table.instanceId, table.startedAt),
+    index('action_runs_status').on(table.status),
+  ],
+);

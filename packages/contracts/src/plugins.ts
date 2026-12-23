@@ -30,6 +30,16 @@ export const instanceResponse = z.object({
   updatedAt: z.number(),
 });
 
+/** An admin confirms the certificate the connection test showed; the server compares it once more live. */
+export const trustCertificateRequest = z.object({
+  origin: z.string().check(z.maxLength(300)),
+  leafSha256: z.string().check(z.regex(/^[0-9a-f]{64}$/)),
+});
+
+export const optionsResponse = z.object({
+  options: z.array(z.object({ value: z.string(), label: z.string() })),
+});
+
 export const instanceListResponse = z.object({ instances: z.array(instanceResponse) });
 
 const instanceName = z.string().check(z.minLength(1), z.maxLength(80));
@@ -62,10 +72,13 @@ export const testResultResponse = z.object({
         subjectAltName: z.nullable(z.string()),
         validTo: z.string(),
         trusted: z.boolean(),
+        /** True when the core can store a pin for this origin (a `tofu` target, ADR 0008). */
+        pinnable: z.optional(z.boolean()),
       }),
     ),
   ),
 });
 
 export type InstanceResponse = z.infer<typeof instanceResponse>;
+export type InstanceListResponse = z.infer<typeof instanceListResponse>;
 export type TestResultResponse = z.infer<typeof testResultResponse>;

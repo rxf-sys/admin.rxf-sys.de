@@ -105,6 +105,12 @@ export default defineServerPlugin({
   - `system`: öffentliche CA
   - `pin-leaf` / `pin-spki`: SHA-256 als `pinSha256`
   - `ca`: eigene CA als PEM
+  - `tofu`: Der Kern speichert den Pin, den ein Admin nach dem Verbindungstest bestätigt hat. Bis dahin
+    gilt die System-CA. `test()` gibt bei `TLS_SELF_SIGNED` das Zertifikat per `ctx.http.inspectTls`
+    zurück; das Onboarding bietet es dann zum Vertrauen an. Weicht das Zertifikat später ab, stoppt der
+    Kern die Collectors der Instanz (`certificate-changed`), bis ein Admin neu vertraut. Für Geräte mit
+    selbstsigniertem Zertifikat ist `tofu` der Normalfall; Pins in der Konfiguration (wie bei Uptime) nur,
+    wenn es je Eintrag ein eigenes Zertifikat gibt.
 
   Der HTTP-Client verweigert jedes andere Ziel, bevor er eine Verbindung aufbaut.
 - `requests.collect` ist die Allowlist aus Methode und Pfadmuster. `*` steht für genau ein Segment, `**`
@@ -113,6 +119,17 @@ export default defineServerPlugin({
   `allowBlockedAddresses(config)`, gesteuert durch ein `adminOnly`-Feld.
 - Redirects folgt der Client nicht, Antworten begrenzt er auf eine Größe.
 - Jede Anfrage bekommt `{ signal: ctx.signal, timeoutMs }`, damit Pausieren und Zeitlimits greifen.
+- Für Prüfungen ohne HTTP gibt es `ctx.net`, unter denselben Regeln:
+
+  | Methode | Ziel in `targets()` | Fehlercodes (Auswahl) |
+  |---|---|---|
+  | `tcp(origin)` | `tcp://host:port` | `CONNECTION_REFUSED`, `CONNECT_TIMEOUT`, `NET_UNREACHABLE` |
+  | `tls(origin, { servername })` | `tls://host:port`, TLS-Modus wie bei HTTP | `TLS_EXPIRED`, `TLS_SELF_SIGNED`, `TLS_HOSTNAME`, `TLS_PIN_MISMATCH` |
+  | `dns({ name, type, server })` | `dns://ip:port`; ohne `server` der System-Resolver | `DNS_NOT_FOUND`, `DNS_TIMEOUT` |
+  | `ping(origin, { count })` | `icmp://host` | `ICMP_NO_REPLY`, `ICMP_UNAVAILABLE` |
+
+  `ping` pingt die geprüfte, aufgelöste Adresse, nie den Namen (DNS-Rebinding). `ctx.http.inspectTls`
+  liest auch Zertifikate von `tls://`-Zielen.
 
 ### `test()`
 
@@ -131,7 +148,12 @@ export default defineServerPlugin({
     setzt der Kern), `statusReason` als Code (`[A-Z0-9_]`) und `attrs` (höchstens 16 KB)
   - `metrics` mit Entität, Name (`plugin.wert`), Einheit und Wert
 
-  Entitäten, die fehlen, werden nach zwei Hintergrundintervallen `unknown`.
+  Entitäten, die fehlen, werden nach zwei Hintergrundintervallen `unknown`. Mit `onMissing: 'delete'`
+  löscht der Kern sie sofort samt Messreihen. Das passt nur, wenn der Schnappschuss allein aus der
+  Konfiguration folgt (Uptime-Checks): Dort heißt „fehlt“, dass der Admin den Eintrag entfernt hat.
+- **`collectors`** ist eine feste Liste oder eine Funktion der Konfiguration, zum Beispiel ein Collector je
+  Intervall. Die IDs müssen stabil sein: Verschwindet ein Collector, löscht der Kern beim nächsten Start
+  der Instanz alle Entitäten, die ihm gehörten.
 - **Was der Kern übernimmt** (ADR 0003):
   - Jitter, Zeitlimit und Backoff
   - Circuit Breaker je Instanz
@@ -142,6 +164,62 @@ export default defineServerPlugin({
   wenn er gar nichts liefern kann.
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur
   Code und Fehlerklasse.
+
+### Auswahllisten vom Gerät
+
+```ts
+config: defineConfig({
+  zone: field(z.string(), { label: { de: 'Zone', en: 'Zone' }, options: 'zones' }),
+}),
+options: {
+  async zones(ctx) {
+    const res = await ctx.http.request('GET', `${ctx.config.url}/zones`);
+    return parseZones(res.body).map((z) => ({ value: z.id, label: z.name }));
+  },
+},
+```
+
+- Der Kern ruft den Provider über `POST /api/instances/:id/options/:providerId` auf (nur Admins), mit
+  den Zielen, Zugangsdaten und `collect`-Regeln der Instanz, höchstens 15 s.
+- Erlaubt sind höchstens 500 Einträge mit je höchstens 200 Zeichen für `value` und `label`.
+- Im Formular steht `props.loadOptions(providerId)` bereit, sobald der Entwurf gespeichert ist.
+
+### Aktionen
+
+```ts
+actions: [
+  {
+    id: 'guest.reboot',
+    label: { de: 'Neu starten', en: 'Reboot' },
+    risk: 'medium',                       // low | medium | high
+    role: 'operator',                     // high gilt immer als admin
+    cutsAccess: false,                    // true: kann den Weg zum Dashboard kappen
+    target: 'Guest',                      // Entitätstyp oder null für die ganze Instanz
+    params: z.object({ timeoutS: z.optional(z.number()) }),
+    requests: [{ method: 'POST', path: '/api2/json/nodes/*/qemu/*/status/reboot' }],
+    timeoutMs: 120_000,                   // höchstens 5 min, Standard 60 s
+    async run(ctx, target, params) {
+      ctx.progress(30);
+      /* … */
+      ctx.refresh();                      // Collectors sofort laufen lassen
+      return { message: 'UPID …' };       // kurz, ohne Geräteantworten oder Secrets
+    },
+  },
+],
+```
+
+- **Standardmäßig aus:** Ein Admin schaltet jede Aktion je Instanz frei, mit Re-Auth.
+- **Prüfungen des Kerns** vor jedem Lauf: Instanz aktiv, Aktion freigeschaltet, Rolle, Zieltyp der
+  Entität, Parameter gegen `params`. Bei `risk: 'high'` zusätzlich `admin`, frische Re-Auth und der
+  eingetippte Name des Ziels.
+- **Eigene Request-Allowlist:** Eine Aktion bekommt einen HTTP-Client, der nur ihre `requests` kennt.
+  Die `collect`-Regeln gelten nicht.
+- **Läufe:** je Instanz, Aktion und Ziel höchstens einer gleichzeitig; Fortschritt per SSE; Ergebnis und
+  Fehlercode im Audit-Log (`action.run`). Fehler meldet die Aktion per `PluginHttpError` oder Exception;
+  gespeichert wird nur der Code, nie die Nachricht.
+- **Web:** Widgets bekommen `props.actions`. `available(instanceId)` liefert die Aktionen, die
+  freigeschaltet sind und die die eigene Rolle erlaubt; `run(...)` übernimmt Bestätigung, Re-Auth und
+  Warten auf das Ergebnis.
 
 ## Web-Teil
 

@@ -19,6 +19,22 @@ export {
 } from './http.ts';
 export { type LocalizedText, type PluginManifest, pluginCategories, pluginManifest } from './manifest.ts';
 export {
+  createNetClient,
+  type DnsRecordType,
+  dnsRecordTypes,
+  type NetClient,
+  type NetClientOptions,
+  type PingResult,
+  type PingRunner,
+  type ProbeInit,
+  parsePing,
+  type TlsProbe,
+} from './net.ts';
+export {
+  type ActionContext,
+  type ActionDefinition,
+  type ActionResult,
+  type ActionTarget,
   type Capability,
   type CapabilityStatus,
   type Collector,
@@ -28,7 +44,16 @@ export {
   type MetricInput,
   type PluginContext,
   type PluginLogger,
+  type SelectOption,
   type ServerPlugin,
   type TestResult,
 } from './plugin.ts';
-export { originOf, type Target, type TlsMode, type TlsSettings, tlsModes, tlsSettings } from './targets.ts';
+export {
+  originOf,
+  type Target,
+  type TlsMode,
+  type TlsSettings,
+  type TofuTls,
+  tlsModes,
+  tlsSettings,
+} from './targets.ts';

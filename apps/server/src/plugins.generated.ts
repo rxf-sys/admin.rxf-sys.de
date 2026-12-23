@@ -8,6 +8,26 @@ export interface RegisteredPlugin {
 
 export const pluginRegistry: readonly RegisteredPlugin[] = [
   {
+    manifest: {"id":"cloudflare","name":{"de":"Cloudflare","en":"Cloudflare"},"description":{"de":"Tunnel und Connectors, Edge-Zertifikate und Traffic deiner Zonen.","en":"Tunnels and connectors, edge certificates and traffic of your zones."},"version":"0.1.0","core":"^2.0.0","icon":"cloud","category":"dns-edge","multiInstance":true,"docs":"docs/integrations/cloudflare.md"},
+    load: () => import('@rxf/plugin-cloudflare/server'),
+  },
+  {
+    manifest: {"id":"docker","name":{"de":"Docker","en":"Docker"},"description":{"de":"Container je Docker-Host über einen Socket-Proxy: Status, Health, CPU und RAM, Neustart.","en":"Containers per Docker host through a socket proxy: state, health, CPU and RAM, restart."},"version":"0.1.0","core":"^2.0.0","icon":"box","category":"container","multiInstance":true,"docs":"docs/integrations/docker.md"},
+    load: () => import('@rxf/plugin-docker/server'),
+  },
+  {
+    manifest: {"id":"proxmox-backup-server","name":{"de":"Proxmox Backup Server","en":"Proxmox Backup Server"},"description":{"de":"Datastores, letzte Sicherung je Gast und was überfällig ist.","en":"Datastores, the last backup per guest and what is overdue."},"version":"0.1.0","core":"^2.0.0","icon":"archive","category":"backup","multiInstance":true,"docs":"docs/integrations/proxmox-backup-server.md"},
+    load: () => import('@rxf/plugin-proxmox-backup-server/server'),
+  },
+  {
+    manifest: {"id":"proxmox-ve","name":{"de":"Proxmox VE","en":"Proxmox VE"},"description":{"de":"Knoten, VMs, Container und Speicher eines Proxmox-VE-Servers: Status und Auslastung.","en":"Nodes, VMs, containers and storage of a Proxmox VE server: status and load."},"version":"0.1.0","core":"^2.0.0","icon":"server","category":"virtualization","multiInstance":true,"docs":"docs/integrations/proxmox-ve.md"},
+    load: () => import('@rxf/plugin-proxmox-ve/server'),
+  },
+  {
+    manifest: {"id":"unifi-network","name":{"de":"UniFi Network","en":"UniFi Network"},"description":{"de":"Gateway, Switches und Access Points: Status, Auslastung, Firmware und Clients.","en":"Gateway, switches and access points: status, load, firmware and clients."},"version":"0.1.0","core":"^2.0.0","icon":"wifi","category":"network","multiInstance":true,"docs":"docs/integrations/unifi-network.md"},
+    load: () => import('@rxf/plugin-unifi-network/server'),
+  },
+  {
     manifest: {"id":"uptime","name":{"de":"Uptime","en":"Uptime"},"description":{"de":"Eigene Prüfungen per HTTP(S): Erreichbarkeit, Antwortzeit und Zertifikat.","en":"Own HTTP(S) checks: reachability, response time and certificate."},"version":"0.1.0","core":"^2.0.0","icon":"activity","category":"monitoring","multiInstance":false,"docs":"docs/integrations/uptime.md"},
     load: () => import('@rxf/plugin-uptime/server'),
   },

@@ -1,5 +1,13 @@
 import type { InstanceHealth } from '@rxf/contracts';
-import { type Collector, createHttpClient, type HttpClient, PluginHttpError, type ServerPlugin } from '@rxf/sdk';
+import {
+  type Collector,
+  createHttpClient,
+  createNetClient,
+  type HttpClient,
+  type NetClient,
+  PluginHttpError,
+  type ServerPlugin,
+} from '@rxf/sdk';
 import type { FastifyBaseLogger } from 'fastify';
 import { type EntityStore, InvalidSnapshotError } from '../data/entities.ts';
 import type { PluginHost } from '../plugins/host.ts';
@@ -30,12 +38,15 @@ interface Runtime {
   config: unknown;
   secrets: Readonly<Record<string, string>>;
   http: HttpClient;
+  net: NetClient;
   controller: AbortController;
   limiter: Semaphore | null;
   collectors: CollectorState[];
   failures: number;
   /** Set while the circuit is open; the first run after it is the half-open trial. */
   openUntil: number | null;
+  /** Set when a pinned certificate changed; nothing runs until the instance restarts. */
+  halted: boolean;
   breakerMs: number;
   trialRunning: boolean;
   health: InstanceHealth;
@@ -65,6 +76,12 @@ function describeFailure(error: unknown): { code: string; message: string } {
   if (error instanceof InvalidSnapshotError) return { code: 'INVALID_SNAPSHOT', message: error.message };
   if (error instanceof Error && error.name === 'CollectorTimeout') return { code: 'TIMEOUT', message: error.message };
   return { code: 'COLLECTOR_FAILED', message: error instanceof Error ? error.name : 'non-error thrown' };
+}
+
+/** A plugin's collectors, fixed or derived from the instance's config (ADR 0003). */
+function collectorsOf(plugin: ServerPlugin, config: unknown): AnyCollector[] {
+  const collectors = typeof plugin.collectors === 'function' ? plugin.collectors(config as never) : plugin.collectors;
+  return (collectors ?? []) as AnyCollector[];
 }
 
 /**
@@ -110,27 +127,27 @@ export class Scheduler {
   async start(row: InstanceRow): Promise<void> {
     if (!this.#deps.enabled || this.#runtimes.has(row.id)) return;
     const plugin = await this.#deps.host.load(row.pluginId);
-    const collectors = (plugin.collectors ?? []) as AnyCollector[];
-    if (collectors.length === 0) return;
     const { config: rawConfig, secretValues } = this.#deps.instances.runtimeConfig(row);
     const config = plugin.config.schema.parse(rawConfig);
+    const collectors = collectorsOf(plugin, config);
+    this.#removeOrphans(row.id, collectors);
+    if (collectors.length === 0) return;
     const timeoutMs = Math.min(Math.max(...collectors.map((c) => c.timeoutMs)), HTTP_TIMEOUT_CAP_MS);
+    const targets = this.#deps.instances.targets(plugin, row, config);
+    const allowBlockedAddresses = plugin.allowBlockedAddresses?.(config) ?? false;
     const runtime: Runtime = {
       row,
       plugin,
       config,
       secrets: secretValues,
-      http: createHttpClient({
-        targets: plugin.targets(config),
-        requests: plugin.requests.collect,
-        timeoutMs,
-        allowBlockedAddresses: plugin.allowBlockedAddresses?.(config) ?? false,
-      }),
+      http: createHttpClient({ targets, requests: plugin.requests.collect, timeoutMs, allowBlockedAddresses }),
+      net: createNetClient({ targets, timeoutMs, allowBlockedAddresses }),
       controller: new AbortController(),
       limiter: plugin.maxConcurrent ? new Semaphore(plugin.maxConcurrent) : null,
       collectors: collectors.map((def) => ({ def, timer: null, running: false })),
       failures: 0,
       openUntil: null,
+      halted: false,
       breakerMs: BREAKER_FIRST_MS,
       trialRunning: false,
       health: 'ok',
@@ -187,10 +204,15 @@ export class Scheduler {
     return last !== undefined && this.#deps.now() - last < WATCH_GRACE_MS;
   }
 
+  /** Runs the instance's idle collectors now, e.g. after an action changed something (ADR 0003). */
+  refresh(instanceId: string): void {
+    this.#pullForward(instanceId);
+  }
+
   /** A viewer arrived: run now instead of waiting for the background interval. */
   #pullForward(instanceId: string): void {
     const runtime = this.#runtimes.get(instanceId);
-    if (!runtime || runtime.openUntil !== null) return;
+    if (!runtime || runtime.openUntil !== null || runtime.halted) return;
     for (const state of runtime.collectors) {
       if (state.running || !state.timer) continue;
       clearTimeout(state.timer);
@@ -199,7 +221,7 @@ export class Scheduler {
   }
 
   #schedule(runtime: Runtime, state: CollectorState, delayMs: number): void {
-    if (this.#runtimes.get(runtime.row.id) !== runtime) return;
+    if (this.#runtimes.get(runtime.row.id) !== runtime || runtime.halted) return;
     state.timer = setTimeout(() => {
       state.timer = null;
       void this.#run(runtime, state);
@@ -229,6 +251,11 @@ export class Scheduler {
       delay = this.#succeeded(runtime, state);
     } catch (error) {
       if (runtime.controller.signal.aborted) return;
+      if (error instanceof PluginHttpError && error.code === 'TLS_PIN_MISMATCH') {
+        state.running = false;
+        if (trial) runtime.trialRunning = false;
+        return this.#halt(runtime);
+      }
       delay = this.#failed(runtime, state, error);
     } finally {
       state.running = false;
@@ -260,6 +287,7 @@ export class Scheduler {
         config: runtime.config,
         secrets: runtime.secrets,
         http: runtime.http,
+        net: runtime.net,
         log,
         now: this.#deps.now,
         signal,
@@ -267,8 +295,10 @@ export class Scheduler {
       aborted,
     ]);
     if (runtime.controller.signal.aborted) return;
-    const grace = 2 * def.interval.backgroundMs;
-    const outcome = this.#deps.entities.applySnapshot(runtime.row.id, def.id, result, this.#deps.now(), grace);
+    const outcome = this.#deps.entities.applySnapshot(runtime.row.id, def.id, result, this.#deps.now(), {
+      graceMs: 2 * def.interval.backgroundMs,
+      onMissing: def.onMissing ?? 'unknown',
+    });
     const version = this.#deps.now();
     if (outcome.kinds.length > 0) {
       this.#deps.bus.publish('entities', { instanceId: runtime.row.id, kinds: outcome.kinds, version });
@@ -304,8 +334,35 @@ export class Scheduler {
     return Math.min(jitter(interval * 2 ** runtime.failures, this.#random), BACKOFF_MAX_MS);
   }
 
+  /** Entities of collectors that no longer exist (a removed check interval, a plugin update) go away. */
+  #removeOrphans(instanceId: string, collectors: readonly AnyCollector[]): void {
+    const kinds = this.#deps.entities.removeOrphans(
+      instanceId,
+      collectors.map((c) => c.id),
+    );
+    if (kinds.length > 0) this.#deps.bus.publish('entities', { instanceId, kinds, version: this.#deps.now() });
+  }
+
+  /**
+   * A pinned certificate changed (ADR 0008, T10): no more runs until an admin trusts the new one, which
+   * restarts the instance. Retrying would only hammer a device that may be impersonated.
+   */
+  #halt(runtime: Runtime): void {
+    for (const state of runtime.collectors) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = null;
+    }
+    runtime.halted = true;
+    this.#deps.log.warn(
+      { instanceId: runtime.row.id, code: 'TLS_PIN_MISMATCH' },
+      'certificate changed, collectors stopped',
+    );
+    this.#setHealth(runtime, 'certificate-changed');
+  }
+
   #setHealth(runtime: Runtime, health: InstanceHealth): void {
-    if (runtime.health === health) return;
+    // A run that finishes after the halt must not hide the changed certificate.
+    if (runtime.health === health || (runtime.halted && health !== 'certificate-changed')) return;
     runtime.health = health;
     this.#publishInstance(runtime);
   }

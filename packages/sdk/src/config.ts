@@ -8,6 +8,8 @@ export interface FieldMeta {
   secret?: boolean;
   /** Only admins may change it, with a fresh re-authentication: hosts, ports, URLs (ADR 0008, T8). */
   adminOnly?: boolean;
+  /** Id of an options provider of the plugin that lists allowed values from the device (zones, datastores). */
+  options?: string;
 }
 
 export interface FieldSpec<S extends z.ZodMiniType = z.ZodMiniType> extends FieldMeta {

@@ -1,6 +1,9 @@
-import type { EntityKind, EntityStatus } from '@rxf/contracts';
+import type { ActionRisk, EntityKind, EntityStatus } from '@rxf/contracts';
+import type { ZodMiniType } from 'zod/mini';
 import type { ConfigDefinition, ConfigOf, FieldSpec } from './config.ts';
 import type { HttpClient, RequestRule, TlsInfo } from './http.ts';
+import type { LocalizedText } from './manifest.ts';
+import type { NetClient } from './net.ts';
 import type { Target } from './targets.ts';
 
 export interface PluginLogger {
@@ -15,6 +18,8 @@ export interface PluginContext<C> {
   /** Decrypted secret fields, alive only for this call. */
   secrets: Readonly<Record<string, string>>;
   http: HttpClient;
+  /** TCP, TLS, DNS and ping probes under the same target rules as `http`. */
+  net: NetClient;
   log: PluginLogger;
   now(): number;
   signal: AbortSignal;
@@ -76,8 +81,71 @@ export interface Collector<C> {
   /** `activeMs` while someone watches the instance, `backgroundMs` otherwise (ADR 0007). */
   interval: { activeMs: number; backgroundMs: number };
   timeoutMs: number;
+  /**
+   * What happens to an entity of this collector that a run no longer reports. `unknown` (default) after
+   * two background intervals; `delete` right away, with its series, for snapshots derived from the
+   * config alone (uptime checks), where a missing entity means it was removed.
+   */
+  onMissing?: 'unknown' | 'delete';
   run(ctx: PluginContext<C>): Promise<CollectResult>;
 }
+
+/** The entity an action runs on, as stored by the core. */
+export interface ActionTarget {
+  kind: EntityKind;
+  externalId: string;
+  name: string;
+  attrs: Readonly<Record<string, unknown>>;
+}
+
+/** What an action gets per run: the plugin context plus progress and a way to refresh the data. */
+export interface ActionContext<C> extends PluginContext<C> {
+  /** 0–100; shown live in the dialog (ADR 0007). */
+  progress(percent: number): void;
+  /** Runs the instance's collectors now, so the result shows up without waiting for the next interval. */
+  refresh(): void;
+}
+
+/** Short result for the history and the dialog; a code or a few words, never device answers or secrets. */
+export interface ActionResult {
+  message?: string;
+}
+
+/**
+ * An action (ADR 0003). Actions are off per instance until an admin enables them; `risk: high` needs
+ * `role: 'admin'`, a fresh re-authentication and the target's name typed by the user. Each run is audited.
+ */
+export interface ActionDefinition<C> {
+  /** Stable id, e.g. `guest.reboot`; lower case, dots and dashes. */
+  id: string;
+  label: LocalizedText;
+  description?: LocalizedText;
+  risk: ActionRisk;
+  role: 'operator' | 'admin';
+  /** Can cut the way to this dashboard (gateway reboot, PPP reconnect); the dialog warns about it. */
+  cutsAccess?: boolean;
+  /** Entity kind the action works on; null for the whole instance. */
+  target: EntityKind | null;
+  /** Validated by the core before `run`. */
+  params?: ZodMiniType<Record<string, unknown>>;
+  /** The only requests this action may send (ADR 0008, T9); collectors' rules do not apply. */
+  requests?: RequestRule[];
+  /** Up to 5 minutes; default 60 s. */
+  timeoutMs?: number;
+  run(ctx: ActionContext<C>, target: ActionTarget | null, params: Record<string, unknown>): Promise<ActionResult>;
+}
+
+/** One choice for a form field, read from the device (ADR 0003, options providers). */
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/** Lists choices for a config field from the device, with the instance's credentials and collect rules. */
+type OptionsProvider<C> = { bivariant(ctx: PluginContext<C>): Promise<SelectOption[]> }['bivariant'];
+
+/** Method syntax keeps the parameter bivariant, like `targets()`, so typed plugins fit the registry. */
+type CollectorFactory<C> = { bivariant(config: C): Collector<C>[] }['bivariant'];
 
 export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<string, FieldSpec>> {
   config: ConfigDefinition<F>;
@@ -88,7 +156,14 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
   /** Requests collectors may send (ADR 0008, T9). Action rules arrive with the action framework. */
   requests: { collect: RequestRule[] };
   test(ctx: PluginContext<ConfigOf<ConfigDefinition<F>>>): Promise<TestResult>;
-  collectors?: Collector<ConfigOf<ConfigDefinition<F>>>[];
+  /**
+   * Fixed, or derived from the config (e.g. one collector per check interval). Ids must be stable: when a
+   * collector disappears, the core removes the entities it owned.
+   */
+  collectors?: Collector<ConfigOf<ConfigDefinition<F>>>[] | CollectorFactory<ConfigOf<ConfigDefinition<F>>>;
+  actions?: ActionDefinition<ConfigOf<ConfigDefinition<F>>>[];
+  /** Options providers by id, referenced from fields via `options: '<id>'`. */
+  options?: Readonly<Record<string, OptionsProvider<ConfigOf<ConfigDefinition<F>>>>>;
   /** Runs of this instance's collectors at the same time; 1 for weak devices (FRITZ!Box). Default: unlimited. */
   maxConcurrent?: number;
 }

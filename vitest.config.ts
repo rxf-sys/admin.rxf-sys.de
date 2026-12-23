@@ -11,6 +11,24 @@ export default defineConfig({
       { extends: true, test: { name: 'i18n', root: 'packages/i18n', environment: 'node' } },
       { extends: true, test: { name: 'sdk', root: 'packages/sdk', environment: 'node' } },
       { extends: true, test: { name: 'plugin-uptime', root: 'packages/plugins/uptime', environment: 'node' } },
+      {
+        extends: true,
+        test: { name: 'plugin-proxmox-ve', root: 'packages/plugins/proxmox-ve', environment: 'node' },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'plugin-proxmox-backup-server',
+          root: 'packages/plugins/proxmox-backup-server',
+          environment: 'node',
+        },
+      },
+      { extends: true, test: { name: 'plugin-cloudflare', root: 'packages/plugins/cloudflare', environment: 'node' } },
+      {
+        extends: true,
+        test: { name: 'plugin-unifi-network', root: 'packages/plugins/unifi-network', environment: 'node' },
+      },
+      { extends: true, test: { name: 'plugin-docker', root: 'packages/plugins/docker', environment: 'node' } },
       { extends: true, test: { name: 'server', root: 'apps/server', environment: 'node' } },
       { extends: true, test: { name: 'web', root: 'apps/web', environment: 'jsdom' } },
     ],

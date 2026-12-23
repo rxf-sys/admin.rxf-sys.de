@@ -24,17 +24,17 @@ Altcode (`backend/`, `frontend/`) wird bis zum Abbau nur noch bei kritischen Lü
 | T3 | Sitzungsdiebstahl | `__Host-rxf_session` (`HttpOnly`, `Secure`, `SameSite=Lax`), nur Hash in der DB, Rotation bei Login und 2FA, 12 h Leerlauf / 7 Tage absolut, Sitzungsliste mit „überall abmelden“, Live-Stream endet mit der Sitzung | umgesetzt (4.3, 4.4b, 4.5a) |
 | T4 | CSRF | Synchronizer-Token `X-CSRF-Token`, `Sec-Fetch-Site`/`Origin` gegen `Host` | umgesetzt (4.3) |
 | T5 | XSS → Sitzung/Aktionen | strikte CSP ohne `unsafe-inline` mit `require-trusted-types-for 'script'` (Caddy); React-Escaping; kein `dangerouslySetInnerHTML`; e2e schlägt bei jedem CSP-Verstoß fehl | umgesetzt (4.5, 4.6) |
-| T6 | Rechteausweitung | jede Route deklariert Rolle, 2FA, CSRF und Re-Auth, sonst startet der Server nicht (Default deny, getestet) | umgesetzt; Aktionen je Instanz folgen mit dem Aktions-Framework (Phase 5) |
-| T7 | Gefährliche Aktion durch alte Sitzung | Re-Auth-Fenster 10 min für Instanzen anlegen und löschen, Ziele und Secrets ändern, Backup-Codes und zweiten Faktor ändern | umgesetzt; Aktionen mit `risk: high` und Kontenverwaltung folgen |
+| T6 | Rechteausweitung | jede Route deklariert Rolle, 2FA, CSRF und Re-Auth, sonst startet der Server nicht (Default deny, getestet) | umgesetzt (4.3, 5.2a: Aktionen je Instanz freischaltbar, Rolle je Aktion serverseitig) |
+| T7 | Gefährliche Aktion durch alte Sitzung | Re-Auth-Fenster 10 min für Instanzen anlegen und löschen, Ziele und Secrets ändern, Backup-Codes und zweiten Faktor ändern | umgesetzt (5.2a: `risk: high` mit Re-Auth und eingetipptem Zielnamen); Kontenverwaltung folgt |
 | T8 | SSRF ins LAN | Ziel-Allowlist je Instanz, Prüfung der aufgelösten IP gegen Loopback/Link-Local/eigene Adressen (auch gegen DNS-Rebinding), keine Redirects, Ziele nur für Admins mit Re-Auth | umgesetzt (4.4a) |
-| T9 | Zu weite Geräte-Rechte | Request-Allowlist (Methode + Pfad) für Collectors, kodierte Separatoren abgelehnt | teilweise: Allowlists für Aktionen und Audit-Einträge bei Verstößen folgen mit dem Aktions-Framework |
-| T10 | MITM zu selbstsignierten Geräten | TLS-Modi `system`, `pin-leaf`, `pin-spki`, `ca`; der Pin wird vor dem ersten Byte geprüft; TOFU-Dialog im Onboarding | teilweise: Collectors stoppen und Alarm „Zertifikat geändert“ kommen mit den Alarmen (Phase 7) |
+| T9 | Zu weite Geräte-Rechte | Request-Allowlist (Methode + Pfad) für Collectors, kodierte Separatoren abgelehnt | umgesetzt (5.2a: eigene Allowlist je Aktion, abgelehnte Läufe im Audit-Log) |
+| T10 | MITM zu selbstsignierten Geräten | TLS-Modi `system`, `pin-leaf`, `pin-spki`, `ca`; der Pin wird vor dem ersten Byte geprüft; TOFU-Dialog im Onboarding | umgesetzt (5.2b: Pins für `tofu`-Ziele im Kern, Vertrauen nur mit Re-Auth und erneuter Prüfung, Collectors stoppen bei Abweichung, Audit alt/neu); Alarm „Zertifikat geändert“ folgt mit Phase 7 |
 | T11 | Secret-Leck über Backup, Logs, Fehler | AES-256-GCM mit Bindung an Instanz/Feld/Schlüssel, Master-Schlüssel getrennt (Docker-Secret), Redaction in Logs und Audit, Tests auf Lecks | umgesetzt; `rxf rotate-key` folgt |
 | T12 | Kompromittierte Abhängigkeit | Lockfile + `--frozen-lockfile`, Install-Skripte nur per Allowlist, osv-scanner, Trivy, Actions auf SHA gepinnt, signierte Images (cosign) | umgesetzt; Dependabot greift ab dem Umstieg auf `main` |
 | T13 | Container-Ausbruch | non-root (UID 10001), read-only, `cap_drop: ALL`, `no-new-privileges`, kein Docker-Socket, Speicherlimits | umgesetzt (4.6) |
 | T14 | Docker-API als root-Äquivalent | nur über socket-proxy, LAN + Proxmox-Firewall | offen: Docker-Plugin (Phase 5, Welle 2) |
 | T15 | Abfluss personenbezogener Daten | keine Telemetrie, nichts davon im Log; Sichtbarkeit je Rolle | teilweise: Sichtbarkeit je Rolle kommt mit dem ersten Plugin, das solche Daten liefert |
-| T16 | Selbst-Aussperren durch Aktionen | Aktions-Flag `cutsAccess` mit Warnung | offen: Aktions-Framework |
+| T16 | Selbst-Aussperren durch Aktionen | Aktions-Flag `cutsAccess` mit Warnung | umgesetzt (5.2a: Flag `cutsAccess`, Warnung im Dialog) |
 
 Weitere Schutzmaßnahmen aus Phase 4:
 
@@ -48,10 +48,13 @@ Weitere Schutzmaßnahmen aus Phase 4:
 
 | Befund | Wo | Gültig bis | Begründung |
 |---|---|---|---|
-| GHSA-fc5q-39xc-vjpf (picomatch ReDoS) | `osv-scanner.toml` | 17.12.2026 | nur Dev-/Build-Werkzeuge, Muster aus eigener Konfiguration |
-| CVE-2026-78661 (golang.org/x/net/html DoS) | `.trivyignore.yaml` | 19.12.2026 | im Caddy-Binary; Caddy verarbeitet bei uns kein HTML; kein Caddy-Release mit Fix |
+| GHSA-fc5q-39xc-vjpf (picomatch ReDoS) | `osv-scanner.toml` | 16.01.2027 | nur Dev-/Build-Werkzeuge, Muster aus eigener Konfiguration; am 16.12.2026 um 30 Tage verlängert, es gibt noch keine Version mit Fix |
 
 Läuft ein Eintrag ab, wird der jeweilige CI-Job wieder rot.
+
+Seit 16.12.2026 baut das Web-Image Caddy selbst (`infrastructure-v2/caddy`, Go 1.27.5, aktuelle `x/net` und
+`compress`), weil das offizielle Caddy-Binary bekannte Lücken in Go-Bibliotheken enthielt. Damit entfällt die
+Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 
 ## ASVS 5 (Level 2), Stand je Kapitel
 
