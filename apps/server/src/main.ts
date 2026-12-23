@@ -3,6 +3,7 @@ import { buildApp } from './app.ts';
 import { issueSetupCode } from './auth/setup.ts';
 import { readConfig } from './config.ts';
 import { loadMasterKey } from './crypto/master-key.ts';
+import { countForeignSecrets } from './crypto/rotate-key.ts';
 import { backupDaily } from './db/backup.ts';
 import { openDatabase } from './db/database.ts';
 import { migrateDatabase } from './db/migrate.ts';
@@ -10,7 +11,7 @@ import { loggerOptions } from './log/logger.ts';
 
 const config = readConfig(process.env);
 // Without the key no secret can be read or written, so the server refuses to start (ADR 0006).
-const masterKey = await loadMasterKey({ file: config.masterKeyFile, inline: config.masterKeyInline });
+const masterKey = loadMasterKey({ file: config.masterKeyFile, inline: config.masterKeyInline });
 const database = openDatabase(join(config.dataDir, 'rxf-admin-v2.db'));
 const migration = migrateDatabase(database, { backupDir: join(config.dataDir, 'backups') });
 
@@ -23,6 +24,13 @@ const app = buildApp({
   logger: loggerOptions(),
 });
 app.log.info({ keyId: masterKey.id, migrations: migration.applied, backup: migration.backupFile }, 'storage ready');
+const foreignSecrets = countForeignSecrets(database.db, masterKey.id);
+if (foreignSecrets > 0) {
+  app.log.error(
+    { keyId: masterKey.id, values: foreignSecrets },
+    'stored secrets were sealed with another master key and cannot be read; check the key file (docs/OPERATIONS.md)',
+  );
+}
 
 // The setup code only ever appears here, in the log of the starting container (ADR 0005, T1).
 const setupCode = issueSetupCode(database.db, Date.now());

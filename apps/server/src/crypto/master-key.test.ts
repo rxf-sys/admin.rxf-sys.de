@@ -27,9 +27,9 @@ describe('master key', () => {
     },
   );
 
-  it('prefers the inline development key', async () => {
+  it('prefers the inline development key', () => {
     const encoded = generateMasterKey();
-    const key = await loadMasterKey({ file: '/does/not/exist', inline: encoded });
+    const key = loadMasterKey({ file: '/does/not/exist', inline: encoded });
     expect(key.key.toString('base64')).toBe(encoded);
   });
 
@@ -37,13 +37,11 @@ describe('master key', () => {
     const dir = await mkdtemp(join(tmpdir(), 'rxf-key-'));
     const encoded = generateMasterKey();
     await writeFile(join(dir, 'key'), `${encoded}\n`, { mode: 0o400 });
-    const key = await loadMasterKey({ file: join(dir, 'key'), inline: undefined });
+    const key = loadMasterKey({ file: join(dir, 'key'), inline: undefined });
     expect(key.key.toString('base64')).toBe(encoded);
   });
 
-  it('explains a missing key file without leaking anything', async () => {
-    await expect(loadMasterKey({ file: '/does/not/exist', inline: undefined })).rejects.toThrow(
-      /not readable \(ENOENT\)/,
-    );
+  it('explains a missing key file without leaking anything', () => {
+    expect(() => loadMasterKey({ file: '/does/not/exist', inline: undefined })).toThrow(/not readable \(ENOENT\)/);
   });
 });

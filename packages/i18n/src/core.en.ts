@@ -280,6 +280,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'audit.event.alert.rule_created': 'Alert rule created',
   'audit.event.alert.rule_updated': 'Alert rule changed',
   'audit.event.alert.rule_deleted': 'Alert rule removed',
+  'audit.event.key.rotated': 'Master key replaced',
   'audit.event.settings.updated': 'Instance settings changed',
   'audit.event.audit.exported': 'Audit log exported',
   'audit.event.uptime.legacy_import': 'Probe history taken over from v1',

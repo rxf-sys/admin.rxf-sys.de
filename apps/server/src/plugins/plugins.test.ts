@@ -167,6 +167,23 @@ describe('plugins and instances', () => {
     );
   });
 
+  it('lets a secret sealed with a lost master key be set again, and names it until then', async () => {
+    const { id } = await createFixture();
+    t.database.db.update(secrets).set({ keyId: 'deadbeef' }).run();
+    await elevate(t, admin);
+
+    const other = await call('PATCH', `/api/instances/${id}`, { config: { note: 'hi' } });
+    expect(other.statusCode).toBe(400);
+    expect(other.json().error).toMatchObject({ code: 'INVALID_CONFIG', details: { issues: [{ path: 'token' }] } });
+    expect((await call('PATCH', `/api/instances/${id}`, { name: 'Renamed' })).statusCode).toBe(200);
+
+    const again = await call('PATCH', `/api/instances/${id}`, { config: { token: 'another-secret-456' } });
+    expect(again.statusCode).toBe(200);
+    seenAuth.length = 0;
+    await call('POST', `/api/instances/${id}/test`);
+    expect(seenAuth).toEqual(['Bearer another-secret-456']);
+  });
+
   it('removes a cleared field with null, asks first when it is a target, and never drops a secret that way', async () => {
     const { id } = await createFixture({ url: `${deviceUrl}/`, token: 'secret-token-123', note: 'hi' });
     t.clock.now += 11 * 60_000; // elevation has expired
