@@ -7,7 +7,7 @@ import { formatDateTime, t } from '../i18n.ts';
 import { passkeysSupported, registerPasskey } from '../passkeys.ts';
 import { BackupCodes } from '../ui/BackupCodes.tsx';
 import { errorText } from '../ui/errors.ts';
-import { Field, FormError } from '../ui/Field.tsx';
+import { Field, FormError, PasswordField } from '../ui/Field.tsx';
 import { useElevated } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import { describeAgent } from './agent.ts';
@@ -94,6 +94,55 @@ function SessionList() {
           </button>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+function ChangePassword() {
+  const elevated = useElevated();
+  const [password, setPassword] = useState('');
+  const change = useMutation({
+    gcTime: 0,
+    mutationFn: () => elevated(() => sendJson('POST', '/api/auth/password', okResponse, { password })),
+    onSuccess: (result) => {
+      if (result) setPassword('');
+    },
+  });
+  return (
+    <section className={ui.card} aria-labelledby="password-title">
+      <div className={ui.field}>
+        <h2 id="password-title" className={ui.cardTitle}>
+          {t('security.password')}
+        </h2>
+        <p className={ui.muted}>{t('security.passwordIntro')}</p>
+      </div>
+      <FormError message={change.isError ? errorText(change.error) : null} />
+      {change.data ? (
+        <p className={`${ui.callout} ${ui.ok}`} role="status">
+          {t('security.passwordChanged')}
+        </p>
+      ) : null}
+      <form
+        className={ui.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          change.mutate();
+        }}
+      >
+        <PasswordField
+          label={t('security.passwordNew')}
+          hint={t('security.passwordHint')}
+          value={password}
+          autoComplete="new-password"
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <div className={ui.actions}>
+          <button type="submit" className={`${ui.btn} ${ui.outline}`} disabled={change.isPending || password === ''}>
+            {t('security.passwordSubmit')}
+          </button>
+        </div>
+      </form>
     </section>
   );
 }
@@ -221,6 +270,7 @@ export function SecurityPage() {
     <>
       <h1>{t('security.title')}</h1>
       <SessionList />
+      <ChangePassword />
       <Passkeys />
       <BackupCodeRenewal />
     </>

@@ -1,10 +1,16 @@
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto';
+import { verifyRegistrationResponse } from '@simplewebauthn/server';
 import * as OTPAuth from 'otpauth';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { auditEvents, userWebauthnCredentials } from '../db/schema.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { auditEvents, sessions, userWebauthnCredentials } from '../db/schema.ts';
 import { sessionTokenFrom, type TestApp, testApp } from '../test-support.ts';
 import { ChallengeStore } from './passkeys.ts';
 import { issueSetupCode } from './setup.ts';
+
+vi.mock('@simplewebauthn/server', async (original) => {
+  const actual = await original<typeof import('@simplewebauthn/server')>();
+  return { ...actual, verifyRegistrationResponse: vi.fn(actual.verifyRegistrationResponse) };
+});
 
 const ORIGIN = 'http://localhost:5173';
 const RP_ID = 'localhost';
@@ -201,6 +207,21 @@ describe('passkeys', () => {
         synced: false,
       },
     ]);
+  });
+
+  it('refuses a registration whose session was revoked while it was being verified', async () => {
+    const token = await setupAdmin();
+    const { verifyRegistrationResponse: verify } =
+      await vi.importActual<typeof import('@simplewebauthn/server')>('@simplewebauthn/server');
+    vi.mocked(verifyRegistrationResponse).mockImplementationOnce(async (options) => {
+      const result = await verify(options);
+      t.database.db.delete(sessions).run();
+      return result;
+    });
+    const res = await registerPasskey(token, new TestAuthenticator());
+    expect(res.statusCode).toBe(401);
+    expect(sessionTokenFrom(res)).toBeNull();
+    expect(t.database.db.select().from(userWebauthnCredentials).all()).toEqual([]);
   });
 
   it('signs in without a password, counts as MFA, and refuses tampered, replayed or unknown assertions', async () => {

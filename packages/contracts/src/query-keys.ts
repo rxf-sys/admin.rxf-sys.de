@@ -5,6 +5,7 @@
 export const queryKeys = {
   instances: ['instances'] as const,
   catalog: ['catalog'] as const,
+  accounts: ['accounts'] as const,
   entities: (instanceId: string, kind = 'all') => ['entities', instanceId, kind] as const,
   actions: (instanceId: string) => ['instances', instanceId, 'actions'] as const,
   availableActions: (instanceId: string) => ['instances', instanceId, 'actions', 'available'] as const,

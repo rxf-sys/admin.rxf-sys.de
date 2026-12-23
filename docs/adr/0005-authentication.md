@@ -185,3 +185,23 @@ deshalb gleich für diese RP-ID registriert, ein Neuanlegen nach dem Umstieg ent
   Sitzung. Sie liegen im Speicher; nach einem Neustart fragt der Browser einfach neu.
 - **Löschen:** braucht Re-Auth. Der letzte zweite Faktor (letzter Passkey ohne TOTP) lässt sich nicht
   löschen. `rxf admin reset-2fa` entfernt auch alle Passkeys.
+
+## Nachtrag: Kontenverwaltung, Umsetzung in Schritt B4 (23.12.2026)
+
+- **API:** `/api/users` nur für `admin`, jede Änderung braucht Re-Auth: anlegen, Rolle, deaktivieren und
+  aktivieren, Passwort und zweiten Faktor zurücksetzen. Alles landet im Audit-Log.
+- **Startpasswort:** Der Server erzeugt es (100 Bit) und zeigt es genau einmal; gespeichert wird nur der Hash.
+  Der Admin wählt kein Passwort für andere. Ein Zwang zum Ändern fehlt, denn er bräuchte eine Migration: Bis das
+  Konto sein Passwort selbst ändert, kennt es auch der Admin. Den zweiten Faktor richtet nur das Konto selbst ein.
+- **Eigenes Passwort:** `POST /api/auth/password` mit Re-Auth, für jede Rolle. Andere Sitzungen des Kontos enden.
+- **Sitzungen:** Wechsel von Rolle oder Status und jeder Reset beenden alle Sitzungen des Kontos. Eine Rotation
+  ist nicht möglich, weil der Admin das Cookie des anderen Browsers nicht setzen kann. Der Zugriffsschutz
+  prüft schreibende Anfragen zweimal: vor dem Lesen des Bodys und noch einmal direkt vor dem Handler. Sonst könnte
+  ein Client den Body zurückhalten und ihn nach dem Widerruf senden. Handler, die danach auf Argon2 oder WebAuthn
+  warten, prüfen vor dem Schreiben erneut. Eine Anfrage muss in 30 s vollständig ankommen.
+- **Passkeys nach einem Passwort-Reset** gelten weiter; ein übernommenes Konto braucht auch den 2FA-Reset. Der
+  Dialog sagt das.
+- **Schutz vor Aussperren:** Das eigene Konto ist in der Kontenverwaltung gesperrt. Der letzte aktive Admin
+  behält Rolle und Status; geprüft wird in derselben Transaktion.
+- **Kein Löschen:** Konten werden deaktiviert, damit das Audit-Log seine Akteure behält. Benutzernamen sind ohne
+  Rücksicht auf Groß- und Kleinschreibung eindeutig.

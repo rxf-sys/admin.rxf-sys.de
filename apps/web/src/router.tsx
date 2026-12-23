@@ -9,6 +9,7 @@ import {
   useRouterState,
 } from '@tanstack/react-router';
 import { AppLayout } from './app/AppLayout.tsx';
+import { AccountsPage } from './app/accounts.tsx';
 import { DashboardPage } from './app/dashboard.tsx';
 import { EditIntegrationPage, IntegrationsPage } from './app/integrations.tsx';
 import { OnboardingPage } from './app/onboarding.tsx';
@@ -67,6 +68,13 @@ function EditIntegration() {
   return useIsAdmin() && instanceId ? <EditIntegrationPage instanceId={instanceId} /> : <Navigate to="/" replace />;
 }
 
+function Accounts() {
+  const session = useSession();
+  const isAdmin = useIsAdmin();
+  if (!session.data?.authenticated || !isAdmin) return <Navigate to="/" replace />;
+  return <AccountsPage ownId={session.data.user.id} />;
+}
+
 function SignedIn() {
   const session = useSession();
   const username = session.data?.authenticated ? session.data.user.username : '';
@@ -90,6 +98,7 @@ const routeTree = rootRoute.addChildren([
       path: '/settings/integrations/$instanceId',
       component: EditIntegration,
     }),
+    createRoute({ getParentRoute: () => appRoute, path: '/settings/accounts', component: Accounts }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/security', component: SecurityPage }),
   ]),
 ]);

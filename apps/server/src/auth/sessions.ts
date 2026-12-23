@@ -1,6 +1,7 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/database.ts';
 import { sessions, users, userTotp, userWebauthnCredentials } from '../db/schema.ts';
+import { AppError } from '../http/errors.ts';
 import { randomToken, sha256 } from './tokens.ts';
 
 export type Role = 'viewer' | 'operator' | 'admin';
@@ -113,6 +114,19 @@ export function resolveSession(db: Db, token: string, now: number, options: { to
     csrfToken: session.csrfToken,
     elevatedUntil: session.elevatedUntil,
   };
+}
+
+/**
+ * For handlers that waited (Argon2, WebAuthn) before they write: a role change, a reset or a sign-out meanwhile
+ * has removed the session, and its request must not go through any more.
+ */
+export function assertSessionLive(db: Db, session: Session): void {
+  const row = db
+    .select({ prefix: sessions.prefix })
+    .from(sessions)
+    .where(eq(sessions.tokenHash, session.tokenHash))
+    .get();
+  if (!row) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue');
 }
 
 export function revokeSession(db: Db, tokenHash: string): void {

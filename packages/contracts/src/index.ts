@@ -13,8 +13,14 @@ export {
   runActionRequest,
 } from './actions.ts';
 export {
+  type AccountResponse,
+  accountCredentialsResponse,
+  accountListResponse,
+  accountResponse,
   backupCodesResponse,
+  changePasswordRequest,
   codeRequest,
+  createAccountRequest,
   loginRequest,
   loginResponse,
   mfaState,
@@ -33,6 +39,7 @@ export {
   sessionResponse,
   setupRequest,
   totpEnrolmentResponse,
+  updateAccountRequest,
   username,
 } from './auth.ts';
 export {

@@ -72,6 +72,8 @@ export async function shootAllVariants(page: Page, name: string): Promise<void> 
     ['phone', 390, 844],
   ] as const) {
     await page.setViewportSize({ width, height });
+    // Nothing may stick out sideways (WCAG 1.4.10).
+    expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
     for (const scheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.screenshot({ path: `screenshots/${name}-${label}-${scheme}.png`, fullPage: true });

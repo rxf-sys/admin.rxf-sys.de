@@ -36,6 +36,7 @@
   .nav {
     order: 1;
     flex-basis: 100%;
+    flex-wrap: wrap;
     margin-right: 0;
   }
 }
@@ -54,6 +55,13 @@
 .navLink[data-status="active"] {
   background: var(--tile);
   color: var(--ink);
+}
+
+/* Four entries have to fit next to each other at 390 px. */
+@media (max-width: 600px) {
+  .navLink {
+    padding: 0 var(--sp-2);
+  }
 }
 
 .user {
