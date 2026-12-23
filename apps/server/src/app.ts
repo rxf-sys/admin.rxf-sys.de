@@ -41,10 +41,17 @@ export interface AppOptions {
   publicOrigin?: string;
 }
 
+/** A request has to arrive in full within this time; it does not limit the answer (live stream, actions). */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export function buildApp(options: AppOptions): FastifyInstance {
   const now = options.now ?? Date.now;
   const trusted = options.trustedProxies ?? [];
-  const app = Fastify({ logger: options.logger ?? false, trustProxy: trusted.length > 0 ? [...trusted] : false });
+  const app = Fastify({
+    logger: options.logger ?? false,
+    trustProxy: trusted.length > 0 ? [...trusted] : false,
+    requestTimeout: REQUEST_TIMEOUT_MS,
+  });
   const db = options.database.db;
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

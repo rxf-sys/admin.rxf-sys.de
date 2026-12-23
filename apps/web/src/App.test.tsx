@@ -739,6 +739,135 @@ describe('managing integrations', () => {
   });
 });
 
+describe('managing accounts', () => {
+  const account = (id: number, username: string, over: Record<string, unknown> = {}) => ({
+    id,
+    username,
+    role: 'viewer',
+    status: 'active',
+    mfa: true,
+    createdAt: 0,
+    ...over,
+  });
+  let users: ReturnType<typeof account>[];
+
+  beforeEach(() => {
+    users = [account(1, 'robin', { role: 'admin' }), account(2, 'mara')];
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [] });
+    on('GET', '/api/users', () => json({ users }));
+  });
+
+  it('creates an account and shows its password once', async () => {
+    on('POST', '/api/users', (body: unknown) => {
+      const { username, role } = body as { username: string; role: string };
+      if (username === 'mara') return fail(409, 'USERNAME_TAKEN');
+      const user = account(3, username, { role, mfa: false });
+      users = [...users, user];
+      return json({ user, password: 'AAAAA-BBBBB' }, 201);
+    });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Konten' }));
+    const name = await screen.findByLabelText('Benutzername');
+    fireEvent.change(name, { target: { value: 'mara' } });
+    submit('Konto anlegen');
+    expect((await screen.findByRole('alert')).textContent).toBe('Diesen Benutzernamen gibt es schon.');
+
+    fireEvent.change(name, { target: { value: 'tom' } });
+    fireEvent.change(screen.getByLabelText('Rolle'), { target: { value: 'operator' } });
+    submit('Konto anlegen');
+    expect(await screen.findByText('AAAAA-BBBBB')).toBeTruthy();
+    expect(await screen.findByText('Operator · Aktiv · 2FA fehlt noch')).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'POST /api/users').at(-1)?.body).toEqual({
+      username: 'tom',
+      role: 'operator',
+    });
+
+    submit('Passwort ausblenden');
+    expect(screen.queryByText('AAAAA-BBBBB')).toBeNull();
+  });
+
+  it('changes role and status after a confirmation, and never offers that for the own account', async () => {
+    on('PATCH', '/api/users/2', (body: unknown) => {
+      users = users.map((user) => (user.id === 2 ? { ...user, ...(body as object) } : user));
+      return json(users[1]);
+    });
+    renderAt('/settings/accounts');
+    expect(await screen.findByText('Du')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /robin/ })).toBeNull();
+
+    submit('Rolle von mara ändern');
+    const dialog = screen.getByRole('dialog', { name: 'Rolle von mara ändern' });
+    const confirm = within(dialog).getByRole('button', { name: 'Rolle ändern' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Rolle'), { target: { value: 'operator' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Rolle von „mara“ geändert.')).toBeTruthy();
+    expect(await screen.findByText('Operator · Aktiv · 2FA eingerichtet')).toBeTruthy();
+
+    submit('mara deaktivieren');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    submit('mara deaktivieren');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Deaktivieren' }));
+    expect(await screen.findByText('„mara“ ist deaktiviert.')).toBeTruthy();
+    submit('mara aktivieren');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Aktivieren' }));
+    expect(await screen.findByText('„mara“ ist wieder aktiv.')).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'PATCH /api/users/2').map((c) => c.body)).toEqual([
+      { role: 'operator' },
+      { status: 'disabled' },
+      { status: 'active' },
+    ]);
+  });
+
+  it('resets password and second factor, and reports a refusal', async () => {
+    on('POST', '/api/users/2/reset-password', () => json({ user: users[1], password: 'CCCCC-DDDDD' }));
+    let gone = false;
+    on('POST', '/api/users/2/reset-2fa', () => (gone ? json(users[1]) : fail(404, 'USER_NOT_FOUND')));
+    renderAt('/settings/accounts');
+    await screen.findByText('mara');
+    submit('Passwort von mara zurücksetzen');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Passwort zurücksetzen' }));
+    expect(await screen.findByText('CCCCC-DDDDD')).toBeTruthy();
+    // The next change takes the password off the screen, too.
+
+    submit('2FA von mara zurücksetzen');
+    expect(screen.queryByText('CCCCC-DDDDD')).toBeNull();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '2FA zurücksetzen' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Dieses Konto gibt es nicht mehr.');
+    gone = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: '2FA zurücksetzen' }));
+    expect(await screen.findByText('2FA von „mara“ zurückgesetzt.')).toBeTruthy();
+  });
+
+  it('keeps everyone but admins out', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    const router = renderAt('/settings/accounts');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('link', { name: 'Konten' })).toBeNull();
+  });
+
+  it('changes the own password', async () => {
+    let weak = true;
+    on('POST', '/api/auth/password', () =>
+      weak ? fail(400, 'WEAK_PASSWORD', { problem: 'too_short' }) : json({ ok: true }),
+    );
+    renderAt('/settings/security');
+    const field = (await screen.findByLabelText('Neues Passwort')) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'short' } });
+    submit('Passwort ändern');
+    expect((await screen.findByRole('alert')).textContent).toBe('Das Passwort ist zu kurz: mindestens 12 Zeichen.');
+    weak = false;
+    fireEvent.change(field, { target: { value: 'a much better password' } });
+    submit('Passwort ändern');
+    expect(await screen.findByText('Passwort geändert. Andere Geräte sind abgemeldet.')).toBeTruthy();
+    expect(field.value).toBe('');
+  });
+});
+
 describe('passkeys', () => {
   beforeEach(() => {
     webauthn.supported = true;

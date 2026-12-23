@@ -25,6 +25,11 @@ export function AppLayout({ username, isAdmin }: { username: string; isAdmin: bo
                     {t('nav.integrations')}
                   </Link>
                 ) : null}
+                {isAdmin ? (
+                  <Link to="/settings/accounts" className={styles.navLink}>
+                    {t('nav.accounts')}
+                  </Link>
+                ) : null}
                 <Link to="/settings/security" className={styles.navLink}>
                   {t('nav.settings')}
                 </Link>

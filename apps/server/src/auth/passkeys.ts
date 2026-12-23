@@ -23,7 +23,7 @@ import type { Db } from '../db/database.ts';
 import { users, userWebauthnCredentials } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { issueBackupCodes } from './second-factor.ts';
-import { elevateSession, revokeUserSessions, type Session } from './sessions.ts';
+import { assertSessionLive, elevateSession, revokeUserSessions, type Session } from './sessions.ts';
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CHALLENGES = 1_000;
@@ -132,11 +132,13 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: PasskeyDeps): 
       },
     }).catch(notVerified);
     if (!result?.verified) return null;
-    db.update(userWebauthnCredentials)
+    const { changes } = db
+      .update(userWebauthnCredentials)
       .set({ counter: result.authenticationInfo.newCounter, lastUsedAt: now() })
       .where(eq(userWebauthnCredentials.id, stored.id))
       .run();
-    return stored.userId;
+    // No row left: the passkey was removed while its signature was being checked.
+    return changes > 0 ? stored.userId : null;
   }
 
   api.post(
@@ -180,6 +182,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: PasskeyDeps): 
         deps.audit(request, { event: 'auth.passkey_added', result: 'failure' });
         throw invalidPasskey();
       }
+      assertSessionLive(db, session);
       const { credential, credentialDeviceType, credentialBackedUp } = result.registrationInfo;
       const firstFactor = !session.hasTotp && !session.hasPasskey;
       db.insert(userWebauthnCredentials)
@@ -286,6 +289,7 @@ export function registerPasskeyRoutes(app: FastifyInstance, deps: PasskeyDeps): 
         'reauth',
         session.tokenHash,
       );
+      assertSessionLive(db, session);
       if (userId !== session.userId) {
         deps.audit(request, { event: 'auth.reauth', result: 'failure', details: { method: 'passkey' } });
         throw invalidPasskey();

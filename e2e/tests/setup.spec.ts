@@ -102,9 +102,7 @@ test('onboarding: uptime check against the server itself; an empty board loads n
   expect(pluginScripts.every((path) => path.includes('/plugin-uptime-'))).toBe(true);
 });
 
-test('actions, then managing the integration: enable, run, edit, pause, resume, and the remove dialog', async ({
-  page,
-}) => {
+test('actions, then managing the integration and accounts in one elevated session', async ({ page, browser }) => {
   await signIn(page);
   await expect(page.getByText('1 von 1 erreichbar')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Aktionen' }).click();
@@ -156,4 +154,32 @@ test('actions, then managing the integration: enable, run, edit, pause, resume, 
   await remove.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(remove).toBeHidden();
   await expect(page.getByText('Uptime · Aktiv')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Konten' }).click();
+  await page.getByLabel('Benutzername').fill('mara');
+  await page.getByLabel('Rolle', { exact: true }).selectOption('operator');
+  await page.getByRole('button', { name: 'Konto anlegen' }).click();
+  await expect(page.getByText('Operator · Aktiv · 2FA fehlt noch')).toBeVisible();
+  const password = await page.getByRole('status').locator('code').innerText();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'accounts');
+
+  // The new account signs in with that password and has to enrol a second factor before anything else.
+  const other = await browser.newContext();
+  const guest = await other.newPage();
+  await guest.goto('/login');
+  await guest.getByLabel('Benutzername').fill('mara');
+  await guest.getByLabel('Passwort', { exact: true }).fill(password);
+  await guest.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(guest).toHaveURL(/\/enrol$/);
+
+  await page.getByRole('button', { name: 'mara deaktivieren' }).click();
+  const disable = page.getByRole('dialog', { name: 'mara deaktivieren' });
+  await expectAccessible(page);
+  await shootAllVariants(page, 'account-disable');
+  await disable.getByRole('button', { name: 'Deaktivieren' }).click();
+  await expect(page.getByText('Operator · Deaktiviert · 2FA fehlt noch')).toBeVisible();
+  await guest.reload();
+  await expect(guest).toHaveURL(/\/login$/);
+  await other.close();
 });
