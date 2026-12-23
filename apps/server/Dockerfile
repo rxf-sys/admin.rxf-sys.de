@@ -4,7 +4,7 @@
 # The build base can be swapped for a local one (e.g. behind a proxy); the runtime base is always the pinned one.
 # Node is pinned once, in a FROM line: Dependabot does not update versions in ARG.
 ARG BUILD_IMAGE=node-base
-FROM node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node-base
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node-base
 
 FROM ${BUILD_IMAGE} AS build
 # No compiler needed: better-sqlite3 ships prebuilt N-API binaries for linux-x64 and linux-arm64.
