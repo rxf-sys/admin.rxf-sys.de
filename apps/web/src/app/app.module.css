@@ -19,6 +19,8 @@
   font-weight: var(--fw-head);
   font-stretch: var(--stretch-head);
   color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .nav {
@@ -57,7 +59,7 @@
   color: var(--ink);
 }
 
-/* Four entries have to fit next to each other at 390 px. */
+/* Six entries take two rows at 390 px. */
 @media (max-width: 600px) {
   .navLink {
     padding: 0 var(--sp-2);
@@ -138,6 +140,19 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: var(--sp-3);
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fieldset legend {
+  padding: 0;
 }
 
 .details {

@@ -14,7 +14,7 @@ import type { DatabaseHandle } from '../db/database.ts';
 import { metricSeries } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import type { EntityStore } from './entities.ts';
-import { queryPoints, RETENTION } from './metrics.ts';
+import { queryPoints, readRetention } from './metrics.ts';
 
 export interface DataRouteDeps {
   database: DatabaseHandle;
@@ -65,7 +65,7 @@ export function registerDataRoutes(app: FastifyInstance, deps: DataRouteDeps): v
       const seriesId = Number(request.params.id);
       const to = request.query.to === undefined ? now() : Number(request.query.to);
       const from = request.query.from === undefined ? to - DAY : Number(request.query.from);
-      if (from >= to || to - from > RETENTION.hourMs) {
+      if (from >= to || to - from > readRetention(database.db).hourMs) {
         throw new AppError(400, 'INVALID_RANGE', 'The time range is empty or longer than the retention');
       }
       const exists = database.db

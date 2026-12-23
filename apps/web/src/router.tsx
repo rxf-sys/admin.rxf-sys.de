@@ -12,6 +12,7 @@ import { AppLayout } from './app/AppLayout.tsx';
 import { AccountsPage } from './app/accounts.tsx';
 import { AuditPage } from './app/audit.tsx';
 import { DashboardPage } from './app/dashboard.tsx';
+import { InstancePage } from './app/instance.tsx';
 import { EditIntegrationPage, IntegrationsPage } from './app/integrations.tsx';
 import { OnboardingPage } from './app/onboarding.tsx';
 import { SecurityPage } from './app/pages.tsx';
@@ -80,10 +81,16 @@ function Audit() {
   return useIsAdmin() ? <AuditPage /> : <Navigate to="/" replace />;
 }
 
+function Instance() {
+  return useIsAdmin() ? <InstancePage /> : <Navigate to="/" replace />;
+}
+
 function SignedIn() {
   const session = useSession();
-  const username = session.data?.authenticated ? session.data.user.username : '';
-  return <AppLayout username={username} isAdmin={useIsAdmin()} />;
+  const isAdmin = useIsAdmin();
+  if (!session.data?.authenticated) return null;
+  const { user, instance } = session.data;
+  return <AppLayout name={instance.name} username={user.username} isAdmin={isAdmin} />;
 }
 
 const rootRoute = createRootRoute({ component: Root });
@@ -105,6 +112,7 @@ const routeTree = rootRoute.addChildren([
     }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/accounts', component: Accounts }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/audit', component: Audit }),
+    createRoute({ getParentRoute: () => appRoute, path: '/settings/instance', component: Instance }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/security', component: SecurityPage }),
   ]),
 ]);

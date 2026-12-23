@@ -199,4 +199,15 @@ test('actions, then managing the integration and accounts in one elevated sessio
   const csv = await readFile(await file.path(), 'utf8');
   expect(csv).toContain('"user.created","success"');
   expect(csv).not.toContain(password);
+
+  await page.getByRole('link', { name: 'Instanz' }).click();
+  await page.getByLabel('Zeitzone').selectOption('Europe/Berlin');
+  await page.getByLabel('5-Minuten-Werte').fill('20');
+  await expect(page.getByText('Eine Frist wird kürzer.')).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'instance');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Zeitzone')).toHaveValue('Europe/Berlin');
 });

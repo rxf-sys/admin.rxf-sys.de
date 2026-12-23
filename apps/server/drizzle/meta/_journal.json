@@ -50,6 +50,13 @@
       "when": 1797464381920,
       "tag": "0006_tls_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798023295055,
+      "tag": "0007_settings",
+      "breakpoints": true
     }
   ]
 }

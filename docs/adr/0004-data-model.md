@@ -157,8 +157,7 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Verdichtung** ohne eigenen Zustand: Sie rechnet ab dem neuesten gespeicherten Bucket neu.
   Das ist idempotent und holt nach einem Neustart Lücken nach, solange die Rohdaten noch da
   sind.
-- **Aufbewahrung** (48 h / 30 Tage / 365 Tage) ist vorerst fest im Code. Einstellbar wird sie
-  mit der Tabelle `settings`.
+- **Aufbewahrung:** 48 h / 30 Tage / 365 Tage, einstellbar seit Schritt B6 (unten).
 - **Abfrage** `GET /api/metrics/series/:id/points`: Die Stufe richtet sich nach dem
   Zeitfenster. Das Ergebnis hat höchstens ~1.000 Punkte mit Mittel, Minimum und Maximum je
   Punkt.
@@ -172,6 +171,24 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
   davor, auch hinter `;`, weil Excel auf Deutsch dort trennt. Jeder Export steht selbst im Log und bricht ab,
   sobald die Sitzung endet.
 - **Unbekannte Benutzernamen** stehen nicht im Log, nur `unknownUser`: Im Namensfeld landet auch mal ein Passwort.
-- **Aufbewahrung:** 365 Tage fest im Code, gelöscht im selben 5-Minuten-Lauf wie die Zeitreihen. Einstellbar wird
-  sie mit `settings` (B6). Springt die Uhr des Hosts um mehr als ein Jahr vor, löscht der nächste Lauf zu viel.
-  Das ist akzeptiert, die Sicherung (`docs/OPERATIONS.md`) fängt es auf.
+- **Aufbewahrung:** 365 Tage fest im Code, gelöscht im selben 5-Minuten-Lauf wie die Zeitreihen. Sie bleibt
+  fest, damit niemand über die Einstellungen eigene Spuren löscht. Springt die Uhr des Hosts um mehr
+  als ein Jahr vor, löscht der nächste Lauf zu viel. Das ist akzeptiert, die Sicherung (`docs/OPERATIONS.md`) fängt es auf.
+
+## Nachtrag: Instanz-Einstellungen, Umsetzung in Schritt B6 (23.12.2026)
+
+- **Tabelle `settings`** (`0007_settings`): ein Schlüssel je Einstellung (`name`, `timeZone`, `retentionDays`), Wert
+  als JSON. Fehlt ein Schlüssel, gilt der Standard aus dem Code. Die Sprache folgt mit der englischen Oberfläche.
+  Secrets gehören nicht hierher (ADR 0006).
+- **Ändern** (`PUT /api/settings`): nur `admin`, mit Re-Auth, weil eine kürzere Frist Verlauf endgültig löscht. Im
+  Audit-Log stehen alter und neuer Wert.
+- **Aufbewahrung in Tagen:** Rohwerte 1–14, 5-Minuten-Werte 14–90, Stundenwerte 90–1095. Die Bereiche berühren
+  sich nur, damit eine gröbere Stufe immer mindestens so weit zurückreicht wie die feinere.
+- **Löschen** in Scheiben je Serie und Lauf, damit eine stark verkürzte Frist den Server nicht blockiert.
+- **Verdichtung** jetzt je Serie über den Primärschlüssel statt über die ganze Tabelle. Buckets in der Zukunft
+  (die Uhr lief kurz vor) halten sie nicht mehr an: Bisher lief dann nur das Löschen weiter, und Rohwerte gingen
+  unverdichtet verloren. Ein Bucket wird nie durch einen aus weniger Werten ersetzt.
+- **Abfrage:** Sind die Zeilen einer Stufe am Anfang des Fensters schon abgelaufen, antwortet die nächstgröbere.
+- **Zeitzone:** gilt für die Zeitangaben der Oberfläche; ohne Angabe die des Geräts. Der CSV-Export bleibt in UTC,
+  Plugin-Widgets zeigen Datumsangaben weiter in der Zone des Geräts.
+- **Anmeldeseite:** zeigt den Namen der Instanz nicht, er geht erst nach dem Passwort an den Browser.

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { ActionsProvider, useActionAccess } from './app/actions.tsx';
+import { formatDateTime } from './i18n.ts';
 import { createAppRouter } from './router.tsx';
 import { ReauthProvider } from './ui/reauth.tsx';
 
@@ -41,6 +42,7 @@ const signedIn = (mfa: 'done' | 'pending' | 'setup_required') => ({
   mfa,
   csrfToken: `csrf-${mfa}`,
   elevatedUntil: null,
+  instance: { name: 'rxf-sys Control', timeZone: null as string | null },
 });
 const anonymous = (setupOpen: boolean) => ({ authenticated: false, setupOpen });
 
@@ -944,6 +946,81 @@ describe('audit log', () => {
     renderAt('/settings/audit');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(screen.queryByRole('link', { name: 'Protokoll' })).toBeNull();
+  });
+});
+
+describe('instance settings', () => {
+  const stored = {
+    name: 'rxf-sys Control',
+    timeZone: null as string | null,
+    retentionDays: { raw: 2, fiveMinutes: 30, hourly: 365 },
+  };
+  const saveButton = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement;
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [] });
+    on('GET', '/api/settings', stored);
+  });
+
+  it('saves name, time zone and retention, and applies them to the shell at once', async () => {
+    let saved = { name: stored.name, timeZone: stored.timeZone };
+    on('GET', '/api/auth/session', () => json({ ...signedIn('done'), instance: saved }));
+    on('PUT', '/api/settings', (body: unknown) => {
+      saved = body as typeof saved;
+      return json(body);
+    });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Instanz' }));
+    await screen.findByLabelText('Name');
+    expect(document.title).toBe('rxf-sys Control');
+    type('Name', 'Heimserver');
+    type('Zeitzone', 'Pacific/Auckland');
+    type('Einzelne Messwerte', '7');
+    expect(screen.queryByText(/Eine Frist wird kürzer/)).toBeNull();
+    submit('Speichern');
+    expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+    expect(calls.find((call) => call.key === 'PUT /api/settings')?.body).toEqual({
+      name: 'Heimserver',
+      timeZone: 'Pacific/Auckland',
+      retentionDays: { raw: 7, fiveMinutes: 30, hourly: 365 },
+    });
+    await waitFor(() => expect(document.title).toBe('Heimserver'));
+    expect(screen.getByRole('banner').textContent).toContain('Heimserver');
+    expect(formatDateTime(Date.UTC(2026, 0, 1, 12))).toBe('02.01.2026, 01:00');
+  });
+
+  it('refuses values out of range and warns before a shorter retention', async () => {
+    renderAt('/settings/instance');
+    await screen.findByLabelText('Name');
+    type('5-Minuten-Werte', '13');
+    expect(saveButton().disabled).toBe(true);
+    type('5-Minuten-Werte', '');
+    expect(saveButton().disabled).toBe(true);
+    type('5-Minuten-Werte', '14');
+    expect(saveButton().disabled).toBe(false);
+    expect(screen.getByText(/Eine Frist wird kürzer/)).toBeTruthy();
+    on('PUT', '/api/settings', () => fail(400, 'VALIDATION_FAILED'));
+    submit('Speichern');
+    expect((await screen.findByRole('alert')).textContent).toBe('Bitte prüfe die Eingaben.');
+  });
+
+  it('keeps a time zone this browser does not know, and says so', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), instance: { name: 'X', timeZone: 'Mars/Olympus' } });
+    on('GET', '/api/settings', { ...stored, timeZone: 'Mars/Olympus' });
+    renderAt('/settings/instance');
+    expect(((await screen.findByLabelText('Zeitzone')) as HTMLSelectElement).value).toBe('Mars/Olympus');
+    expect(screen.getByText(/Dieser Browser kennt die Zeitzone nicht/)).toBeTruthy();
+    expect(formatDateTime(0)).toBe(
+      new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(0),
+    );
+  });
+
+  it('keeps everyone but admins out', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    renderAt('/settings/instance');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(screen.queryByRole('link', { name: 'Instanz' })).toBeNull();
   });
 });
 
