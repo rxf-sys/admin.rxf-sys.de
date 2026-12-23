@@ -11,8 +11,8 @@ This repository holds two codebases side by side:
 - **v2** (`apps/`, `packages/`, `e2e/`, `infrastructure-v2/`): a rebuild as a pnpm
   monorepo with a Fastify core, a plugin SDK, mandatory second factor (passkey or
   TOTP), default-deny route authorisation and signed images rolled out by pull.
-  The public hostname `admin.rxf-sys.de` belongs to v2 (owner decision of
-  19.11.2026). The plugins for uptime, PVE, PBS, Cloudflare, UniFi and
+  It will replace v1 on CT 101; until then `admin.rxf-sys.de` points to v1 and
+  v2 runs next to it on loopback. The plugins for uptime, PVE, PBS, Cloudflare, UniFi and
   Docker are done; Tailscale, Home Assistant and FRITZ!Box follow.
   Decisions: [docs/adr](docs/adr) (0001 to 0009) · operations:
   [docs/OPERATIONS.md](docs/OPERATIONS.md) · threat model and ASVS status:
