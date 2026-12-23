@@ -11,6 +11,9 @@
 > gepflegte Sekundärquellen (Bibliotheken, Integrationen, Spec-Spiegel).
 > Für FRITZ!Box gibt es keine [D]-Angaben: AVM-Dokumente waren nur über
 > Suchtreffer erreichbar.
+>
+> Der Altcode ist seit dem 23.12.2026 entfernt. Marken mit **[A]** zeigen auf Commit `8145418`, die
+> Audit-Dateien und `docs/SETUP.md` (jetzt `setup-v1.md`) liegen in `docs/_archiv/`.
 
 ## Dateien
 

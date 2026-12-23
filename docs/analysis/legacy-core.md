@@ -2,6 +2,8 @@
 
 > Stand: 17.10.2026 · Grundlage: `backend/app/*` (Commit `0980314`), die vier
 > Audit-Dateien im Repo-Root, `docs/SETUP.md`, `infrastructure/*`.
+> Der Altcode ist seit dem 23.12.2026 entfernt, letzter Stand: Commit `8145418`. Die Audit-Dateien und die
+> Setup-Anleitung (`setup-v1.md`) liegen in `docs/_archiv/`.
 > Integrationen (Clients) sind in `docs/integrations/<plugin>.md` beschrieben;
 > diese Datei deckt alles **außerhalb** der Clients ab.
 

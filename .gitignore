@@ -9,21 +9,7 @@
 *.sqlite
 *.sqlite3
 
-# --- Backend (Python) ---
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.venv/
-venv/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-.coverage
-.coverage.*
-htmlcov/
-
-# --- Frontend (Node) ---
+# --- Node ---
 node_modules/
 dist/
 .vite/
@@ -37,13 +23,13 @@ coverage/
 Thumbs.db
 *.swp
 
-# --- v2 tooling ---
+# --- Tooling ---
 e2e/test-results/
 e2e/playwright-report/
 e2e/screenshots/
 .data/
 
-# v2 deploy state on the LXC (docs/OPERATIONS.md): never commit
+# Deploy state on the LXC (docs/OPERATIONS.md): never commit
 infrastructure-v2/.env
 infrastructure-v2/secrets/
 infrastructure-v2/.deploy-failed
