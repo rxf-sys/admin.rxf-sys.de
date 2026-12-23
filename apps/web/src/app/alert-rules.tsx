@@ -41,15 +41,19 @@ function ConditionFields({
   condition,
   limit,
   metrics,
+  shipped,
   onChange,
   onLimit,
 }: {
   condition: AlertCondition;
   limit: string;
   metrics: Metrics;
+  /** What a shipped rule is about stays as it is. */
+  shipped: boolean;
   onChange: (condition: AlertCondition) => void;
   onLimit: (limit: string) => void;
 }) {
+  if (condition.type === 'instance') return <p className={ui.muted}>{t(`rules.problem.${condition.problem}`)}</p>;
   if (condition.type === 'expiry') {
     return (
       <Field
@@ -66,41 +70,56 @@ function ConditionFields({
   }
   if (condition.type === 'outage') {
     return (
-      <fieldset className={styles.fieldset}>
-        <legend className={ui.label}>{t('rules.kinds')}</legend>
-        <div className={styles.checks}>
-          {entityKinds.map((kind) => (
-            <label key={kind}>
-              <input
-                type="checkbox"
-                checked={condition.kinds.includes(kind)}
-                onChange={(event) =>
-                  onChange({
-                    ...condition,
-                    kinds: event.target.checked
-                      ? [...condition.kinds, kind]
-                      : condition.kinds.filter((other) => other !== kind),
-                  })
-                }
-              />
-              {t(`rules.kind.${kind}`)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <>
+        {shipped ? null : (
+          <SelectField
+            label={t('rules.status')}
+            value={condition.status ?? 'crit'}
+            options={[
+              ['crit', t('rules.status.crit')],
+              ['warn', t('rules.status.warn')],
+            ]}
+            onChange={(status) => onChange({ ...condition, status: status === 'warn' ? 'warn' : 'crit' })}
+          />
+        )}
+        <fieldset className={styles.fieldset}>
+          <legend className={ui.label}>{t('rules.kinds')}</legend>
+          <div className={styles.checks}>
+            {entityKinds.map((kind) => (
+              <label key={kind}>
+                <input
+                  type="checkbox"
+                  checked={condition.kinds.includes(kind)}
+                  onChange={(event) =>
+                    onChange({
+                      ...condition,
+                      kinds: event.target.checked
+                        ? [...condition.kinds, kind]
+                        : condition.kinds.filter((other) => other !== kind),
+                    })
+                  }
+                />
+                {t(`rules.kind.${kind}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </>
     );
   }
   const known = metrics.some((metric) => metric.name === condition.metric);
   const choices = known || condition.metric === '' ? metrics : [{ name: condition.metric, unit: '' }, ...metrics];
   return (
     <>
-      <SelectField
-        label={t('rules.metric')}
-        {...(choices.length === 0 ? { hint: t('rules.noMetrics') } : {})}
-        value={condition.metric}
-        options={choices.map(({ name, unit }) => [name, unit ? `${name} (${unit})` : name])}
-        onChange={(metric) => onChange({ ...condition, metric })}
-      />
+      {shipped ? null : (
+        <SelectField
+          label={t('rules.metric')}
+          {...(choices.length === 0 ? { hint: t('rules.noMetrics') } : {})}
+          value={condition.metric}
+          options={choices.map(({ name, unit }) => [name, unit ? `${name} (${unit})` : name])}
+          onChange={(metric) => onChange({ ...condition, metric })}
+        />
+      )}
       <div className={styles.filters}>
         <SelectField
           label={t('rules.operator')}
@@ -121,6 +140,13 @@ function ConditionFields({
       </div>
     </>
   );
+}
+
+const isShipped = ({ origin }: AlertRuleResponse) => origin !== 'user';
+
+/** Rules shipped with a plugin (`<plugin>/<id>`) are for its instances only. */
+function appliesTo({ origin }: AlertRuleResponse, instance: Instances[number]): boolean {
+  return origin === 'user' || origin.startsWith('core/') || origin.startsWith(`${instance.pluginId}/`);
 }
 
 function limitOf(condition: AlertCondition): string {
@@ -148,7 +174,8 @@ function RuleDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
-  const shipped = rule !== null && rule.origin !== 'user';
+  const shipped = rule !== null && isShipped(rule);
+  const selectable = instances.filter((instance) => !rule || appliesTo(rule, instance));
   const [name, setName] = useState(rule?.name ?? '');
   const [severity, setSeverity] = useState<string>(rule?.severity ?? 'warn');
   const [instanceId, setInstanceId] = useState(rule?.instanceId ?? '');
@@ -229,6 +256,7 @@ function RuleDialog({
           condition={condition}
           limit={limit}
           metrics={metrics}
+          shipped={shipped}
           onChange={setCondition}
           onLimit={setLimit}
         />
@@ -253,7 +281,7 @@ function RuleDialog({
         <SelectField
           label={t('rules.instance')}
           value={instanceId}
-          options={[['', t('rules.allInstances')], ...instances.map((i) => [i.id, i.name] as const)]}
+          options={[['', t('rules.allInstances')], ...selectable.map((i) => [i.id, i.name] as const)]}
           onChange={setInstanceId}
         />
         <FormError message={change.isError ? errorText(change.error) : null} />
@@ -285,13 +313,18 @@ function RuleDialog({
   );
 }
 
+function conditionSummary(condition: AlertCondition): string {
+  if (condition.type === 'instance') return t(`rules.problem.${condition.problem}`);
+  if (condition.type === 'expiry') return t('rules.summary.expiry', { days: condition.days });
+  if (condition.type === 'threshold') {
+    return t(`rules.summary.${condition.operator}`, { metric: condition.metric, value: condition.value });
+  }
+  const kinds = condition.kinds.map((kind) => t(`rules.kind.${kind}`)).join(', ');
+  return condition.status === 'warn' ? t('rules.summary.warn', { kinds }) : kinds;
+}
+
 function ruleSummary({ condition, forSeconds, instanceId }: AlertRuleResponse, instances: Instances): string {
-  const what =
-    condition.type === 'outage'
-      ? condition.kinds.map((kind) => t(`rules.kind.${kind}`)).join(', ')
-      : condition.type === 'expiry'
-        ? t('rules.summary.expiry', { days: condition.days })
-        : t(`rules.summary.${condition.operator}`, { metric: condition.metric, value: condition.value });
+  const what = conditionSummary(condition);
   const only = instances.find((instance) => instance.id === instanceId)?.name;
   const duration = forSeconds > 0 ? t('rules.summary.duration', { minutes: forSeconds / 60 }) : null;
   return [what, duration, only].filter(Boolean).join(' · ');
@@ -302,7 +335,11 @@ function RuleRow({ rule, instances, onEdit }: { rule: AlertRuleResponse; instanc
   const toggle = useMutation({
     mutationFn: () => {
       const { id, origin: _origin, ...request } = rule;
-      return sendJson('PUT', `/api/alert-rules/${id}`, alertRuleResponse, { ...request, enabled: !rule.enabled });
+      return sendJson('PUT', `/api/alert-rules/${id}`, alertRuleResponse, {
+        ...request,
+        name: isShipped(rule) ? null : rule.name,
+        enabled: !rule.enabled,
+      });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['alerts'] }),
   });
@@ -463,7 +500,8 @@ function EventRow({ event }: { event: AlertEventResponse }) {
           {[
             formatDateTime(event.ts),
             ruleLabel({ name: event.ruleName, origin: event.ruleOrigin }),
-            event.instanceName,
+            // An alert about the integration itself would name it twice.
+            event.instanceName === event.targetName ? null : event.instanceName,
             event.userName,
           ]
             .filter(Boolean)

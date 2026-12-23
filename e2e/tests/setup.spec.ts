@@ -174,6 +174,12 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Ausgelöst')).toBeVisible();
   await expectAccessible(page);
   await shootAllVariants(page, 'alerts');
+  await page.getByRole('button', { name: 'Regel „Abfragen schlagen fehl“ bearbeiten' }).click();
+  await expect(page.getByRole('dialog').getByText(/nicht erreichbar ist/)).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'alert-rule-instance');
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+
   // A channel through the real form; the address guard refuses the container itself (ADR 0008, T8).
   await page.getByRole('link', { name: 'Kanal einrichten' }).click();
   await page.getByRole('button', { name: 'E-Mail auswählen' }).click();

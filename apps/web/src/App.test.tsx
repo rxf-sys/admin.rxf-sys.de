@@ -1195,6 +1195,64 @@ describe('alerts', () => {
     });
   });
 
+  it('explains rules about the integration itself, and keeps shipped ones to what they are about', async () => {
+    const failing = {
+      ...outageRule,
+      id: 'core-failing',
+      origin: 'core/failing',
+      condition: { type: 'instance', problem: 'failing' },
+    };
+    const slow = {
+      ...outageRule,
+      id: 'uptime--service-warning',
+      origin: 'uptime/service-warning',
+      name: 'Dienst eingeschränkt',
+      condition: { type: 'outage', kinds: ['Service'], status: 'warn' },
+    };
+    const cpu = { ...cpuRule, id: 'proxmox-ve--cpu', origin: 'proxmox-ve/cpu', name: 'CPU voll', instanceId: null };
+    on('GET', '/api/alert-rules', { rules: [failing, slow, cpu], metrics: [{ name: 'pve.cpu_pct', unit: '%' }] });
+    on('GET', '/api/alerts', { alerts: [alert(1, { entityId: null, targetName: 'Dienste' })] });
+    renderAt('/');
+    expect((await screen.findByText(/^Ausfall · seit/)).textContent).not.toContain('Dienste');
+    fireEvent.click(screen.getByRole('link', { name: 'Regeln und Verlauf' }));
+    const items = within(await screen.findByRole('list', { name: 'Regeln' })).getAllByRole('listitem');
+    expect(items[0]?.textContent).toMatch(/^Abfragen schlagen fehlKritisch.*nicht erreichbar ist · länger als 3 min/);
+    expect(items[1]?.textContent).toMatch(/^Dienst eingeschränkt.*Dienste eingeschränkt · länger als 3 min/);
+
+    on('PUT', '/api/alert-rules/uptime--service-warning', { ...slow, enabled: false });
+    submit('Regel „Dienst eingeschränkt“ abschalten');
+    await waitFor(() =>
+      expect(bodyOf('PUT /api/alert-rules/uptime--service-warning')).toMatchObject({ name: null, enabled: false }),
+    );
+
+    const options = (dialog: ReturnType<typeof within>) =>
+      within(dialog.getByLabelText('Integration'))
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+    submit('Regel „Dienst eingeschränkt“ bearbeiten');
+    let dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText('Zustand')).toBeNull();
+    expect(options(dialog)).toHaveLength(2);
+    submit('Abbrechen');
+    submit('Regel „CPU voll“ bearbeiten');
+    dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText('Messwert')).toBeNull();
+    expect(dialog.getByLabelText('Grenzwert')).toBeTruthy();
+    // There is only an uptime instance.
+    expect(options(dialog)).toEqual(['Alle']);
+    submit('Abbrechen');
+
+    submit('Regel anlegen');
+    type('Name', 'Backup fehlt');
+    fireEvent.change(screen.getByLabelText('Art'), { target: { value: 'outage' } });
+    fireEvent.change(screen.getByLabelText('Zustand'), { target: { value: 'warn' } });
+    on('POST', '/api/alert-rules', slow);
+    submit('Speichern');
+    await waitFor(() =>
+      expect(bodyOf('POST /api/alert-rules')).toMatchObject({ condition: { type: 'outage', status: 'warn' } }),
+    );
+  });
+
   it('lists channels with the alerts instead of on the overview', async () => {
     renderAt('/alerts');
     expect(await screen.findByText('Noch kein Kanal eingerichtet. Alarme stehen nur hier.')).toBeTruthy();

@@ -9,7 +9,7 @@ import ui from '../ui/ui.module.css';
 import styles from './app.module.css';
 import frames from './dashboard.module.css';
 
-/** Shipped rules have no name of their own; the UI names them by origin. */
+/** Rules of the core have no name of their own; the UI names them by origin. */
 export function ruleLabel(rule: { name: string | null; origin: string }): string {
   if (rule.name !== null) return rule.name;
   const key = `alerts.rule.${rule.origin}`;
@@ -42,7 +42,7 @@ function AlertRow({ alert, canAct }: { alert: AlertResponse; canAct: boolean }) 
         <span className={styles.rowMeta}>
           {[
             alertText(alert),
-            alert.instanceName,
+            alert.entityId === null ? null : alert.instanceName,
             t('alerts.since', { time: formatDateTime(alert.since) }),
             alert.acknowledgedAt === null
               ? null

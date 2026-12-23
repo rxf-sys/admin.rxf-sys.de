@@ -3,17 +3,34 @@ import { entityKind } from './entities.ts';
 import { displayName } from './names.ts';
 
 export const alertSeverities = ['warn', 'crit'] as const;
+/** Types an admin can start a rule with; rules about the integration itself are shipped. */
 export const alertRuleTypes = ['outage', 'threshold', 'expiry'] as const;
 export type AlertRuleType = (typeof alertRuleTypes)[number];
 
 /**
+ * What can be wrong with an integration itself, whatever its entities say:
+ * - `failing`: a collector's last run failed
+ * - `stopped`: it could not start, e.g. because its stored configuration is no longer valid
+ * - `certificate-changed`: a pinned certificate no longer matches; nothing runs until it is trusted again
+ * - `insecure`: the access allows more than it should, so the plugin refuses to use it
+ */
+export const instanceProblems = ['failing', 'stopped', 'certificate-changed', 'insecure'] as const;
+export type InstanceProblem = (typeof instanceProblems)[number];
+
+/**
  * What a rule looks for (ADR 0004):
- * - `outage`: entities of these kinds are `crit`
+ * - `outage`: entities of these kinds are `crit`, or `warn` where `status` says so
  * - `threshold`: the newest value of a metric is above or below a limit
  * - `expiry`: a metric whose name ends in `days_left` is below this many days
+ * - `instance`: the integration itself has this problem
  */
-const alertCondition = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('outage'), kinds: z.array(entityKind).check(z.minLength(1), z.maxLength(8)) }),
+export const alertCondition = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('outage'),
+    kinds: z.array(entityKind).check(z.minLength(1), z.maxLength(8)),
+    /** Without it `crit`. */
+    status: z.optional(z.enum(alertSeverities)),
+  }),
   z.object({
     type: z.literal('threshold'),
     metric: z.string().check(z.regex(/^[a-z0-9_]+(\.[a-z0-9_]+)*$/), z.maxLength(64)),
@@ -21,6 +38,7 @@ const alertCondition = z.discriminatedUnion('type', [
     value: z.number().check(z.gte(-1e15), z.lte(1e15)),
   }),
   z.object({ type: z.literal('expiry'), days: z.int().check(z.gte(1), z.lte(365)) }),
+  z.object({ type: z.literal('instance'), problem: z.enum(instanceProblems) }),
 ]);
 export type AlertCondition = z.infer<typeof alertCondition>;
 
@@ -28,7 +46,7 @@ const instanceId = z.string().check(z.regex(/^[0-9a-f-]{36}$/));
 
 /** Part an admin edits; shipped rules keep their name and type. */
 export const alertRuleRequest = z.object({
-  /** Null only for shipped rules, which the UI names itself. */
+  /** Null for shipped rules, whose name is fixed. */
   name: z.nullable(displayName(60)),
   enabled: z.boolean(),
   severity: z.enum(alertSeverities),
@@ -42,7 +60,12 @@ export type AlertRuleRequest = z.infer<typeof alertRuleRequest>;
 
 export const alertRuleResponse = z.extend(alertRuleRequest, {
   id: z.string(),
-  /** `core/<id>` for shipped rules, which can be switched off but not removed; `user` for all others. */
+  /** Null only for rules of the core, which the UI names itself. */
+  name: z.nullable(z.string()),
+  /**
+   * `core/<id>` and `<plugin>/<id>` for shipped rules, which can be switched off but not removed; those of a
+   * plugin apply to its instances only. `user` for all others.
+   */
   origin: z.string(),
 });
 export type AlertRuleResponse = z.infer<typeof alertRuleResponse>;

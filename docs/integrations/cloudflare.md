@@ -314,3 +314,9 @@ Was umgesetzt ist:
 - **Offen:**
   - DNS-Konsistenz (Tunnel-CNAMEs), Threats und Ratelimit-Header folgen mit den Detailseiten und Alarmen.
   - Die Ingress-Hostnamen als Vorschläge für Uptime-Checks folgen mit den Verknüpfungen zwischen Plugins.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Tunnel oder Zone eingeschränkt** (Warnung, 5 min) und **Edge-Zertifikat gestört** (Warnung, 1 h).
+- Tunnel down und Ablauf der Zertifikate melden die Kernregeln „Ausfall“ und „Zertifikat läuft ab“, API-Fehler „Abfragen schlagen fehl“.
+- **Nicht umgesetzt:** Redundanz der Connectors, falscher CNAME, Ablauf des Tokens.

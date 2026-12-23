@@ -148,6 +148,21 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
   `tcp://`-Ziel. Die Bibliothek darf nie selbst auflösen oder verbinden. TLS darüber prüft sie gegen den Hostnamen.
 - Instanzen von Kanälen sehen nur Admins, weil in der Konfiguration Adressen von Personen stehen.
 
+### Alarmregeln
+
+`manifest.json` kann unter `alerts` fertige Regeln mitbringen (ADR 0004). Referenz: `packages/plugins/proxmox-ve`.
+
+- Felder: `id`, `name` (de/en), `severity` (`warn`, `crit`), `forSeconds`, `condition` wie in `alertCondition`
+  (`packages/contracts`). Die Regeln gelten nur für Instanzen des Plugins. Admins können sie anpassen und abschalten.
+- **Nur was der Kern nicht schon meldet.** Er meldet `crit` bei `Host`, `Guest`, `NetworkDevice` und `Service`, ablaufende
+  Zertifikate und fehlgeschlagene Läufe.
+- Lieber den Status der Entität prüfen (`outage`, mit `status: 'warn'` für Warnungen) als einen festen Grenzwert:
+  So gilt die Schwelle aus der Konfiguration.
+- `id` nie ändern, sonst entsteht eine zweite Regel und die Anpassungen des Admins bleiben an der alten hängen.
+- Nach Änderungen `pnpm generate:plugins` ausführen.
+- Erlaubt der Zugang mehr als nötig, wirft das Plugin `ExcessiveAccessError` (Test und jeder Lauf). Der Kern meldet
+  das sofort und getrennt von Ausfällen.
+
 ### `test()`
 
 - Läuft beim Einrichten und vor dem Aktivieren.

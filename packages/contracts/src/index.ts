@@ -19,6 +19,7 @@ export {
   type AlertRuleRequest,
   type AlertRuleResponse,
   type AlertRuleType,
+  alertCondition,
   alertEventListResponse,
   alertEventTypes,
   alertListResponse,
@@ -27,6 +28,8 @@ export {
   alertRuleResponse,
   alertRuleTypes,
   alertSeverities,
+  type InstanceProblem,
+  instanceProblems,
 } from './alerts.ts';
 export {
   type AuditEntryResponse,

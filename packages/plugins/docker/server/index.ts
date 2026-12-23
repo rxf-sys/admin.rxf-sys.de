@@ -3,6 +3,7 @@ import {
   type ActionTarget,
   type Capability,
   defineServerPlugin,
+  ExcessiveAccessError,
   PluginHttpError,
   type RequestRule,
 } from '@rxf/sdk';
@@ -122,7 +123,7 @@ export default defineServerPlugin({
       const images = await refuseRawSocket(ctx, v).then(
         () => false,
         (error: unknown) => {
-          if (error instanceof DockerError && error.code === 'PROXY_TOO_PERMISSIVE') return true;
+          if (error instanceof ExcessiveAccessError) return true;
           throw error;
         },
       );

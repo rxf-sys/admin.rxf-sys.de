@@ -1,11 +1,20 @@
 import type { AlertRuleRequest } from '@rxf/contracts';
-import type { CollectResult, EntityInput, MetricInput } from '@rxf/sdk';
+import {
+  type CollectResult,
+  defineConfig,
+  defineServerPlugin,
+  type EntityInput,
+  ExcessiveAccessError,
+  type MetricInput,
+} from '@rxf/sdk';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InstanceCheck } from '../collect/scheduler.ts';
 import { EntityStore } from '../data/entities.ts';
 import { alertEvents, alertRules, alertState, auditEvents, pluginInstances, users } from '../db/schema.ts';
+import { pluginRegistry } from '../plugins.generated.ts';
 import { EventBus } from '../stream/bus.ts';
-import { type SignedInClient, signedInAdmin, type TestApp, testApp } from '../test-support.ts';
+import { elevate, type SignedInClient, signedInAdmin, type TestApp, testApp } from '../test-support.ts';
 import { AlertEngine, pruneAlertEvents } from './engine.ts';
 
 const MIN = 60_000;
@@ -33,12 +42,14 @@ describe('alerts', () => {
   let store: EntityStore;
   let bus: EventBus;
   let engine: AlertEngine;
+  let check: InstanceCheck | null;
 
   beforeEach(async () => {
     t = testApp();
     admin = await signedInAdmin(t);
     store = new EntityStore(t.database);
     bus = new EventBus(() => t.clock.now);
+    check = null;
     engine = newEngine();
     t.database.db
       .insert(pluginInstances)
@@ -59,7 +70,14 @@ describe('alerts', () => {
   });
 
   function newEngine() {
-    return new AlertEngine({ database: t.database, bus, log: t.app.log, now: () => t.clock.now });
+    return new AlertEngine({
+      database: t.database,
+      bus,
+      log: t.app.log,
+      now: () => t.clock.now,
+      manifests: pluginRegistry.map((entry) => entry.manifest),
+      check: () => check,
+    });
   }
 
   /** One collector run `afterMs` later, evaluated right away. */
@@ -166,7 +184,93 @@ describe('alerts', () => {
     engine = newEngine();
     run(MIN, { status: 'crit' });
     expect(history()).toEqual(['fired core/outage Website']);
-    expect(t.database.db.select().from(alertRules).all()).toHaveLength(2);
+    const ids = t.database.db.select({ id: alertRules.id }).from(alertRules).all();
+    expect(ids.filter(({ id }) => id === 'core-outage' || id === 'proxmox-ve--cpu')).toHaveLength(2);
+  });
+
+  /** Another failed run, or whatever else is known now. */
+  const problem = (afterMs: number, next: InstanceCheck['problem']) => {
+    t.clock.now += afterMs;
+    check = { problem: next, at: t.clock.now };
+    engine.evaluate(ID);
+  };
+
+  it('reports an integration whose requests keep failing, without its entities', () => {
+    run(0, { status: 'ok' });
+    problem(MIN, 'failing');
+    // Only failed runs count, not the time that passes.
+    t.clock.now += 10 * MIN;
+    engine.evaluate(ID);
+    expect(engine.active()).toEqual([]);
+    problem(0, 'failing');
+    expect(engine.active()).toMatchObject([
+      { ruleOrigin: 'core/failing', ruleName: null, entityId: null, targetName: 'Dienste', value: null },
+    ]);
+    // Right after a restart nothing is known yet.
+    check = null;
+    engine = newEngine();
+    engine.evaluate(ID);
+    expect(engine.active()).toHaveLength(1);
+    problem(MIN, null);
+    expect(history()).toEqual(['fired core/failing Dienste', 'resolved core/failing Dienste']);
+  });
+
+  it('reports at once what only an admin can solve, until the integration is paused', async () => {
+    for (const next of ['stopped', 'certificate-changed', 'insecure'] as const) {
+      problem(MIN, next);
+      expect(engine.active().map((a) => a.ruleOrigin)).toEqual([`core/${next}`]);
+    }
+    t.database.db.update(pluginInstances).set({ status: 'paused' }).run();
+    // It never had entities, so only this event tells.
+    bus.publish('instance', { instanceId: ID, status: 'paused', health: 'idle' });
+    await Promise.resolve();
+    expect(engine.active()).toEqual([]);
+  });
+
+  it('applies the rules of a plugin to its instances only, and copies their names into the history', async () => {
+    run(0, { kind: 'StoragePool', status: 'crit' });
+    run(5 * MIN, { kind: 'StoragePool', status: 'crit' });
+    expect(engine.active()).toEqual([]);
+    t.database.db.update(pluginInstances).set({ pluginId: 'proxmox-ve' }).run();
+    run(MIN, { kind: 'StoragePool', status: 'crit' });
+    run(5 * MIN, { kind: 'StoragePool', status: 'crit' });
+    expect(engine.active()).toMatchObject([
+      { ruleName: 'Speicher voll oder gestört', ruleOrigin: 'proxmox-ve/storage', severity: 'crit' },
+    ]);
+    expect(history()).toEqual(['fired Speicher voll oder gestört Website']);
+
+    const {
+      id,
+      origin: _origin,
+      ...rule
+    } = (await request('GET', '/api/alert-rules'))
+      .json()
+      .rules.find((r: { origin: string }) => r.origin === 'proxmox-ve/cpu');
+    const put = async (body: object) => (await request('PUT', `/api/alert-rules/${id}`, body)).statusCode;
+    const next = { ...rule, name: null, instanceId: ID, condition: { ...rule.condition, value: 80 } };
+    expect(await put(next)).toBe(200);
+    expect(await put({ ...next, name: 'Mine' })).toBe(400);
+    expect(await put({ ...next, condition: { ...next.condition, metric: 'x.cpu' } })).toBe(400);
+    t.database.db.update(pluginInstances).set({ pluginId: 'docker' }).run();
+    expect(await put(next)).toBe(404);
+    // A change survives the next start.
+    engine = newEngine();
+    const row = t.database.db.select().from(alertRules).where(eq(alertRules.id, id)).get();
+    expect(JSON.parse(row?.configJson ?? '')).toMatchObject({ condition: { value: 80 } });
+  });
+
+  it('keeps a warning while it gets worse, but does not start one there', () => {
+    t.database.db.update(pluginInstances).set({ pluginId: 'proxmox-backup-server' }).run();
+    const backup = (status: 'ok' | 'warn' | 'crit') => run(MIN, { kind: 'Backup', status });
+    const origins = () => engine.active().map((a) => a.ruleOrigin);
+    backup('crit');
+    expect(origins()).toEqual(['proxmox-backup-server/backup']);
+    backup('warn');
+    expect(origins()).toEqual(['proxmox-backup-server/backup-warning']);
+    backup('crit');
+    expect(origins()).toEqual(['proxmox-backup-server/backup', 'proxmox-backup-server/backup-warning']);
+    backup('ok');
+    expect(origins()).toEqual([]);
   });
 
   it('starts again when the clock was set back', () => {
@@ -285,7 +389,17 @@ describe('alerts', () => {
     expect(engine.active()).toEqual([]);
     expect(engine.events()[0]).toMatchObject({ type: 'resolved', ruleName: 'Nur hier', ruleId: null });
     const { rules, metrics } = (await request('GET', '/api/alert-rules')).json();
-    expect(rules.map((r: { id: string }) => r.id)).toEqual(['core-expiry', 'core-outage']);
+    // Rules of plugins without an instance are left out.
+    expect(rules.map((r: { id: string }) => r.id)).toEqual([
+      'core-certificate-changed',
+      'core-expiry',
+      'core-failing',
+      'core-insecure',
+      'core-outage',
+      'core-stopped',
+      'uptime--service-warning',
+    ]);
+    expect(rules.at(-1)).toMatchObject({ name: 'Dienst eingeschränkt', origin: 'uptime/service-warning' });
     expect(metrics).toEqual([]);
     const audit = t.database.db.select().from(auditEvents).all();
     expect(audit.map((e) => e.event)).toEqual([
@@ -323,10 +437,10 @@ describe('alerts', () => {
     expect(await codes('PUT', `${rules}/nope`, outage())).toEqual([404, 'ALERT_RULE_NOT_FOUND']);
     expect(await codes('DELETE', `${rules}/core-outage`)).toEqual([409, 'RULE_SHIPPED']);
     const { id: _id, ...row } = t.database.db.select().from(alertRules).get() as typeof alertRules.$inferSelect;
-    for (let i = 0; i < 98; i++)
+    for (let i = 0; i < 100; i++)
       t.database.db
         .insert(alertRules)
-        .values({ ...row, id: `r-${i}` })
+        .values({ ...row, id: `r-${i}`, origin: 'user' })
         .run();
     expect(await codes('POST', rules, cpuHigh)).toEqual([409, 'TOO_MANY_RULES']);
   });
@@ -341,5 +455,61 @@ describe('alerts', () => {
     expect(pruneAlertEvents(t.database.db, t.clock.now + 364 * 24 * 60 * MIN)).toBe(0);
     expect(pruneAlertEvents(t.database.db, t.clock.now + 366 * 24 * 60 * MIN)).toBe(1);
     expect(t.database.db.select().from(alertEvents).all()).toEqual([]);
+  });
+});
+
+describe('alerts about a running integration', () => {
+  it('come from its runs and end when it is paused', async () => {
+    const text = { de: 'x', en: 'x' };
+    const plugin = defineServerPlugin({
+      config: defineConfig({}),
+      targets: () => [],
+      requests: { collect: [] },
+      test: async () => ({ ok: true, capabilities: [] }),
+      collectors: [
+        {
+          id: 'c',
+          interval: { activeMs: 60_000, backgroundMs: 60_000 },
+          timeoutMs: 1_000,
+          run: async () => {
+            throw new ExcessiveAccessError('TOO_MUCH', 'x');
+          },
+        },
+      ],
+    });
+    const manifest = {
+      id: 'fake',
+      name: text,
+      description: text,
+      version: '0.1.0',
+      core: '^2.0.0',
+      icon: 'box',
+      category: 'monitoring' as const,
+      multiInstance: true,
+    };
+    const t = testApp(undefined, [{ manifest, load: async () => ({ default: plugin as never }) }], {
+      collectors: true,
+    });
+    const admin = await signedInAdmin(t);
+    await elevate(t, admin);
+    const call = async (method: 'GET' | 'POST', url: string, payload?: object) =>
+      (
+        await t.app.inject({
+          method,
+          url,
+          headers: { cookie: `__Host-rxf_session=${admin.token}`, 'x-csrf-token': admin.csrf },
+          ...(payload ? { payload } : {}),
+        })
+      ).json();
+    const { id } = await call('POST', '/api/instances', { pluginId: 'fake', name: 'Docker', config: {} });
+    await call('POST', `/api/instances/${id}/activate`);
+    await vi.waitFor(async () =>
+      expect((await call('GET', '/api/alerts')).alerts).toMatchObject([
+        { ruleOrigin: 'core/insecure', targetName: 'Docker', entityId: null },
+      ]),
+    );
+    await call('POST', `/api/instances/${id}/pause`);
+    expect((await call('GET', '/api/alerts')).alerts).toEqual([]);
+    await t.app.close();
   });
 });
