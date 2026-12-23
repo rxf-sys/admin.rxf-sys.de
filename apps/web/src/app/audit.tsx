@@ -8,39 +8,20 @@ import {
   queryKeys,
 } from '@rxf/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { getJson } from '../api.ts';
 import { formatDateTime, hasMessage, t } from '../i18n.ts';
 import { errorText } from '../ui/errors.ts';
-import { FormError } from '../ui/Field.tsx';
+import { FormError, SelectField } from '../ui/Field.tsx';
 import ui from '../ui/ui.module.css';
 import styles from './app.module.css';
 
 const DAY = 24 * 60 * 60_000;
 const periods = ['1', '7', '30'] as const;
 
-function Select(props: {
-  label: string;
-  value: string;
-  options: readonly (readonly [value: string, label: string])[];
-  onChange: (value: string) => void;
-}) {
-  const id = useId();
-  return (
-    <div className={ui.field}>
-      <label className={ui.label} htmlFor={id}>
-        {props.label}
-      </label>
-      <select id={id} className={ui.input} value={props.value} onChange={(event) => props.onChange(event.target.value)}>
-        <option value="">{t('audit.all')}</option>
-        {props.options.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+/** A filter; the first choice switches it off. */
+function Select({ options, ...props }: Parameters<typeof SelectField>[0]) {
+  return <SelectField {...props} options={[['', t('audit.all')], ...options]} />;
 }
 
 function eventLabel(event: string): string {

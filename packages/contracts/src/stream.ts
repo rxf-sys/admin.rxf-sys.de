@@ -26,6 +26,8 @@ export const streamEventData = {
     status: z.enum(['running', 'succeeded', 'failed']),
     progress: z.number(),
   }),
+  /** An alert fired, was acknowledged or resolved. */
+  alerts: z.object({}),
   session: z.object({ revoked: z.literal(true) }),
   resync: z.object({}),
 };

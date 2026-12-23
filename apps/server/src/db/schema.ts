@@ -1,4 +1,5 @@
-import { entityKinds, entityStatuses } from '@rxf/contracts';
+import { alertEventTypes, alertSeverities, entityKinds, entityStatuses } from '@rxf/contracts';
+import { isNull } from 'drizzle-orm';
 import { blob, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Persistent audit log (ADR 0004). Rows outlive the accounts they mention, so there is no foreign key. */
@@ -247,6 +248,70 @@ export const metric5m = sqliteTable('metric_5m', rollupColumns(), (table) => [
 export const metric1h = sqliteTable('metric_1h', rollupColumns(), (table) => [
   primaryKey({ columns: [table.seriesId, table.bucket] }),
 ]);
+
+/**
+ * Alert rules (ADR 0004). `config_json` holds condition and duration (`alertRuleRequest`), so new options
+ * need no migration.
+ */
+export const alertRules = sqliteTable('alert_rules', {
+  id: text('id').primaryKey(),
+  /** `core/<id>` for shipped rules, `user` for rules an admin wrote. */
+  origin: text('origin').notNull(),
+  name: text('name'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  severity: text('severity', { enum: alertSeverities }).notNull(),
+  /** Only this instance, or null for all. */
+  instanceId: text('instance_id').references(() => pluginInstances.id, { onDelete: 'cascade' }),
+  configJson: text('config_json').notNull(),
+});
+
+/**
+ * Where a rule's condition holds right now; no row means it does not. Stored, so a restart neither repeats
+ * nor forgets an alert. `entity_id` is null for alerts about the instance itself.
+ */
+export const alertState = sqliteTable(
+  'alert_state',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    ruleId: text('rule_id')
+      .notNull()
+      .references(() => alertRules.id, { onDelete: 'cascade' }),
+    instanceId: text('instance_id')
+      .notNull()
+      .references(() => pluginInstances.id, { onDelete: 'cascade' }),
+    /** No foreign key: when the entity goes away, the engine still has to end the alert. Ids are never reused. */
+    entityId: integer('entity_id'),
+    targetName: text('target_name').notNull(),
+    state: text('state', { enum: ['pending', 'firing'] }).notNull(),
+    since: integer('since').notNull(),
+    acknowledgedAt: integer('acknowledged_at'),
+    acknowledgedBy: integer('acknowledged_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    // An entity belongs to one instance; SQLite treats every null as different, so those need their own index.
+    uniqueIndex('alert_state_rule_entity').on(table.ruleId, table.entityId),
+    uniqueIndex('alert_state_rule_instance').on(table.ruleId, table.instanceId).where(isNull(table.entityId)),
+    index('alert_state_instance').on(table.instanceId),
+  ],
+);
+
+/** History of alerts. Names are copied, so it stays readable when rule, instance or entity go away. */
+export const alertEvents = sqliteTable(
+  'alert_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    ts: integer('ts').notNull(),
+    type: text('type', { enum: alertEventTypes }).notNull(),
+    ruleId: text('rule_id').references(() => alertRules.id, { onDelete: 'set null' }),
+    ruleName: text('rule_name'),
+    ruleOrigin: text('rule_origin').notNull(),
+    severity: text('severity', { enum: alertSeverities }).notNull(),
+    instanceName: text('instance_name').notNull(),
+    targetName: text('target_name').notNull(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (table) => [index('alert_events_ts').on(table.ts)],
+);
 
 /** One execution of a plugin action (ADR 0003): who ran what on which target, with progress and outcome. */
 export const actionRuns = sqliteTable(

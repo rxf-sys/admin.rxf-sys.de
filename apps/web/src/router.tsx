@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-router';
 import { AppLayout } from './app/AppLayout.tsx';
 import { AccountsPage } from './app/accounts.tsx';
+import { AlertsPage } from './app/alert-rules.tsx';
 import { AuditPage } from './app/audit.tsx';
 import { DashboardPage } from './app/dashboard.tsx';
 import { InstancePage } from './app/instance.tsx';
@@ -53,7 +54,12 @@ function useIsAdmin(): boolean {
 }
 
 function Dashboard() {
-  return <DashboardPage isAdmin={useIsAdmin()} />;
+  const session = useSession();
+  return session.data?.authenticated ? <DashboardPage role={session.data.user.role} /> : null;
+}
+
+function Alerts() {
+  return <AlertsPage isAdmin={useIsAdmin()} />;
 }
 
 /** Only admins configure plugins (ADR 0005); the server enforces it, the UI just does not offer it. */
@@ -104,6 +110,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/', component: Dashboard }),
     createRoute({ getParentRoute: () => appRoute, path: '/onboarding', component: Onboarding }),
+    createRoute({ getParentRoute: () => appRoute, path: '/alerts', component: Alerts }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/integrations', component: Integrations }),
     createRoute({
       getParentRoute: () => appRoute,

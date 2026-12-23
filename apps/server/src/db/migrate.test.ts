@@ -74,12 +74,16 @@ describe('migrateDatabase', () => {
         '0005_actions',
         '0006_tls_pins',
         '0007_settings',
+        '0008_alerts',
       ],
       backupFile: null,
     });
     expect(tables(handle.sqlite)).toEqual([
       '__drizzle_migrations',
       'action_runs',
+      'alert_events',
+      'alert_rules',
+      'alert_state',
       'audit_events',
       'entities',
       'login_attempts',
@@ -147,6 +151,7 @@ describe('migrateDatabase', () => {
       '0005_actions',
       '0006_tls_pins',
       '0007_settings',
+      '0008_alerts',
     ]);
     const sql = (name: string) =>
       (handle.sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(name) as { sql: string }).sql;

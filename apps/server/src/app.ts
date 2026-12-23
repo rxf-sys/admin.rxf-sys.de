@@ -3,6 +3,8 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { registerActionRoutes } from './actions/routes.ts';
 import { ActionRunner } from './actions/runner.ts';
+import { AlertEngine } from './alerts/engine.ts';
+import { registerAlertRoutes } from './alerts/routes.ts';
 import { registerAuditRoutes } from './audit-routes.ts';
 import { loadCommonPasswords } from './auth/passwords.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
@@ -115,6 +117,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   });
   registerAuditRoutes(app, { db, now });
   registerSettingsRoutes(app, { db, now });
+  const alerts = new AlertEngine({ database: options.database, bus, log: app.log, now });
+  registerAlertRoutes(app, { db, alerts, now });
   registerDataRoutes(app, { database: options.database, entities, now });
   registerStreamRoutes(app, {
     db,

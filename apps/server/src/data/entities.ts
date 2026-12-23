@@ -1,6 +1,6 @@
 import { type EntityKind, type EntityResponse, entityKind } from '@rxf/contracts';
 import type { CollectResult } from '@rxf/sdk';
-import { and, eq, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, lt, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod/mini';
 import type { DatabaseHandle } from '../db/database.ts';
 import { entities, pluginInstances } from '../db/schema.ts';
@@ -133,7 +133,8 @@ export class EntityStore {
               .where(
                 and(
                   sameCollector,
-                  ne(entities.status, 'unknown'),
+                  // Also those that were `unknown` for another reason before they went away.
+                  sql`${entities.statusReason} IS NOT 'MISSING'`,
                   or(lt(entities.lastSeen, now - graceMs), sql`${entities.lastSeen} IS NULL`),
                   notPresent,
                 ),

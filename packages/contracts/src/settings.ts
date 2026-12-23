@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { displayName } from './names.ts';
 
 /** True for names both the server and this browser can format dates with. */
 export function isTimeZone(name: string): boolean {
@@ -21,11 +22,8 @@ export const retentionLimits = {
 
 const days = ({ min, max }: { min: number; max: number }) => z.int().check(z.minimum(min), z.maximum(max));
 
-/** At least one character; none that is invisible or turns the direction of the text around. */
-const NAME = /^[^\p{Cc}\p{Zl}\p{Zp}\u200b\u202a-\u202e\u2066-\u2069]+$/u;
-
 export const instanceSettings = z.object({
-  name: z.string().check(z.trim(), z.maxLength(40), z.regex(NAME)),
+  name: displayName(40),
   /** IANA name; null shows times in the time zone of each browser. Older browsers may not know every name. */
   timeZone: z.nullable(z.string()),
   retentionDays: z.object({

@@ -101,6 +101,7 @@ beforeEach(() => {
     },
   );
   routes.clear();
+  on('GET', '/api/alerts', { alerts: [] });
   calls.length = 0;
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -1021,6 +1022,216 @@ describe('instance settings', () => {
     renderAt('/settings/instance');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(screen.queryByRole('link', { name: 'Instanz' })).toBeNull();
+  });
+});
+
+describe('alerts', () => {
+  const alert = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    ruleId: 'core-outage',
+    ruleName: null,
+    ruleOrigin: 'core/outage',
+    severity: 'crit',
+    condition: { type: 'outage', kinds: ['Service'] },
+    instanceId: INSTANCE_ID,
+    instanceName: 'Dienste',
+    entityId: id,
+    targetName: `Ziel ${id}`,
+    value: null,
+    unit: null,
+    since: 0,
+    acknowledgedAt: null,
+    acknowledgedBy: null,
+    ...over,
+  });
+  const outageRule = {
+    id: 'core-outage',
+    origin: 'core/outage',
+    name: null,
+    enabled: true,
+    severity: 'crit',
+    forSeconds: 180,
+    instanceId: null,
+    condition: { type: 'outage', kinds: ['Host', 'Service'] },
+  };
+  const cpuRule = {
+    id: 'r-1',
+    origin: 'user',
+    name: 'CPU hoch',
+    enabled: false,
+    severity: 'warn',
+    forSeconds: 600,
+    instanceId: INSTANCE_ID,
+    condition: { type: 'threshold', metric: 'pve.cpu_pct', operator: 'above', value: 90 },
+  };
+  const expiryRule = {
+    ...outageRule,
+    id: 'core-expiry',
+    origin: 'core/expiry',
+    severity: 'warn',
+    forSeconds: 0,
+    condition: { type: 'expiry', days: 14 },
+  };
+  const bodyOf = (key: string) => calls.find((call) => call.key === key)?.body;
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [instance('active')] });
+    on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [] });
+    on('GET', '/api/alerts/events', { events: [] });
+    on('GET', '/api/alert-rules', {
+      rules: [outageRule, expiryRule, cpuRule],
+      metrics: [
+        { name: 'pve.cpu_pct', unit: '%' },
+        { name: 'uptime.status', unit: '' },
+      ],
+    });
+  });
+
+  it('shows on the overview what is firing, and updates live', async () => {
+    on('GET', '/api/alerts', {
+      alerts: [
+        alert(1),
+        alert(2, { severity: 'warn', condition: { type: 'expiry', days: 14 }, value: 6, unit: 'd' }),
+        alert(3, { condition: { type: 'expiry', days: 14 }, value: -1, unit: 'd' }),
+        alert(4, { ruleName: 'CPU hoch', condition: cpuRule.condition, value: 95.5, unit: '%', acknowledgedAt: 1 }),
+      ],
+    });
+    renderAt('/');
+    const list = await screen.findByRole('list', { name: 'Alarme' });
+    const text = within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(text[0]).toMatch(/^Ziel 1Kritisch.*Ausfall · Dienste · seit 01\.01\.1970/);
+    expect(text[1]).toMatch(/^Ziel 2Warnung.*Tage bis zum Ablauf: 6/);
+    expect(text[2]).toMatch(/Abgelaufen/);
+    expect(text[3]).toMatch(/CPU hoch: 95,5 %.*übernommen von einem gelöschten Konto/);
+
+    on('POST', '/api/alerts/1/acknowledge', () => fail(404, 'ALERT_NOT_FOUND'));
+    submit('Alarm für Ziel 1 übernehmen');
+    expect((await screen.findByRole('alert')).textContent).toBe('Diesen Alarm gibt es nicht mehr.');
+    on('POST', '/api/alerts/1/acknowledge', () => {
+      on('GET', '/api/alerts', { alerts: [alert(1, { acknowledgedAt: 1, acknowledgedBy: 'robin' })] });
+      return json({ ok: true });
+    });
+    submit('Alarm für Ziel 1 übernehmen');
+    expect(await screen.findByText(/übernommen von robin/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /übernehmen/ })).toBeNull();
+
+    on('GET', '/api/alerts', { alerts: [] });
+    (FakeEventSource.instances[0] as FakeEventSource).emit('alerts', {});
+    expect(await screen.findByText('Keine Alarme.')).toBeTruthy();
+  });
+
+  it('lets viewers read alerts and history, but nothing else', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', '/api/alerts', { alerts: [alert(1)] });
+    const event = {
+      id: 1,
+      ts: 0,
+      ruleId: null,
+      ruleName: 'CPU hoch',
+      ruleOrigin: 'user',
+      severity: 'warn',
+      instanceName: 'Dienste',
+      targetName: 'pve1',
+      userName: null,
+    };
+    on('GET', '/api/alerts/events', {
+      events: [
+        { ...event, id: 2, type: 'acknowledged', userName: 'robin' },
+        { ...event, type: 'fired' },
+      ],
+    });
+    renderAt('/');
+    expect(await screen.findByText('Ziel 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /übernehmen/ })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Verlauf' }));
+    const list = await screen.findByRole('list', { name: 'Verlauf' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^pve1Übernommen.*CPU hoch · Dienste · robin$/),
+      expect.stringMatching(/^pve1Ausgelöst.*CPU hoch · Dienste$/),
+    ]);
+    expect(screen.queryByRole('heading', { name: 'Regeln' })).toBeNull();
+    expect(calls.some((call) => call.key === 'GET /api/alert-rules')).toBe(false);
+  });
+
+  it('describes the rules, switches them and edits a shipped one', async () => {
+    renderAt('/alerts');
+    const list = await screen.findByRole('list', { name: 'Regeln' });
+    const text = within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(text[0]).toMatch(/^AusfallKritischHosts, Dienste · länger als 3 min/);
+    expect(text[1]).toMatch(/^Zertifikat läuft abWarnungweniger als 14 Tage/);
+    expect(text[2]).toMatch(/^CPU hochAuspve\.cpu_pct über 90 · länger als 10 min · /);
+
+    on('PUT', '/api/alert-rules/r-1', { ...cpuRule, enabled: true });
+    submit('Regel „CPU hoch“ einschalten');
+    const { id: _id, origin: _origin, ...cpuRequest } = cpuRule;
+    await waitFor(() => expect(bodyOf('PUT /api/alert-rules/r-1')).toEqual({ ...cpuRequest, enabled: true }));
+
+    submit('Regel „Ausfall“ bearbeiten');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Regel „Ausfall“ bearbeiten' }));
+    expect(dialog.queryByLabelText('Name')).toBeNull();
+    expect(dialog.queryByRole('button', { name: 'Regel entfernen' })).toBeNull();
+    fireEvent.click(dialog.getByLabelText('Hosts'));
+    fireEvent.click(dialog.getByLabelText('Speicher'));
+    type('Dauer in Minuten', '');
+    expect((dialog.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(true);
+    type('Dauer in Minuten', '1.5');
+    on('PUT', '/api/alert-rules/core-outage', outageRule);
+    submit('Speichern');
+    expect(await screen.findByText('Regel gespeichert.')).toBeTruthy();
+    expect(bodyOf('PUT /api/alert-rules/core-outage')).toEqual({
+      name: null,
+      enabled: true,
+      severity: 'crit',
+      forSeconds: 90,
+      instanceId: null,
+      condition: { type: 'outage', kinds: ['Service', 'StoragePool'] },
+    });
+  });
+
+  it('creates and removes rules', async () => {
+    renderAt('/alerts');
+    fireEvent.click(await screen.findByRole('button', { name: 'Regel anlegen' }));
+    await screen.findByRole('dialog', { name: 'Neue Regel' });
+    type('Art', 'expiry');
+    expect((screen.getByLabelText('Tage vor Ablauf') as HTMLInputElement).value).toBe('14');
+    expect(screen.queryByLabelText('Dauer in Minuten')).toBeNull();
+    type('Art', 'threshold');
+    type('Name', 'Dienst weg');
+    type('Messwert', 'uptime.status');
+    type('Alarm bei', 'below');
+    type('Grenzwert', '');
+    expect((screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(true);
+    type('Grenzwert', '1');
+    type('Schwere', 'crit');
+    type('Integration', INSTANCE_ID);
+    on('POST', '/api/alert-rules', () => fail(409, 'TOO_MANY_RULES'));
+    submit('Speichern');
+    expect((await screen.findByRole('alert')).textContent).toBe('Mehr als 100 Regeln gehen nicht.');
+    on('POST', '/api/alert-rules', (body: object) => json({ ...body, id: 'r-2', origin: 'user' }, 201));
+    submit('Speichern');
+    expect(await screen.findByText('Regel gespeichert.')).toBeTruthy();
+    expect(bodyOf('POST /api/alert-rules')).toEqual({
+      name: 'Dienst weg',
+      enabled: true,
+      severity: 'crit',
+      forSeconds: 300,
+      instanceId: INSTANCE_ID,
+      condition: { type: 'threshold', metric: 'uptime.status', operator: 'below', value: 1 },
+    });
+
+    on('DELETE', '/api/alert-rules/r-1', { ok: true });
+    submit('Regel „CPU hoch“ bearbeiten');
+    submit('Regel entfernen');
+    expect(await screen.findByText('Regel entfernt.')).toBeTruthy();
+    submit('Regel anlegen');
+    submit('Abbrechen');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

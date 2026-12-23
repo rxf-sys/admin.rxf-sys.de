@@ -136,6 +136,27 @@
   font-weight: var(--fw-bold);
 }
 
+.badge[data-severity="warn"] {
+  background: var(--warn-soft);
+}
+
+.badge[data-severity="crit"] {
+  background: var(--crit-soft);
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.checks label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h-sm);
+}
+
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

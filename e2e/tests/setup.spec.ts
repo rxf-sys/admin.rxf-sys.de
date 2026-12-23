@@ -156,6 +156,34 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await expect(remove).toBeHidden();
   await expect(page.getByText('Uptime · Aktiv')).toBeVisible();
 
+  // A rule every running check breaks, so an alert fires with the next run.
+  await page.getByRole('link', { name: 'Übersicht' }).click();
+  await expect(page.getByText('Keine Alarme.')).toBeVisible();
+  await page.getByRole('link', { name: 'Regeln und Verlauf' }).click();
+  await expect(page.getByText('Noch keine Alarme.')).toBeVisible();
+  await page.getByRole('button', { name: 'Regel anlegen' }).click();
+  const rule = page.getByRole('dialog', { name: 'Neue Regel' });
+  await rule.getByLabel('Name').fill('Antwortet');
+  await rule.getByLabel('Messwert').selectOption('uptime.status');
+  await rule.getByLabel('Grenzwert').fill('0');
+  await rule.getByLabel('Dauer in Minuten').fill('0');
+  await expectAccessible(page);
+  await shootAllVariants(page, 'alert-rule');
+  await rule.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Regel gespeichert.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Ausgelöst')).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'alerts');
+  await page.getByRole('link', { name: 'Übersicht' }).click();
+  await page.getByRole('button', { name: 'Alarm für Dashboard-API übernehmen' }).click();
+  await expect(page.getByText(/Antwortet: 1 .*übernommen von/)).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'dashboard-alert');
+  await page.getByRole('link', { name: 'Regeln und Verlauf' }).click();
+  await page.getByRole('button', { name: 'Regel „Antwortet“ bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Regel entfernen' }).click();
+  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Behoben')).toBeVisible();
+
   await page.getByRole('link', { name: 'Konten' }).click();
   await page.getByLabel('Benutzername').fill('mara');
   await page.getByLabel('Rolle', { exact: true }).selectOption('operator');
