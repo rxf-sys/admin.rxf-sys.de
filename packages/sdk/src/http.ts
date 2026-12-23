@@ -152,6 +152,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
       lookup: guard.lookup,
       timeout: options.timeoutMs,
       rejectUnauthorized: verify,
+      // A resumed TLS session carries no certificate, so the pin could not be checked.
+      maxCachedSessions: 0,
       ...(tls.mode === 'ca' && tls.caPem ? { ca: tls.caPem } : {}),
     });
     agent = new Agent({
