@@ -1,4 +1,4 @@
-import type { PluginContext } from '@rxf/sdk';
+import { ExcessiveAccessError, type PluginContext } from '@rxf/sdk';
 import * as z from 'zod/mini';
 import { type DockerConfig, originOfConfig } from './config.ts';
 
@@ -144,5 +144,5 @@ export async function refuseRawSocket(ctx: Ctx, v: string): Promise<void> {
     version: v,
     query: { filters: JSON.stringify({ reference: [PROBE] }) },
   });
-  if (images.status === 200) throw new DockerError('PROXY_TOO_PERMISSIVE', 'the endpoint serves images');
+  if (images.status === 200) throw new ExcessiveAccessError('PROXY_TOO_PERMISSIVE', 'the endpoint serves images');
 }

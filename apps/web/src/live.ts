@@ -42,7 +42,12 @@ function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): 
     case 'instance':
       if (streamEventData.instance.safeParse(data).success) {
         void queryClient.invalidateQueries({ queryKey: ['instances'] });
+        // Alerts go away with their instance.
+        void queryClient.invalidateQueries({ queryKey: ['alerts'] });
       }
+      return;
+    case 'alerts':
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] });
       return;
     case 'action': {
       const event = streamEventData.action.safeParse(data);
@@ -62,7 +67,7 @@ function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): 
   }
 }
 
-const EVENT_TYPES = ['entities', 'metrics', 'instance', 'action', 'session', 'resync'] as const;
+const EVENT_TYPES = ['entities', 'metrics', 'instance', 'action', 'alerts', 'session', 'resync'] as const;
 
 type Register = (instanceId: string, visible: boolean) => void;
 const WatchContext = createContext<Register>(() => {});

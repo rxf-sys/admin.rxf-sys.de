@@ -43,7 +43,7 @@ function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
     }),
     close: async () => {},
   };
-  const net: NetClient = { tcp: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
+  const net: NetClient = { tcp: unexpected, connect: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
   const context: PluginContext<Config> = {
     config: { ...base, ...config },
     secrets: { tokenSecret: 's3cret' },

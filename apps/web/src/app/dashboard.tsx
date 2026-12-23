@@ -1,4 +1,4 @@
-import { type InstanceResponse, instanceListResponse, queryKeys } from '@rxf/contracts';
+import { type InstanceResponse, instanceListResponse, queryKeys, type Role } from '@rxf/contracts';
 import type { WidgetDefinition, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -19,7 +19,9 @@ import { useWatch } from '../live.ts';
 import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { ManageActions, useActionAccess } from './actions.tsx';
+import { AlertsWidget } from './alerts.tsx';
 import styles from './dashboard.module.css';
+import { healthNote } from './health.ts';
 import { ReviewCertificate } from './trust.tsx';
 
 /** True while the element is on screen; `seen` stays true once it was, so code is loaded only once. */
@@ -62,14 +64,6 @@ class WidgetBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
 }
 
-function healthNote(instance: InstanceResponse): string | null {
-  if (instance.status === 'paused') return t('dashboard.paused');
-  if (instance.health === 'failing') return t('dashboard.failing');
-  if (instance.health === 'breaker-open') return t('dashboard.breakerOpen');
-  if (instance.health === 'certificate-changed') return t('dashboard.certificateChanged');
-  return null;
-}
-
 /** The widgets of one instance; plugin code loads only when the frame first scrolls into view (ADR 0003). */
 function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; isAdmin: boolean }) {
   const { ref, visible, seen } = useInView<HTMLElement>();
@@ -96,6 +90,16 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
         ) : null}
         {isAdmin && instance.health === 'certificate-changed' ? <ReviewCertificate instance={instance} /> : null}
         {isAdmin ? <ManageActions instanceId={instance.id} name={instance.name} /> : null}
+        {isAdmin ? (
+          <Link
+            to="/settings/integrations/$instanceId"
+            params={{ instanceId: instance.id }}
+            className={`${ui.btn} ${ui.ghost} ${ui.small}`}
+            aria-label={t('integrations.editNamed', { name: instance.name })}
+          >
+            {t('integrations.edit')}
+          </Link>
+        ) : null}
       </header>
       {plugin.data === null ? <p className={ui.muted}>{t('dashboard.unknownPlugin')}</p> : null}
       {widgets.map(([widgetId, definition]) => {
@@ -116,12 +120,15 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
 }
 
 /** Fixed board template (owner decision 18.11.2026): the widgets of every active or paused instance. */
-export function DashboardPage({ isAdmin }: { isAdmin: boolean }) {
+export function DashboardPage({ role }: { role: Role }) {
+  const isAdmin = role === 'admin';
   const instances = useQuery({
     queryKey: queryKeys.instances,
     queryFn: () => getJson('/api/instances', instanceListResponse),
   });
-  const shown = instances.data?.instances.filter((instance) => instance.status !== 'draft') ?? [];
+  // Channels have nothing to show here; they are listed with the alerts.
+  const shown =
+    instances.data?.instances.filter(({ status, category }) => status !== 'draft' && category !== 'channel') ?? [];
   return (
     <>
       <div className={styles.head}>
@@ -147,6 +154,7 @@ export function DashboardPage({ isAdmin }: { isAdmin: boolean }) {
         </section>
       ) : null}
       <div className={styles.board}>
+        {shown.length > 0 ? <AlertsWidget role={role} /> : null}
         {shown.map((instance) => (
           <InstanceWidgets key={instance.id} instance={instance} isAdmin={isAdmin} />
         ))}

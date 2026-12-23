@@ -2,6 +2,7 @@ import {
   type CollectResult,
   defineConfig,
   defineServerPlugin,
+  ExcessiveAccessError,
   field,
   type PluginContext,
   PluginHttpError,
@@ -79,6 +80,8 @@ const silent = {
 let database: DatabaseHandle;
 let instances: InstanceStore;
 let events: BusEvent[];
+/** Instances for which the scheduler said that `check()` has news. */
+let checked: string[];
 
 function setup(options: { maxConcurrent?: number; timeoutMs?: number; enabled?: boolean } = {}) {
   const fake = plugin(options.maxConcurrent, options.timeoutMs);
@@ -94,6 +97,7 @@ function setup(options: { maxConcurrent?: number; timeoutMs?: number; enabled?: 
     now: Date.now,
     enabled: options.enabled ?? true,
     random: () => 0.5,
+    onCheck: (id) => checked.push(id),
   });
   const row = instances.setStatus(
     instances.create(fake as never, { pluginId: 'fake', name: 'F', config: { label: 'x' } }, 1),
@@ -118,6 +122,7 @@ beforeEach(() => {
   concurrent = 0;
   maxSeen = 0;
   events = [];
+  checked = [];
 });
 
 afterEach(() => {
@@ -257,6 +262,25 @@ describe('Scheduler', () => {
     await scheduler.stopAll();
   });
 
+  it('does not start an instance that was paused, removed or started while the plugin was loading', async () => {
+    const { scheduler, row } = setup();
+    const starting = scheduler.start(row);
+    instances.setStatus(row, 'paused');
+    await starting;
+    expect(scheduler.isRunning(row.id)).toBe(false);
+
+    const active = instances.setStatus(row, 'active');
+    await Promise.all([scheduler.start(active), scheduler.start(active)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    await scheduler.stop(row.id);
+
+    const removed = scheduler.start(active);
+    instances.delete(active);
+    await removed;
+    expect(scheduler.isRunning(row.id)).toBe(false);
+  });
+
   it('limits concurrent runs per instance', async () => {
     const { scheduler, row } = setup({ maxConcurrent: 1 });
     const slow = () => new Promise<CollectResult>((resolve) => setTimeout(() => resolve(snapshot()), 500));
@@ -279,6 +303,55 @@ describe('Scheduler', () => {
     await scheduler.startAll();
     expect(scheduler.isRunning(row.id)).toBe(true);
     expect(silent.error).toHaveBeenCalled();
+    expect(scheduler.check(broken.id)).toEqual({ problem: 'stopped', at: Date.now() });
+    expect(scheduler.health(broken.id)).toBe('failing');
+    expect(checked).toEqual([broken.id]);
+    await scheduler.stop(broken.id);
+    expect(scheduler.check(broken.id)).toBeNull();
+    await scheduler.stopAll();
+  });
+});
+
+describe('Scheduler check', () => {
+  const failed = async () => {
+    throw new Error('x');
+  };
+
+  it('knows nothing before every collector has run, and does not hide one that keeps failing', async () => {
+    let finish = () => {};
+    behaviours = [failed, () => new Promise((resolve) => (finish = () => resolve(snapshot())))];
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    expect(scheduler.check(row.id)).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    const at = Date.now();
+    expect(scheduler.check(row.id)).toEqual({ problem: 'failing', at });
+    await vi.advanceTimersByTimeAsync(1_000);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    // The good run of the other collector is no second observation of the failure.
+    expect(scheduler.check(row.id)).toEqual({ problem: 'failing', at });
+    expect(scheduler.health(row.id)).toBe('failing');
+    expect(checked).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(scheduler.check(row.id)).toMatchObject({ problem: null });
+    expect(scheduler.health(row.id)).toBe('ok');
+    // First good run, then the recovery; the runs in between bring no news.
+    expect(checked).toHaveLength(3);
+    await scheduler.stopAll();
+    expect(scheduler.check(row.id)).toBeNull();
+  });
+
+  it('tells an access with too many rights from a failure', async () => {
+    behaviours = [
+      async () => {
+        throw new ExcessiveAccessError('TOO_MUCH', 'x');
+      },
+    ];
+    const { scheduler, row } = setup();
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scheduler.check(row.id)).toMatchObject({ problem: 'insecure' });
     await scheduler.stopAll();
   });
 });
@@ -352,6 +425,8 @@ describe('Scheduler and changed certificates', () => {
     await scheduler.start(row);
     await vi.advanceTimersByTimeAsync(0);
     expect(scheduler.health(row.id)).toBe('certificate-changed');
+    expect(scheduler.check(row.id)).toMatchObject({ problem: 'certificate-changed' });
+    expect(checked.at(-1)).toBe(row.id);
     expect(healthEvents()).toContain('certificate-changed');
     const after = calls;
     await vi.advanceTimersByTimeAsync(10 * 60_000);

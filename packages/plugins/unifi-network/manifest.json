@@ -1,6 +1,9 @@
 {
   "id": "unifi-network",
-  "name": { "de": "UniFi Network", "en": "UniFi Network" },
+  "name": {
+    "de": "UniFi Network",
+    "en": "UniFi Network"
+  },
   "description": {
     "de": "Gateway, Switches und Access Points: Status, Auslastung, Firmware und Clients.",
     "en": "Gateway, switches and access points: status, load, firmware and clients."
@@ -10,5 +13,21 @@
   "icon": "wifi",
   "category": "network",
   "multiInstance": true,
-  "docs": "docs/integrations/unifi-network.md"
+  "docs": "docs/integrations/unifi-network.md",
+  "alerts": [
+    {
+      "id": "device-warning",
+      "name": {
+        "de": "Netzwerkgerät eingeschränkt",
+        "en": "Network device degraded"
+      },
+      "severity": "warn",
+      "forSeconds": 900,
+      "condition": {
+        "type": "outage",
+        "kinds": ["NetworkDevice"],
+        "status": "warn"
+      }
+    }
+  ]
 }

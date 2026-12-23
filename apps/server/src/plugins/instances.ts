@@ -3,7 +3,7 @@ import type { InstanceHealth, InstanceResponse } from '@rxf/contracts';
 import { adminOnlyFieldNames, originOf, type ServerPlugin, secretFieldNames, type Target } from '@rxf/sdk';
 import { and, eq } from 'drizzle-orm';
 import type { MasterKey } from '../crypto/master-key.ts';
-import { openSecret, sealSecret } from '../crypto/secret-box.ts';
+import { openSecret, SecretDecryptError, sealSecret } from '../crypto/secret-box.ts';
 import type { Db } from '../db/database.ts';
 import { pluginInstances, secrets } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
@@ -26,6 +26,7 @@ function splitConfig(plugin: ServerPlugin, config: Record<string, unknown>) {
   const secretValues: Record<string, string> = {};
   for (const [name, value] of Object.entries(config)) {
     if (!secretNames.has(name)) plain[name] = value;
+    // Empty and `null` secrets mean "unchanged", so clearing a form can never drop a stored secret.
     else if (typeof value === 'string' && value !== '') secretValues[name] = value;
   }
   return { plain, secretValues, secretNames };
@@ -39,6 +40,21 @@ function invalidConfig(issues: { path: PropertyKey[]; message: string }[]): AppE
   return new AppError(400, 'INVALID_CONFIG', 'The configuration does not match the plugin schema', details);
 }
 
+/** Stored plain fields the plugin still knows. Rows from before unknown names were refused may hold others. */
+function knownPlain(plugin: ServerPlugin, row: InstanceRow): Record<string, unknown> {
+  const secretNames = new Set(secretFieldNames(plugin.config));
+  const stored = Object.entries(JSON.parse(row.configJson) as Record<string, unknown>);
+  return Object.fromEntries(
+    stored.filter(([name]) => Object.hasOwn(plugin.config.fields, name) && !secretNames.has(name)),
+  );
+}
+
+/** Applies a partial update to stored plain fields: `null` removes a field, a missing one stays as it is. */
+function mergePlain(stored: Record<string, unknown>, changes: Record<string, unknown>): Record<string, unknown> {
+  const kept = Object.entries(stored).filter(([name]) => !(name in changes));
+  return Object.fromEntries([...kept, ...Object.entries(changes).filter(([, value]) => value !== null)]);
+}
+
 export class InstanceStore {
   readonly #db: Db;
   readonly #key: MasterKey;
@@ -50,8 +66,12 @@ export class InstanceStore {
     this.#now = now;
   }
 
+  find(id: string): InstanceRow | undefined {
+    return this.#db.select().from(pluginInstances).where(eq(pluginInstances.id, id)).get();
+  }
+
   get(id: string): InstanceRow {
-    const row = this.#db.select().from(pluginInstances).where(eq(pluginInstances.id, id)).get();
+    const row = this.find(id);
     if (!row) throw new AppError(404, 'INSTANCE_NOT_FOUND', 'There is no such instance');
     return row;
   }
@@ -64,20 +84,38 @@ export class InstanceStore {
     return this.#db.select().from(pluginInstances).where(eq(pluginInstances.pluginId, pluginId)).all().length;
   }
 
-  #storedSecrets(instanceId: string): Record<string, string> {
+  #storedSecrets(instanceId: string, wanted: (field: string) => boolean = () => true): Record<string, string> {
     const out: Record<string, string> = {};
     const rows = this.#db
       .select()
       .from(secrets)
       .where(and(eq(secrets.instanceId, instanceId), eq(secrets.slot, SLOT)))
       .all();
-    for (const row of rows) out[row.field] = openSecret([this.#key], { instanceId, slot: SLOT, field: row.field }, row);
+    for (const row of rows) {
+      if (wanted(row.field)) {
+        out[row.field] = openSecret([this.#key], { instanceId, slot: SLOT, field: row.field }, row);
+      }
+    }
     return out;
   }
 
-  #validate(plugin: ServerPlugin, merged: Record<string, unknown>): void {
+  /**
+   * Checks the submitted field names, the merged config and the targets it leads to. A mistyped secret name
+   * must not end up in plain text, and an address no URL parser accepts must not be stored.
+   */
+  #validate(plugin: ServerPlugin, submitted: Record<string, unknown>, merged: Record<string, unknown>): void {
+    const unknown = Object.keys(submitted).filter((name) => !Object.hasOwn(plugin.config.fields, name));
+    if (unknown.length > 0) {
+      throw invalidConfig(unknown.map((name) => ({ path: [name], message: 'Unknown field' })));
+    }
     const parsed = plugin.config.schema.safeParse(merged);
     if (!parsed.success) throw invalidConfig(parsed.error.issues);
+    try {
+      for (const target of plugin.targets(parsed.data as never)) originOf(target.origin);
+    } catch {
+      // The parser's message can repeat the input, so only the fact is passed on.
+      throw invalidConfig([{ path: [], message: 'The target address is not valid' }]);
+    }
   }
 
   #writeSecrets(instanceId: string, values: Record<string, string>, t: number): void {
@@ -99,7 +137,7 @@ export class InstanceStore {
     userId: number,
   ): InstanceRow {
     const { plain, secretValues } = splitConfig(plugin, input.config);
-    this.#validate(plugin, { ...plain, ...secretValues });
+    this.#validate(plugin, input.config, { ...plain, ...secretValues });
     const id = randomUUID();
     const t = this.#now();
     this.#db.transaction(() => {
@@ -121,19 +159,36 @@ export class InstanceStore {
     return this.get(id);
   }
 
-  /** Which fields an update touches that need a re-authentication: targets and secrets (ADR 0008). */
-  sensitiveFieldsTouched(
+  /**
+   * Stored secrets an update leaves alone. The ones it replaces are not opened, so a secret whose master key
+   * was lost can be set again (ADR 0006); any other unreadable one is reported by name.
+   */
+  #keptSecrets(instanceId: string, replaced: Record<string, string>): Record<string, string> {
+    try {
+      return this.#storedSecrets(instanceId, (field) => !Object.hasOwn(replaced, field));
+    } catch (error) {
+      if (!(error instanceof SecretDecryptError)) throw error;
+      throw invalidConfig([{ path: [error.field], message: 'The stored secret cannot be read; set it again' }]);
+    }
+  }
+
+  /** What an update would really change; `sensitive` (targets, secrets) needs a re-authentication (ADR 0008). */
+  changedFields(
     plugin: ServerPlugin,
     row: InstanceRow,
-    config: Record<string, unknown> | undefined,
-  ): string[] {
-    if (!config) return [];
+    config: Record<string, unknown> = {},
+  ): { all: string[]; sensitive: string[] } {
     const current = JSON.parse(row.configJson) as Record<string, unknown>;
-    const { secretValues } = splitConfig(plugin, config);
-    const adminOnly = adminOnlyFieldNames(plugin.config).filter(
-      (name) => name in config && JSON.stringify(config[name]) !== JSON.stringify(current[name]),
+    const { plain, secretValues } = splitConfig(plugin, config);
+    const adminOnly = new Set(adminOnlyFieldNames(plugin.config));
+    const changed = Object.keys(plain).filter(
+      (name) => JSON.stringify(plain[name] ?? undefined) !== JSON.stringify(current[name]),
     );
-    return [...adminOnly, ...Object.keys(secretValues)];
+    const secretNames = Object.keys(secretValues);
+    return {
+      all: [...changed, ...secretNames],
+      sensitive: [...changed.filter((name) => adminOnly.has(name)), ...secretNames],
+    };
   }
 
   update(
@@ -146,9 +201,9 @@ export class InstanceStore {
     let secretValues: Record<string, string> = {};
     if (input.config) {
       const split = splitConfig(plugin, input.config);
-      const plain = { ...(JSON.parse(row.configJson) as Record<string, unknown>), ...split.plain };
+      const plain = mergePlain(JSON.parse(row.configJson) as Record<string, unknown>, split.plain);
       secretValues = split.secretValues;
-      this.#validate(plugin, { ...plain, ...this.#storedSecrets(row.id), ...secretValues });
+      this.#validate(plugin, input.config, { ...plain, ...this.#keptSecrets(row.id, secretValues), ...secretValues });
       configJson = JSON.stringify(plain);
     }
     this.#db.transaction(() => {
@@ -226,7 +281,11 @@ export class InstanceStore {
     return { config: { ...(JSON.parse(row.configJson) as Record<string, unknown>), ...secretValues }, secretValues };
   }
 
-  view(plugin: ServerPlugin | null, row: InstanceRow, health: InstanceHealth): InstanceResponse {
+  view(
+    plugin: ServerPlugin | null,
+    row: InstanceRow,
+    { health, category }: { health: InstanceHealth; category: string },
+  ): InstanceResponse {
     const stored = this.#db
       .select({ field: secrets.field, updatedAt: secrets.updatedAt })
       .from(secrets)
@@ -241,10 +300,11 @@ export class InstanceStore {
     return {
       id: row.id,
       pluginId: row.pluginId,
+      category,
       name: row.name,
       status: row.status,
       health,
-      config: JSON.parse(row.configJson) as Record<string, unknown>,
+      config: plugin ? knownPlain(plugin, row) : {},
       secrets: secretState,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

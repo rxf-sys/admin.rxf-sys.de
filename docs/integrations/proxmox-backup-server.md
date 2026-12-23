@@ -256,3 +256,10 @@ Was umgesetzt ist:
   - Namespaces: Gelesen wird nur der Root-Namespace.
   - Verify-, Prune- und GC-Status sowie fehlgeschlagene Tasks folgen mit den Detailseiten (Phase 6).
   - Die Zuordnung zum PVE-Gast folgt mit den Verknüpfungen zwischen Plugins.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Backup lange überfällig** (kritisch) und **Backup überfällig oder fehlt** (Warnung), nach dem Status der Entität. Es gilt also die Schwelle der Integration.
+- **Datastore voll oder gestört** (kritisch, 5 min) und **Datastore fast voll** (Warnung, 5 min), einschließlich Voll-Prognose.
+- PBS nicht erreichbar meldet die Kernregel „Abfragen schlagen fehl“.
+- **Nicht umgesetzt**, weil das Plugin die Daten noch nicht abfragt: Verify, Prune, GC und Tasks.

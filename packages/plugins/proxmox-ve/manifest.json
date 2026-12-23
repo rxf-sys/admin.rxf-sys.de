@@ -1,6 +1,9 @@
 {
   "id": "proxmox-ve",
-  "name": { "de": "Proxmox VE", "en": "Proxmox VE" },
+  "name": {
+    "de": "Proxmox VE",
+    "en": "Proxmox VE"
+  },
   "description": {
     "de": "Knoten, VMs, Container und Speicher eines Proxmox-VE-Servers: Status und Auslastung.",
     "en": "Nodes, VMs, containers and storage of a Proxmox VE server: status and load."
@@ -10,5 +13,49 @@
   "icon": "server",
   "category": "virtualization",
   "multiInstance": true,
-  "docs": "docs/integrations/proxmox-ve.md"
+  "docs": "docs/integrations/proxmox-ve.md",
+  "alerts": [
+    {
+      "id": "storage",
+      "name": {
+        "de": "Speicher voll oder gestört",
+        "en": "Storage full or broken"
+      },
+      "severity": "crit",
+      "forSeconds": 300,
+      "condition": {
+        "type": "outage",
+        "kinds": ["StoragePool"]
+      }
+    },
+    {
+      "id": "storage-warning",
+      "name": {
+        "de": "Speicher fast voll",
+        "en": "Storage almost full"
+      },
+      "severity": "warn",
+      "forSeconds": 300,
+      "condition": {
+        "type": "outage",
+        "kinds": ["StoragePool"],
+        "status": "warn"
+      }
+    },
+    {
+      "id": "cpu",
+      "name": {
+        "de": "CPU dauerhaft ausgelastet",
+        "en": "CPU under constant load"
+      },
+      "severity": "warn",
+      "forSeconds": 900,
+      "condition": {
+        "type": "threshold",
+        "metric": "pve.cpu_pct",
+        "operator": "above",
+        "value": 90
+      }
+    }
+  ]
 }

@@ -19,12 +19,28 @@
   font-weight: var(--fw-head);
   font-stretch: var(--stretch-head);
   color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .nav {
   display: flex;
   gap: var(--sp-1);
   margin-right: auto;
+}
+
+/* Phones: name and sign-out share the first row, the navigation gets its own. */
+@media (max-width: 600px) {
+  .brand {
+    margin-right: auto;
+  }
+
+  .nav {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    margin-right: 0;
+  }
 }
 
 .navLink {
@@ -41,6 +57,13 @@
 .navLink[data-status="active"] {
   background: var(--tile);
   color: var(--ink);
+}
+
+/* Six entries take two rows at 390 px. */
+@media (max-width: 600px) {
+  .navLink {
+    padding: 0 var(--sp-2);
+  }
 }
 
 .user {
@@ -111,4 +134,72 @@
   color: var(--ink);
   font-size: var(--fs-1);
   font-weight: var(--fw-bold);
+}
+
+.badge[data-severity="warn"] {
+  background: var(--warn-soft);
+}
+
+.badge[data-severity="crit"] {
+  background: var(--crit-soft);
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.checks label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h-sm);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-3);
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fieldset legend {
+  padding: 0;
+}
+
+.details {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.details summary {
+  cursor: pointer;
+}
+
+.details dl {
+  display: grid;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+}
+
+.details dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  color: var(--body);
 }

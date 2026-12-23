@@ -21,6 +21,8 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   const pending = useRef<((ok: boolean) => void) | null>(null);
   const [open, setOpen] = useState(false);
   const confirm = useMutation({
+    // The variables hold password and code; they must not linger in the mutation cache.
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/auth/reauth', reauthResponse, values),
   });
   const passkey = useMutation({ mutationFn: reauthWithPasskey });

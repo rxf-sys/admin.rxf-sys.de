@@ -1,4 +1,4 @@
-import { type HttpClient, type NetClient, type PluginContext, PluginHttpError } from '@rxf/sdk';
+import { ExcessiveAccessError, type HttpClient, type NetClient, type PluginContext, PluginHttpError } from '@rxf/sdk';
 import { describe, expect, it } from 'vitest';
 import { atLeast } from './api.ts';
 import plugin from './index.ts';
@@ -32,7 +32,7 @@ function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
     inspectTls: unexpected,
     close: async () => {},
   };
-  const net: NetClient = { tcp: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
+  const net: NetClient = { tcp: unexpected, connect: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
   const context: PluginContext<Config> = {
     config: { ...base, ...config },
     secrets: {},
@@ -271,9 +271,9 @@ describe('docker containers collector', () => {
   });
 
   it('stops using an endpoint that serves images', async () => {
-    await expect(collector().run(ctx({ ...full, 'GET /images/json': json([]) }).context)).rejects.toMatchObject({
-      code: 'PROXY_TOO_PERMISSIVE',
-    });
+    await expect(collector().run(ctx({ ...full, 'GET /images/json': json([]) }).context)).rejects.toThrow(
+      ExcessiveAccessError,
+    );
   });
 
   it('protects compose stacks without container_name by service and generated name', async () => {

@@ -1,6 +1,6 @@
 # admin.rxf-sys.de
 
-> **Status:** v1 live in the LAN (CT 101) · v2 rebuild in progress, phases 1 to 4.7 of 9 done · **As of:** 2026-11-25 · Part of my [portfolio](https://portfolio.rxf-sys.de/#projects)
+> **Status:** v1 live in the LAN (CT 101) · v2 rebuild in progress, phases 1 to 5.7 of 9 done · **As of:** 2026-12-23 · Part of my [portfolio](https://portfolio.rxf-sys.de/#projects)
 
 ## Two generations
 
@@ -11,8 +11,9 @@ This repository holds two codebases side by side:
 - **v2** (`apps/`, `packages/`, `e2e/`, `infrastructure-v2/`): a rebuild as a pnpm
   monorepo with a Fastify core, a plugin SDK, mandatory second factor (passkey or
   TOTP), default-deny route authorisation and signed images rolled out by pull.
-  The public hostname `admin.rxf-sys.de` belongs to v2 (owner decision of
-  19.11.2026). So far the uptime plugin is done; PVE, PBS, Cloudflare and UniFi follow.
+  It will replace v1 on CT 101; until then `admin.rxf-sys.de` points to v1 and
+  v2 runs next to it on loopback. The plugins for uptime, PVE, PBS, Cloudflare, UniFi and
+  Docker are done; Tailscale, Home Assistant and FRITZ!Box follow.
   Decisions: [docs/adr](docs/adr) (0001 to 0009) · operations:
   [docs/OPERATIONS.md](docs/OPERATIONS.md) · threat model and ASVS status:
   [docs/SECURITY.md](docs/SECURITY.md) · commands: [CLAUDE.md](CLAUDE.md).
@@ -291,8 +292,8 @@ regressions.
 
 The former v1 roadmap (i18n, first-login onboarding wizard) moved into the
 v2 rebuild: v2 has a typed i18n package and an onboarding wizard. Open v2
-phases: 5 integrations (PVE, PBS, Cloudflare, UniFi, then new ones), 6 board
-import and export, 7 alerts, 8 ASVS proof and load test, 9 cutover.
+work: account management, alerts and the cutover, then the remaining plugins, boards,
+ASVS proof and load test. Plan: [docs/2026-12-23-handover.md](docs/2026-12-23-handover.md).
 
 ## License
 

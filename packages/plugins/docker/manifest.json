@@ -1,6 +1,9 @@
 {
   "id": "docker",
-  "name": { "de": "Docker", "en": "Docker" },
+  "name": {
+    "de": "Docker",
+    "en": "Docker"
+  },
   "description": {
     "de": "Container je Docker-Host über einen Socket-Proxy: Status, Health, CPU und RAM, Neustart.",
     "en": "Containers per Docker host through a socket proxy: state, health, CPU and RAM, restart."
@@ -10,5 +13,21 @@
   "icon": "box",
   "category": "container",
   "multiInstance": true,
-  "docs": "docs/integrations/docker.md"
+  "docs": "docs/integrations/docker.md",
+  "alerts": [
+    {
+      "id": "container-warning",
+      "name": {
+        "de": "Container läuft nicht richtig",
+        "en": "Container is not running properly"
+      },
+      "severity": "warn",
+      "forSeconds": 900,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Guest"],
+        "status": "warn"
+      }
+    }
+  ]
 }

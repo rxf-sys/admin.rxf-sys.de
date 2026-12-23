@@ -31,3 +31,17 @@ export class PluginHttpError extends Error {
     this.code = code;
   }
 }
+
+/**
+ * The access works but allows more than it should, e.g. a raw Docker socket. A plugin throws this to refuse
+ * it, in the test as well as in every run; the core reports it as a security problem, not as an outage.
+ */
+export class ExcessiveAccessError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'ExcessiveAccessError';
+    this.code = code;
+  }
+}

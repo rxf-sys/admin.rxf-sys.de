@@ -163,3 +163,43 @@ Owner-Entscheidung 19.11.2026:
   Schritt 5). Der Weg zurück auf v1 ist dieselbe Einstellung in umgekehrter Richtung.
 - **Folge für Passkeys (ADR 0005):** Die RP-ID ist von Anfang an `admin.rxf-sys.de`. Die geplante
   Neuregistrierung nach einem Domainwechsel entfällt.
+
+## Nachtrag: Sicherheitsupdates und Layer-Cache (23.12.2026)
+
+- **Befund:** `apk upgrade` und `apt-get upgrade` in den Images kamen aus dem GitHub-Actions-Cache. Neue
+  Sicherheitsupdates der Distribution landeten deshalb nie im Image, bis Trivy den Job rot färbte
+  (CVE-2026-124747 in busybox, 22.12.2026).
+- **Lösung:** Die letzte Stage beider Dockerfiles heißt `runtime`, der Job `image` baut sie mit
+  `no-cache-filters: runtime` immer neu. `publish` nimmt die frischen Schichten aus dem Cache desselben Laufs und
+  veröffentlicht damit genau das, was Trivy geprüft hat. Die Build-Stages bleiben im Cache.
+- **Gates auf `main`:** `ci-v2.yml` läuft seit dem 25.11.2026 auch auf `main`, weil der v2-Code dort ebenfalls
+  liegt. Images veröffentlicht nur ein Push auf `v2`.
+
+## Nachtrag: v2 zieht auf CT 101 ein (23.12.2026)
+
+Owner-Entscheidung 23.12.2026. Sie ersetzt den Nachtrag „Hosts und Hostname“ vom 19.11.2026, soweit er CT 113
+nennt:
+
+- **Host:** v2 läuft auf CT 101 (192.168.2.202) und ersetzt dort v1. Ein eigener LXC entfällt.
+- **Parallelbetrieb:** Beide Stacks laufen eine Zeit lang nebeneinander. v1 behält Port 80 und den öffentlichen
+  Hostnamen, v2 lauscht auf `127.0.0.1:8081` (`RXF_WEB_LISTEN`) und ist nur per SSH-Tunnel erreichbar.
+- **Tausch:** v1 stoppen, v2 auf Port 80 legen. Der Cloudflare-Tunnel bleibt unverändert; der Weg zurück sind
+  dieselben Schritte rückwärts (`docs/OPERATIONS.md`, Schritt 6).
+- **Folgen:**
+  - v1 und v2 teilen sich RAM, Platte und Docker-Daemon. Die Trennung per eigenem LXC (ADR 0001 §6) entfällt.
+  - Der CD-Workflow für v1 muss vor dem Tausch aus, sonst startet er v1 wieder.
+  - Passkeys gibt es erst nach dem Tausch, weil die RP-ID `admin.rxf-sys.de` bis dahin zu v1 führt.
+
+## Nachtrag: Updates und geplanter Neubau (D10, 23.12.2026)
+
+- **Dependabot** öffnet PRs nach `v2` (`target-branch`), mit 7 Tagen Wartezeit nach jeder Veröffentlichung.
+  Mergen tut der Owner, die Gates sind dieselben wie bei jedem PR. Sicherheits-PRs von Dependabot gehen immer an
+  `main`; für v2 decken osv-scanner und Trivy diesen Fall ab.
+- **Neubau:** `rebuild-v2.yml` startet montags `ci-v2.yml` auf `v2` per `workflow_dispatch` und wartet auf das
+  Ergebnis. Ein eigener Build-Job im geplanten Lauf ginge nicht: Er liefe auf `main`, und `deploy.sh` nimmt nur
+  Images mit der Signatur von `ci-v2.yml` auf `v2` an. Der wöchentliche Lauf findet nebenbei neue Lücken in
+  unveränderten Abhängigkeiten.
+- **Standardbranch:** GitHub liest `dependabot.yml` und geplante Workflows nur von `main`. Änderungen daran wirken
+  erst nach dem nächsten Merge von `v2` nach `main`.
+- **Tags:** Ein Neubau verschiebt auch `sha-<commit>`. Eindeutig ist nur der Digest, und nur den nutzt `deploy.sh`.
+- Nach 60 Tagen ohne Aktivität schaltet GitHub geplante Workflows in öffentlichen Repos ab.

@@ -53,7 +53,7 @@ Konventionen:
 
 - **Fertig heißt:** alle Gates aus `.github/workflows/ci-v2.yml` grün (ADR 0009).
   Die Gates laufen auf `v2` und `main` (der v2-Code liegt auch auf `main`);
-  Images veröffentlicht nur ein Push auf `v2`.
+  Images veröffentlicht nur `v2` (Push oder wöchentlicher Neubau).
 - **Coverage:** Kern ≥ 80 %, je Plugin ≥ 70 %.
 - **Workspace-Pakete** exportieren ihre TS-Quellen unter der Bedingung
   `@rxf/source` (Vite, Vitest, Node im Dev-Modus) und `dist/` für
@@ -81,8 +81,9 @@ cd frontend && npm ci && npm run dev
 
 ## Deployment Altcode (Proxmox LXC CT 101, 192.168.2.202)
 
-v2 läuft auf CT 113 (192.168.2.216) unter `admin.rxf-sys.de`, cloudflared auf CT 110 (192.168.2.213);
-Betrieb siehe `docs/OPERATIONS.md`.
+v2 zieht auf demselben LXC ein: zuerst parallel auf `127.0.0.1:8081`, nach dem Tausch auf Port 80.
+`admin.rxf-sys.de` zeigt bis dahin auf v1. cloudflared läuft auf CT 110 (192.168.2.213); Betrieb siehe
+`docs/OPERATIONS.md`.
 
 ```bash
 # Einmalig: LXC aufsetzen (vom Proxmox Host)
@@ -130,8 +131,7 @@ und reaktiviert nebenbei einen ggf. deaktivierten Account.
 
 Die frühere v1-Roadmap (i18n, Onboarding-Wizard) ist im v2-Neubau aufgegangen:
 v2 hat ein typisiertes i18n-Paket (`packages/i18n`) und einen Onboarding-Wizard.
-Offene v2-Phasen: 5 Integrationen (PVE, PBS, Cloudflare, UniFi, danach neue),
-6 Board-Import/-Export, 7 Alarme, 8 ASVS-Nachweis und Lasttest, 9 Umstieg.
+Offener Plan mit Reihenfolge: `docs/2026-12-23-handover.md`, Abschnitt 5.
 
 ## CI/CD
 

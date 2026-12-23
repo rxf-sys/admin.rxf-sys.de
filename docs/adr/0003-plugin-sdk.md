@@ -79,7 +79,7 @@ Plugin-Code zu laden.
 | `collectors` | Liste von Collectors (s. u.). |
 | `actions` | Liste von Aktionen (s. u.). |
 | `options` | Options-Provider für Formularfelder (Datastores, Zonen, Entitäten). |
-| `alerts` | Vorgeschlagene Alarmregeln (Vorlagen, ADR 0004). |
+| `alerts` | Vorgeschlagene Alarmregeln. Stehen seit B9 in `manifest.json` (Nachtrag in ADR 0004). |
 | `migrations` | SQL-Migrationen für plugin-eigene Tabellen mit Präfix `p_<id>_` (Bindestriche → `_`). |
 
 Ein Plugin bekommt keinen direkten Datenbankzugriff, sondern einen

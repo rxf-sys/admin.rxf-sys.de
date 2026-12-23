@@ -5,6 +5,7 @@ import type { WebPlugin } from '@rxf/web-sdk';
 export const webPluginRegistry: Readonly<Record<string, () => Promise<{ default: WebPlugin }>>> = {
   'cloudflare': () => import('@rxf/plugin-cloudflare/web'),
   'docker': () => import('@rxf/plugin-docker/web'),
+  'email': () => import('@rxf/plugin-email/web'),
   'proxmox-backup-server': () => import('@rxf/plugin-proxmox-backup-server/web'),
   'proxmox-ve': () => import('@rxf/plugin-proxmox-ve/web'),
   'unifi-network': () => import('@rxf/plugin-unifi-network/web'),

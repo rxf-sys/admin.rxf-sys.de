@@ -49,6 +49,7 @@ Startpfad (ab 23 KB für einen Dialog) wäre das Budget überschritten.
 | `@node-rs/argon2` | 2.2.2 | Argon2id, vorkompilierte Binaries (kein `node-gyp`) | 44 KB + Binary | MIT | aktiv (06.10.2026) | `argon2` (node-gyp) |
 | `otpauth` | 9.5.2 | TOTP (RFC 6238) | 974 KB | MIT | aktiv (03.09.2026) | eigene Umsetzung mit `node:crypto` |
 | `@simplewebauthn/server` | 14.0.3 | Passkeys/WebAuthn prüfen | 761 KB (+ `@peculiar/*` ASN.1) | MIT | aktiv (25.09.2026) | – (Referenzbibliothek) |
+| `nodemailer` | 10.6.5 | nur Plugin `email`: SMTP mit STARTTLS/TLS, Anmeldung, MIME-Kodierung; keine Unterpakete | 1,8 MB | MIT-0 | aktiv (08.12.2026), ein Maintainer; freigegeben am 23.12.2026, 11.x war da erst einen Tag alt | eigener SMTP-Client |
 | `undici` | 8.12.2 | HTTP-Client zu Geräten: Agent je Instanz, eigener Connector für TLS-Pinning, `MockAgent` für Vertragstests | 2,1 MB | MIT | aktiv (15.10.2026), Node-Projekt | `node:https` |
 | `fast-xml-parser` | 5.11.2 | nur Plugin `fritzbox`: SOAP/TR-064, Host- und Anruflisten | 1,3 MB | MIT | aktiv (29.09.2026) | `txml` |
 
@@ -121,5 +122,19 @@ CSS-Übergänge; `motion` lädt mit dem ersten Chunk, der es braucht
 | Node 26 (Image) | Laufzeit `server` | MIT |
 | iputils-ping (Debian-Paket im Server-Image) | Ping-Checks des Uptime-Plugins, ohne setuid über ICMP-Datagram-Sockets (Owner-Entscheidung 19.11.2026) | GPL-2.0-or-later / BSD-3-Clause |
 
-Alle GitHub Actions werden auf Commit-SHA gepinnt und über Dependabot
-aktualisiert.
+Alle GitHub Actions werden auf Commit-SHA gepinnt.
+
+## Updates
+
+Dependabot (`.github/dependabot.yml`) schlägt Updates als PR nach `v2` vor, frühestens 7 Tage nach einer
+Veröffentlichung:
+
+| Was | Takt | Bündelung |
+|---|---|---|
+| npm-Pakete des Workspace | wöchentlich | Minor und Patch zusammen, jede Major-Version einzeln |
+| Go-Module für Caddy | wöchentlich | zusammen |
+| Basis-Images (Node, Go, Caddy) | wöchentlich | zusammen |
+| GitHub Actions | monatlich | zusammen |
+
+Von Hand bleiben: Node-Major (Image, `.nvmrc`, `@types/node`), die pnpm-Version (`packageManager`), `overrides`
+in `pnpm-workspace.yaml` und die Binaries, die `docs/OPERATIONS.md` nennt (cosign auf dem LXC).

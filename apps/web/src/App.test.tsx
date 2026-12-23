@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { ActionsProvider, useActionAccess } from './app/actions.tsx';
+import { formatDateTime } from './i18n.ts';
 import { createAppRouter } from './router.tsx';
 import { ReauthProvider } from './ui/reauth.tsx';
 
@@ -41,6 +42,7 @@ const signedIn = (mfa: 'done' | 'pending' | 'setup_required') => ({
   mfa,
   csrfToken: `csrf-${mfa}`,
   elevatedUntil: null,
+  instance: { name: 'rxf-sys Control', timeZone: null as string | null },
 });
 const anonymous = (setupOpen: boolean) => ({ authenticated: false, setupOpen });
 
@@ -99,6 +101,7 @@ beforeEach(() => {
     },
   );
   routes.clear();
+  on('GET', '/api/alerts', { alerts: [] });
   calls.length = 0;
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -367,6 +370,7 @@ const INSTANCE_ID = '11111111-1111-1111-1111-111111111111';
 const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: Record<string, unknown> = {}) => ({
   id: INSTANCE_ID,
   pluginId: 'uptime',
+  category: 'monitoring',
   name: 'Dienste',
   status,
   health,
@@ -579,6 +583,734 @@ describe('onboarding', () => {
     renderAt('/onboarding');
     expect(await screen.findByText('Schon eingerichtet')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Uptime auswählen' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('managing integrations', () => {
+  const stored = {
+    checks: [{ name: 'PVE', url: 'https://10.0.0.2:8006/', method: 'GET' }],
+    slowThresholdMs: 800,
+    allowBlockedTargets: false,
+  };
+  const plugin = (id: string, name: string, multiInstance: boolean) => ({
+    id,
+    name: { de: name, en: name },
+    description: { de: 'x', en: 'x' },
+    category: 'monitoring',
+    icon: 'activity',
+    version: '0.1.0',
+    multiInstance,
+  });
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/plugins/catalog', {
+      plugins: [plugin('uptime', 'Uptime', false), plugin('unifi-network', 'UniFi Network', true)],
+    });
+  });
+
+  it('lists every instance with its state in words, and pauses and resumes', async () => {
+    let status: 'active' | 'paused' = 'active';
+    on('GET', '/api/instances', () =>
+      json({ instances: [instance(status, status === 'active' ? 'failing' : 'idle')] }),
+    );
+    on('POST', `/api/instances/${INSTANCE_ID}/pause`, () => {
+      status = 'paused';
+      return json(instance('paused', 'idle'));
+    });
+    on('POST', `/api/instances/${INSTANCE_ID}/resume`, () => fail(409, 'INVALID_STATE'));
+    const router = renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Integrationen' }));
+    expect(await screen.findByText('Uptime · Aktiv · Abfragen schlagen fehl')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/settings/integrations');
+
+    submit('Dienste pausieren');
+    expect(await screen.findByText('Uptime · Pausiert')).toBeTruthy();
+    submit('Dienste fortsetzen');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('edits a running instance: prefilled form, immediate effect, then back to the list', async () => {
+    on('GET', '/api/instances', { instances: [instance('active', 'ok', stored)] });
+    on('PATCH', `/api/instances/${INSTANCE_ID}`, instance('active', 'ok', stored));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: true, capabilities: [] });
+    const router = renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dienste bearbeiten' })).toBeTruthy();
+    expect(screen.queryByText(/Schritt/)).toBeNull();
+    expect(((await screen.findByLabelText('URL')) as HTMLInputElement).value).toBe('https://10.0.0.2:8006/');
+    type('Name der Integration', 'Webdienste');
+    submit('Speichern und prüfen');
+
+    expect(await screen.findByText('Die Verbindung passt. Die Änderungen gelten bereits.')).toBeTruthy();
+    expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({ name: 'Webdienste', config: {} });
+    expect(screen.queryByRole('button', { name: 'Aktivieren' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Fertig' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/integrations'));
+  });
+
+  it('sends null for an optional field that was cleared, and lets a failed check be left', async () => {
+    const config = { host: 'udm.lan', port: 8443, tlsMode: 'system' };
+    const unifi = { ...instance('active', 'ok', config), pluginId: 'unifi-network' };
+    on('GET', '/api/instances', { instances: [unifi] });
+    on('PATCH', `/api/instances/${INSTANCE_ID}`, unifi);
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: false, capabilities: [] });
+    renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    fireEvent.change(await screen.findByLabelText(/^Port/), { target: { value: '' } });
+    submit('Speichern und prüfen');
+    expect(await screen.findByText(/^Die Änderungen sind gespeichert, aber die Prüfung/)).toBeTruthy();
+    expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({
+      name: 'Dienste',
+      config: { port: null },
+    });
+    expect(screen.getByRole('link', { name: 'Fertig' })).toBeTruthy();
+  });
+
+  it('continues a draft from the catalog and activates it', async () => {
+    on('GET', '/api/instances', { instances: [instance('draft', 'idle', stored)] });
+    on('PATCH', `/api/instances/${INSTANCE_ID}`, instance('draft', 'idle', stored));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: true, capabilities: [] });
+    on('POST', `/api/instances/${INSTANCE_ID}/activate`, instance('active', 'ok', stored));
+    const router = renderAt('/onboarding');
+    fireEvent.click(await screen.findByRole('link', { name: 'Integrationen verwalten' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Einrichtung von Dienste fortsetzen' }));
+    expect(await screen.findByText('Schritt 2 von 3')).toBeTruthy();
+    await screen.findByLabelText('URL');
+    submit('Speichern und prüfen');
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktivieren' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  });
+
+  it('removes a running instance only after its name was typed and the identity confirmed', async () => {
+    let gone = false;
+    let confirmed = false;
+    on('GET', '/api/instances', () => json({ instances: gone ? [] : [instance('active')] }));
+    on('POST', '/api/auth/reauth', () => {
+      confirmed = true;
+      return json({ elevatedUntil: 1 });
+    });
+    on('DELETE', `/api/instances/${INSTANCE_ID}`, () => {
+      if (!confirmed) return fail(403, 'REAUTH_REQUIRED');
+      gone = true;
+      return json({ ok: true });
+    });
+    renderAt('/settings/integrations');
+    fireEvent.click(await screen.findByRole('button', { name: 'Dienste entfernen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dienste entfernen?' });
+    const remove = within(dialog).getByRole('button', { name: 'Endgültig entfernen' }) as HTMLButtonElement;
+    expect(remove.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Zum Bestätigen „Dienste“ eintippen'), {
+      target: { value: 'Dienste' },
+    });
+    fireEvent.click(remove);
+
+    const reauth = await screen.findByRole('dialog', { name: 'Identität bestätigen' });
+    fireEvent.change(within(reauth).getByLabelText('Passwort'), { target: { value: 'pw' } });
+    fireEvent.change(within(reauth).getByLabelText('Code aus der App oder Backup-Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(within(reauth).getByRole('button', { name: 'Bestätigen' }));
+    expect(await screen.findByText('„Dienste“ wurde entfernt.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dienste entfernen' })).toBeNull();
+    expect(await screen.findByText('Noch keine Integrationen eingerichtet.')).toBeTruthy();
+  });
+
+  it('discards a draft without typing, and keeps it when the dialog is cancelled', async () => {
+    on('GET', '/api/instances', { instances: [instance('draft')] });
+    on('DELETE', `/api/instances/${INSTANCE_ID}`, () => fail(500, 'INTERNAL'));
+    renderAt('/settings/integrations');
+    fireEvent.click(await screen.findByRole('button', { name: 'Dienste entfernen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Endgültig entfernen' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    submit('Abbrechen');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.filter((c) => c.key.startsWith('DELETE'))).toHaveLength(1);
+  });
+
+  it('says so when the integration is gone, and keeps viewers out', async () => {
+    on('GET', '/api/instances', { instances: [] });
+    renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    expect(await screen.findByText('Diese Integration gibt es nicht mehr.')).toBeTruthy();
+    cleanup();
+
+    const session = signedIn('done');
+    on('GET', '/api/auth/session', { ...session, user: { ...session.user, role: 'viewer' } });
+    for (const path of ['/settings/integrations', `/settings/integrations/${INSTANCE_ID}`]) {
+      const router = renderAt(path);
+      await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+      expect(screen.queryByRole('link', { name: 'Integrationen' })).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe('managing accounts', () => {
+  const account = (id: number, username: string, over: Record<string, unknown> = {}) => ({
+    id,
+    username,
+    role: 'viewer',
+    status: 'active',
+    mfa: true,
+    createdAt: 0,
+    ...over,
+  });
+  let users: ReturnType<typeof account>[];
+
+  beforeEach(() => {
+    users = [account(1, 'robin', { role: 'admin' }), account(2, 'mara')];
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [] });
+    on('GET', '/api/users', () => json({ users }));
+  });
+
+  it('creates an account and shows its password once', async () => {
+    on('POST', '/api/users', (body: unknown) => {
+      const { username, role } = body as { username: string; role: string };
+      if (username === 'mara') return fail(409, 'USERNAME_TAKEN');
+      const user = account(3, username, { role, mfa: false });
+      users = [...users, user];
+      return json({ user, password: 'AAAAA-BBBBB' }, 201);
+    });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Konten' }));
+    const name = await screen.findByLabelText('Benutzername');
+    fireEvent.change(name, { target: { value: 'mara' } });
+    submit('Konto anlegen');
+    expect((await screen.findByRole('alert')).textContent).toBe('Diesen Benutzernamen gibt es schon.');
+
+    fireEvent.change(name, { target: { value: 'tom' } });
+    fireEvent.change(screen.getByLabelText('Rolle'), { target: { value: 'operator' } });
+    submit('Konto anlegen');
+    expect(await screen.findByText('AAAAA-BBBBB')).toBeTruthy();
+    expect(await screen.findByText('Operator · Aktiv · 2FA fehlt noch')).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'POST /api/users').at(-1)?.body).toEqual({
+      username: 'tom',
+      role: 'operator',
+    });
+
+    submit('Passwort ausblenden');
+    expect(screen.queryByText('AAAAA-BBBBB')).toBeNull();
+  });
+
+  it('changes role and status after a confirmation, and never offers that for the own account', async () => {
+    on('PATCH', '/api/users/2', (body: unknown) => {
+      users = users.map((user) => (user.id === 2 ? { ...user, ...(body as object) } : user));
+      return json(users[1]);
+    });
+    renderAt('/settings/accounts');
+    expect(await screen.findByText('Du')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /robin/ })).toBeNull();
+
+    submit('Rolle von mara ändern');
+    const dialog = screen.getByRole('dialog', { name: 'Rolle von mara ändern' });
+    const confirm = within(dialog).getByRole('button', { name: 'Rolle ändern' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Rolle'), { target: { value: 'operator' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Rolle von „mara“ geändert.')).toBeTruthy();
+    expect(await screen.findByText('Operator · Aktiv · 2FA eingerichtet')).toBeTruthy();
+
+    submit('mara deaktivieren');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    submit('mara deaktivieren');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Deaktivieren' }));
+    expect(await screen.findByText('„mara“ ist deaktiviert.')).toBeTruthy();
+    submit('mara aktivieren');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Aktivieren' }));
+    expect(await screen.findByText('„mara“ ist wieder aktiv.')).toBeTruthy();
+    expect(calls.filter((c) => c.key === 'PATCH /api/users/2').map((c) => c.body)).toEqual([
+      { role: 'operator' },
+      { status: 'disabled' },
+      { status: 'active' },
+    ]);
+  });
+
+  it('resets password and second factor, and reports a refusal', async () => {
+    on('POST', '/api/users/2/reset-password', () => json({ user: users[1], password: 'CCCCC-DDDDD' }));
+    let gone = false;
+    on('POST', '/api/users/2/reset-2fa', () => (gone ? json(users[1]) : fail(404, 'USER_NOT_FOUND')));
+    renderAt('/settings/accounts');
+    await screen.findByText('mara');
+    submit('Passwort von mara zurücksetzen');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Passwort zurücksetzen' }));
+    expect(await screen.findByText('CCCCC-DDDDD')).toBeTruthy();
+    // The next change takes the password off the screen, too.
+
+    submit('2FA von mara zurücksetzen');
+    expect(screen.queryByText('CCCCC-DDDDD')).toBeNull();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '2FA zurücksetzen' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('Dieses Konto gibt es nicht mehr.');
+    gone = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: '2FA zurücksetzen' }));
+    expect(await screen.findByText('2FA von „mara“ zurückgesetzt.')).toBeTruthy();
+  });
+
+  it('keeps everyone but admins out', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    const router = renderAt('/settings/accounts');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('link', { name: 'Konten' })).toBeNull();
+  });
+
+  it('changes the own password', async () => {
+    let weak = true;
+    on('POST', '/api/auth/password', () =>
+      weak ? fail(400, 'WEAK_PASSWORD', { problem: 'too_short' }) : json({ ok: true }),
+    );
+    renderAt('/settings/security');
+    const field = (await screen.findByLabelText('Neues Passwort')) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'short' } });
+    submit('Passwort ändern');
+    expect((await screen.findByRole('alert')).textContent).toBe('Das Passwort ist zu kurz: mindestens 12 Zeichen.');
+    weak = false;
+    fireEvent.change(field, { target: { value: 'a much better password' } });
+    submit('Passwort ändern');
+    expect(await screen.findByText('Passwort geändert. Andere Geräte sind abgemeldet.')).toBeTruthy();
+    expect(field.value).toBe('');
+  });
+});
+
+describe('audit log', () => {
+  const entry = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    ts: 0,
+    event: 'auth.login',
+    result: 'success',
+    actorId: 1,
+    actorName: 'robin',
+    actorIp: '10.0.0.2',
+    targetType: null,
+    targetId: null,
+    targetName: null,
+    details: {},
+    ...over,
+  });
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [] });
+    on('GET', '/api/users', {
+      users: [{ id: 1, username: 'robin', role: 'admin', status: 'active', mfa: true, createdAt: 0 }],
+    });
+    on('GET', '/api/audit?', { entries: [entry(9)], nextBefore: null });
+  });
+
+  it('shows entries in words with their details, and loads older ones', async () => {
+    on('GET', '/api/audit?', {
+      entries: [
+        entry(9, { event: 'user.updated', targetName: 'mara', details: { role: { from: 'viewer', to: 'admin' } } }),
+        entry(8, { result: 'failure', actorId: null, actorName: null, details: { unknownUser: true } }),
+        entry(7, { event: 'plugin.brand_new', actorId: 4, actorName: null }),
+      ],
+      nextBefore: 7,
+    });
+    on('GET', '/api/audit?before=7', { entries: [entry(6, { event: 'setup.completed' })], nextBefore: null });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Protokoll' }));
+    const list = await screen.findByRole('list', { name: 'Protokoll' });
+    const text = () =>
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    expect(text()[0]).toMatch(/^Konto geändert.*robin · 10\.0\.0\.2 · → mara.*\{"from":"viewer","to":"admin"\}/);
+    expect(text()[1]).toMatch(/^AnmeldungFehlgeschlagen.*Nicht angemeldet.*unknownUser/);
+    expect(text()[2]).toMatch(/^plugin\.brand_new.*#4/);
+    submit('Ältere laden');
+    await waitFor(() => expect(text()).toHaveLength(4));
+    expect(screen.queryByRole('button', { name: 'Ältere laden' })).toBeNull();
+  });
+
+  it('filters the list and the download alike', async () => {
+    on('GET', '/api/audit?area=action&result=denied&actor=1', { entries: [], nextBefore: null });
+    renderAt('/settings/audit');
+    await screen.findByRole('option', { name: 'robin' });
+    fireEvent.change(screen.getByLabelText('Bereich'), { target: { value: 'action' } });
+    fireEvent.change(screen.getByLabelText('Ergebnis'), { target: { value: 'denied' } });
+    fireEvent.change(screen.getByLabelText('Konto'), { target: { value: '1' } });
+    expect(await screen.findByText('Keine Einträge für diese Auswahl.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Als CSV laden' }).getAttribute('href')).toBe(
+      '/api/audit/export?area=action&result=denied&actor=1&format=csv',
+    );
+    for (const label of ['Bereich', 'Ergebnis', 'Konto']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '' } });
+    }
+    expect(await screen.findByRole('list', { name: 'Protokoll' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Zeitraum'), { target: { value: '7' } });
+    const href = screen.getByRole('link', { name: 'Als JSON laden' }).getAttribute('href') ?? '';
+    const from = Number(new URL(href, 'http://x').searchParams.get('from'));
+    expect(Math.abs(Date.now() - 7 * 86_400_000 - from)).toBeLessThan(10_000);
+  });
+
+  it('keeps everyone but admins out', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    renderAt('/settings/audit');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(screen.queryByRole('link', { name: 'Protokoll' })).toBeNull();
+  });
+});
+
+describe('instance settings', () => {
+  const stored = {
+    name: 'rxf-sys Control',
+    timeZone: null as string | null,
+    retentionDays: { raw: 2, fiveMinutes: 30, hourly: 365 },
+  };
+  const saveButton = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement;
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [] });
+    on('GET', '/api/settings', stored);
+  });
+
+  it('saves name, time zone and retention, and applies them to the shell at once', async () => {
+    let saved = { name: stored.name, timeZone: stored.timeZone };
+    on('GET', '/api/auth/session', () => json({ ...signedIn('done'), instance: saved }));
+    on('PUT', '/api/settings', (body: unknown) => {
+      saved = body as typeof saved;
+      return json(body);
+    });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Instanz' }));
+    await screen.findByLabelText('Name');
+    expect(document.title).toBe('rxf-sys Control');
+    type('Name', 'Heimserver');
+    type('Zeitzone', 'Pacific/Auckland');
+    type('Einzelne Messwerte', '7');
+    expect(screen.queryByText(/Eine Frist wird kürzer/)).toBeNull();
+    submit('Speichern');
+    expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+    expect(calls.find((call) => call.key === 'PUT /api/settings')?.body).toEqual({
+      name: 'Heimserver',
+      timeZone: 'Pacific/Auckland',
+      retentionDays: { raw: 7, fiveMinutes: 30, hourly: 365 },
+    });
+    await waitFor(() => expect(document.title).toBe('Heimserver'));
+    expect(screen.getByRole('banner').textContent).toContain('Heimserver');
+    expect(formatDateTime(Date.UTC(2026, 0, 1, 12))).toBe('02.01.2026, 01:00');
+  });
+
+  it('refuses values out of range and warns before a shorter retention', async () => {
+    renderAt('/settings/instance');
+    await screen.findByLabelText('Name');
+    type('5-Minuten-Werte', '13');
+    expect(saveButton().disabled).toBe(true);
+    type('5-Minuten-Werte', '');
+    expect(saveButton().disabled).toBe(true);
+    type('5-Minuten-Werte', '14');
+    expect(saveButton().disabled).toBe(false);
+    expect(screen.getByText(/Eine Frist wird kürzer/)).toBeTruthy();
+    on('PUT', '/api/settings', () => fail(400, 'VALIDATION_FAILED'));
+    submit('Speichern');
+    expect((await screen.findByRole('alert')).textContent).toBe('Bitte prüfe die Eingaben.');
+  });
+
+  it('keeps a time zone this browser does not know, and says so', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), instance: { name: 'X', timeZone: 'Mars/Olympus' } });
+    on('GET', '/api/settings', { ...stored, timeZone: 'Mars/Olympus' });
+    renderAt('/settings/instance');
+    expect(((await screen.findByLabelText('Zeitzone')) as HTMLSelectElement).value).toBe('Mars/Olympus');
+    expect(screen.getByText(/Dieser Browser kennt die Zeitzone nicht/)).toBeTruthy();
+    expect(formatDateTime(0)).toBe(
+      new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(0),
+    );
+  });
+
+  it('keeps everyone but admins out', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    renderAt('/settings/instance');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(screen.queryByRole('link', { name: 'Instanz' })).toBeNull();
+  });
+});
+
+describe('alerts', () => {
+  const alert = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    ruleId: 'core-outage',
+    ruleName: null,
+    ruleOrigin: 'core/outage',
+    severity: 'crit',
+    condition: { type: 'outage', kinds: ['Service'] },
+    instanceId: INSTANCE_ID,
+    instanceName: 'Dienste',
+    entityId: id,
+    targetName: `Ziel ${id}`,
+    value: null,
+    unit: null,
+    since: 0,
+    acknowledgedAt: null,
+    acknowledgedBy: null,
+    ...over,
+  });
+  const outageRule = {
+    id: 'core-outage',
+    origin: 'core/outage',
+    name: null,
+    enabled: true,
+    severity: 'crit',
+    forSeconds: 180,
+    instanceId: null,
+    condition: { type: 'outage', kinds: ['Host', 'Service'] },
+  };
+  const cpuRule = {
+    id: 'r-1',
+    origin: 'user',
+    name: 'CPU hoch',
+    enabled: false,
+    severity: 'warn',
+    forSeconds: 600,
+    instanceId: INSTANCE_ID,
+    condition: { type: 'threshold', metric: 'pve.cpu_pct', operator: 'above', value: 90 },
+  };
+  const expiryRule = {
+    ...outageRule,
+    id: 'core-expiry',
+    origin: 'core/expiry',
+    severity: 'warn',
+    forSeconds: 0,
+    condition: { type: 'expiry', days: 14 },
+  };
+  const bodyOf = (key: string) => calls.find((call) => call.key === key)?.body;
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [instance('active')] });
+    on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [] });
+    on('GET', '/api/alerts/events', { events: [] });
+    on('GET', '/api/alert-rules', {
+      rules: [outageRule, expiryRule, cpuRule],
+      metrics: [
+        { name: 'pve.cpu_pct', unit: '%' },
+        { name: 'uptime.status', unit: '' },
+      ],
+    });
+  });
+
+  it('shows on the overview what is firing, and updates live', async () => {
+    on('GET', '/api/alerts', {
+      alerts: [
+        alert(1),
+        alert(2, { severity: 'warn', condition: { type: 'expiry', days: 14 }, value: 6, unit: 'd' }),
+        alert(3, { condition: { type: 'expiry', days: 14 }, value: -1, unit: 'd' }),
+        alert(4, { ruleName: 'CPU hoch', condition: cpuRule.condition, value: 95.5, unit: '%', acknowledgedAt: 1 }),
+      ],
+    });
+    renderAt('/');
+    const list = await screen.findByRole('list', { name: 'Alarme' });
+    const text = within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(text[0]).toMatch(/^Ziel 1Kritisch.*Ausfall · Dienste · seit 01\.01\.1970/);
+    expect(text[1]).toMatch(/^Ziel 2Warnung.*Tage bis zum Ablauf: 6/);
+    expect(text[2]).toMatch(/Abgelaufen/);
+    expect(text[3]).toMatch(/CPU hoch: 95,5 %.*übernommen von einem gelöschten Konto/);
+
+    on('POST', '/api/alerts/1/acknowledge', () => fail(404, 'ALERT_NOT_FOUND'));
+    submit('Alarm für Ziel 1 übernehmen');
+    expect((await screen.findByRole('alert')).textContent).toBe('Diesen Alarm gibt es nicht mehr.');
+    on('POST', '/api/alerts/1/acknowledge', () => {
+      on('GET', '/api/alerts', { alerts: [alert(1, { acknowledgedAt: 1, acknowledgedBy: 'robin' })] });
+      return json({ ok: true });
+    });
+    submit('Alarm für Ziel 1 übernehmen');
+    expect(await screen.findByText(/übernommen von robin/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /übernehmen/ })).toBeNull();
+
+    on('GET', '/api/alerts', { alerts: [] });
+    (FakeEventSource.instances[0] as FakeEventSource).emit('alerts', {});
+    expect(await screen.findByText('Keine Alarme.')).toBeTruthy();
+  });
+
+  it('lets viewers read alerts and history, but nothing else', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', '/api/alerts', { alerts: [alert(1)] });
+    const event = {
+      id: 1,
+      ts: 0,
+      ruleId: null,
+      ruleName: 'CPU hoch',
+      ruleOrigin: 'user',
+      severity: 'warn',
+      instanceName: 'Dienste',
+      targetName: 'pve1',
+      userName: null,
+    };
+    on('GET', '/api/alerts/events', {
+      events: [
+        { ...event, id: 2, type: 'acknowledged', userName: 'robin' },
+        { ...event, type: 'fired' },
+      ],
+    });
+    renderAt('/');
+    expect(await screen.findByText('Ziel 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /übernehmen/ })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Verlauf' }));
+    const list = await screen.findByRole('list', { name: 'Verlauf' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^pve1Übernommen.*CPU hoch · Dienste · robin$/),
+      expect.stringMatching(/^pve1Ausgelöst.*CPU hoch · Dienste$/),
+    ]);
+    expect(screen.queryByRole('heading', { name: 'Regeln' })).toBeNull();
+    expect(calls.some((call) => call.key === 'GET /api/alert-rules')).toBe(false);
+  });
+
+  it('describes the rules, switches them and edits a shipped one', async () => {
+    renderAt('/alerts');
+    const list = await screen.findByRole('list', { name: 'Regeln' });
+    const text = within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(text[0]).toMatch(/^AusfallKritischHosts, Dienste · länger als 3 min/);
+    expect(text[1]).toMatch(/^Zertifikat läuft abWarnungweniger als 14 Tage/);
+    expect(text[2]).toMatch(/^CPU hochAuspve\.cpu_pct über 90 · länger als 10 min · /);
+
+    on('PUT', '/api/alert-rules/r-1', { ...cpuRule, enabled: true });
+    submit('Regel „CPU hoch“ einschalten');
+    const { id: _id, origin: _origin, ...cpuRequest } = cpuRule;
+    await waitFor(() => expect(bodyOf('PUT /api/alert-rules/r-1')).toEqual({ ...cpuRequest, enabled: true }));
+
+    submit('Regel „Ausfall“ bearbeiten');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Regel „Ausfall“ bearbeiten' }));
+    expect(dialog.queryByLabelText('Name')).toBeNull();
+    expect(dialog.queryByRole('button', { name: 'Regel entfernen' })).toBeNull();
+    fireEvent.click(dialog.getByLabelText('Hosts'));
+    fireEvent.click(dialog.getByLabelText('Speicher'));
+    type('Dauer in Minuten', '');
+    expect((dialog.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(true);
+    type('Dauer in Minuten', '1.5');
+    on('PUT', '/api/alert-rules/core-outage', outageRule);
+    submit('Speichern');
+    expect(await screen.findByText('Regel gespeichert.')).toBeTruthy();
+    expect(bodyOf('PUT /api/alert-rules/core-outage')).toEqual({
+      name: null,
+      enabled: true,
+      severity: 'crit',
+      forSeconds: 90,
+      instanceId: null,
+      condition: { type: 'outage', kinds: ['Service', 'StoragePool'] },
+    });
+  });
+
+  it('explains rules about the integration itself, and keeps shipped ones to what they are about', async () => {
+    const failing = {
+      ...outageRule,
+      id: 'core-failing',
+      origin: 'core/failing',
+      condition: { type: 'instance', problem: 'failing' },
+    };
+    const slow = {
+      ...outageRule,
+      id: 'uptime--service-warning',
+      origin: 'uptime/service-warning',
+      name: 'Dienst eingeschränkt',
+      condition: { type: 'outage', kinds: ['Service'], status: 'warn' },
+    };
+    const cpu = { ...cpuRule, id: 'proxmox-ve--cpu', origin: 'proxmox-ve/cpu', name: 'CPU voll', instanceId: null };
+    on('GET', '/api/alert-rules', { rules: [failing, slow, cpu], metrics: [{ name: 'pve.cpu_pct', unit: '%' }] });
+    on('GET', '/api/alerts', { alerts: [alert(1, { entityId: null, targetName: 'Dienste' })] });
+    renderAt('/');
+    expect((await screen.findByText(/^Ausfall · seit/)).textContent).not.toContain('Dienste');
+    fireEvent.click(screen.getByRole('link', { name: 'Regeln und Verlauf' }));
+    const items = within(await screen.findByRole('list', { name: 'Regeln' })).getAllByRole('listitem');
+    expect(items[0]?.textContent).toMatch(/^Abfragen schlagen fehlKritisch.*nicht erreichbar ist · länger als 3 min/);
+    expect(items[1]?.textContent).toMatch(/^Dienst eingeschränkt.*Dienste eingeschränkt · länger als 3 min/);
+
+    on('PUT', '/api/alert-rules/uptime--service-warning', { ...slow, enabled: false });
+    submit('Regel „Dienst eingeschränkt“ abschalten');
+    await waitFor(() =>
+      expect(bodyOf('PUT /api/alert-rules/uptime--service-warning')).toMatchObject({ name: null, enabled: false }),
+    );
+
+    const options = (dialog: ReturnType<typeof within>) =>
+      within(dialog.getByLabelText('Integration'))
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+    submit('Regel „Dienst eingeschränkt“ bearbeiten');
+    let dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText('Zustand')).toBeNull();
+    expect(options(dialog)).toHaveLength(2);
+    submit('Abbrechen');
+    submit('Regel „CPU voll“ bearbeiten');
+    dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText('Messwert')).toBeNull();
+    expect(dialog.getByLabelText('Grenzwert')).toBeTruthy();
+    // There is only an uptime instance.
+    expect(options(dialog)).toEqual(['Alle']);
+    submit('Abbrechen');
+
+    submit('Regel anlegen');
+    type('Name', 'Backup fehlt');
+    fireEvent.change(screen.getByLabelText('Art'), { target: { value: 'outage' } });
+    fireEvent.change(screen.getByLabelText('Zustand'), { target: { value: 'warn' } });
+    on('POST', '/api/alert-rules', slow);
+    submit('Speichern');
+    await waitFor(() =>
+      expect(bodyOf('POST /api/alert-rules')).toMatchObject({ condition: { type: 'outage', status: 'warn' } }),
+    );
+  });
+
+  it('lists channels with the alerts instead of on the overview', async () => {
+    renderAt('/alerts');
+    expect(await screen.findByText('Noch kein Kanal eingerichtet. Alarme stehen nur hier.')).toBeTruthy();
+    cleanup();
+    const channel = { ...instance('active', 'failing'), category: 'channel', pluginId: 'email', name: 'Post' };
+    on('GET', '/api/instances', {
+      instances: [channel, { ...channel, id: 'c2', name: 'Zweitpost', status: 'draft', health: 'idle' }],
+    });
+    const router = renderAt('/alerts');
+    const items = within(await screen.findByRole('list', { name: 'Benachrichtigungen' })).getAllByRole('listitem');
+    expect(items[0]?.textContent).toMatch(/^PostNachrichten kommen nicht an/);
+    expect(items[1]?.textContent).toMatch(/^ZweitpostEntwurf/);
+    expect(screen.getByRole('link', { name: 'Post bearbeiten' }).getAttribute('href')).toBe(
+      `/settings/integrations/${INSTANCE_ID}`,
+    );
+    await router.navigate({ to: '/' });
+    expect(await screen.findByText('Noch keine Integrationen eingerichtet.')).toBeTruthy();
+    expect(screen.queryByText('Post')).toBeNull();
+  });
+
+  it('creates and removes rules', async () => {
+    renderAt('/alerts');
+    fireEvent.click(await screen.findByRole('button', { name: 'Regel anlegen' }));
+    await screen.findByRole('dialog', { name: 'Neue Regel' });
+    type('Art', 'expiry');
+    expect((screen.getByLabelText('Tage vor Ablauf') as HTMLInputElement).value).toBe('14');
+    expect(screen.queryByLabelText('Dauer in Minuten')).toBeNull();
+    type('Art', 'threshold');
+    type('Name', 'Dienst weg');
+    type('Messwert', 'uptime.status');
+    type('Alarm bei', 'below');
+    type('Grenzwert', '');
+    expect((screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement).disabled).toBe(true);
+    type('Grenzwert', '1');
+    type('Schwere', 'crit');
+    type('Integration', INSTANCE_ID);
+    on('POST', '/api/alert-rules', () => fail(409, 'TOO_MANY_RULES'));
+    submit('Speichern');
+    expect((await screen.findByRole('alert')).textContent).toBe('Mehr als 100 Regeln gehen nicht.');
+    on('POST', '/api/alert-rules', (body: object) => json({ ...body, id: 'r-2', origin: 'user' }, 201));
+    submit('Speichern');
+    expect(await screen.findByText('Regel gespeichert.')).toBeTruthy();
+    expect(bodyOf('POST /api/alert-rules')).toEqual({
+      name: 'Dienst weg',
+      enabled: true,
+      severity: 'crit',
+      forSeconds: 300,
+      instanceId: INSTANCE_ID,
+      condition: { type: 'threshold', metric: 'uptime.status', operator: 'below', value: 1 },
+    });
+
+    on('DELETE', '/api/alert-rules/r-1', { ok: true });
+    submit('Regel „CPU hoch“ bearbeiten');
+    submit('Regel entfernen');
+    expect(await screen.findByText('Regel entfernt.')).toBeTruthy();
+    submit('Regel anlegen');
+    submit('Abbrechen');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

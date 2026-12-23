@@ -1,26 +1,33 @@
 # Betrieb v2 (Staging und später Produktion)
 
-Gilt für den v2-Neubau auf eigenem LXC (ADR 0001, 0009).
+v2 ersetzt v1 auf demselben LXC, CT 101 (Owner-Entscheidung 23.12.2026, ADR 0009).
 
-| Rolle | CT | IP |
-|---|---|---|
-| v2 (dieser Stack) | 113 | 192.168.2.216 |
-| v1 (Altcode, `infrastructure/`) | 101 | 192.168.2.202 |
-| cloudflared | 110 | 192.168.2.213 |
+| Rolle | CT | IP | Port |
+|---|---|---|---|
+| v1 (Altcode, `infrastructure/`) | 101 | 192.168.2.202 | 80, bis zum Tausch |
+| v2 (dieser Stack) | 101 | 192.168.2.202 | 127.0.0.1:8081, nach dem Tausch 80 |
+| cloudflared | 110 | 192.168.2.213 | – |
 
-Öffentlicher Hostname von v2: `admin.rxf-sys.de` (Owner-Entscheidung 19.11.2026). v1 bleibt im LAN unter
-`http://192.168.2.202` erreichbar, bis es abgebaut wird.
+Der Weg dorthin hat zwei Abschnitte:
+
+1. **Parallelbetrieb:** `admin.rxf-sys.de` zeigt weiter auf v1. v2 läuft daneben und ist nur per SSH-Tunnel
+   erreichbar.
+2. **Tausch (Schritt 6):** v1 wird gestoppt, v2 übernimmt Port 80. Am Cloudflare-Tunnel ändert sich nichts,
+   weil IP und Port gleich bleiben.
 
 ## Überblick
 
 ```text
-Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ v2-LXC (CT 113) :80 ─▶ web (Caddy, :8080) ─▶ server (Node, :3000)
+Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ CT 101 :80 (nach dem Tausch) ─▶ web (Caddy, :8080) ─▶ server (Node, :3000)
                                                                      │                        │
                                                         Frontend, Header, /api              /data (Volume)
 ```
 
 - **Images:** `ghcr.io/rxf-sys/admin-v2-server` und `ghcr.io/rxf-sys/admin-v2-web`.
   - Gebaut werden sie von `ci-v2.yml` bei jedem Push auf `v2`, getaggt als `staging` und `sha-<commit>`.
+  - Montags gegen 02:23 UTC baut `rebuild-v2.yml` sie neu, damit Sicherheitsupdates der Basis-Images auch ohne Push
+    ankommen. Der Server startet dann beim nächsten Deploy einmal neu. Schlägt der Lauf fehl, meldet GitHub das per
+    Mail.
   - cosign signiert sie ohne Schlüssel, gebunden an diesen Workflow.
 - **Pull-Deploy (ADR 0009, Option B):** Ein systemd-Timer im LXC ruft alle 2 min
   `infrastructure-v2/deploy.sh` auf. Das Skript arbeitet diese Schritte ab:
@@ -42,14 +49,19 @@ Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ v2-LXC (CT 113) :80
 
 ### 1. LXC und Werkzeuge
 
-CT 113 nach ADR 0009 anlegen (IP 192.168.2.216):
+CT 101 gibt es schon, Docker läuft dort für v1. Vorher auf dem Proxmox-Host einen Snapshot oder ein Backup
+anlegen und im LXC den Platz prüfen:
 
-- Debian 13, unprivilegiert, `nesting=1,keyctl=1`, `firewall=1`
-- 2 Kerne, 1 GB RAM, 16 GB Disk
+```bash
+free -m && df -h / && docker version --format '{{.Server.Version}}' && docker compose version
+```
 
-Darin installieren:
+v2 braucht neben v1 bis zu 448 MB RAM (Limits in `compose.yaml`) und Platz für Images, Datenbank und
+Sicherungen. `setup-lxc.sh` hat den LXC mit 1 GB RAM und 8 GB Disk angelegt. Für den Parallelbetrieb sind 2 GB
+RAM und 16 GB Disk eine sichere Wahl (Annahme, nicht gemessen).
 
-- **Docker CE mit Compose-Plugin** nach <https://docs.docker.com/engine/install/debian/>.
+Zusätzlich installieren:
+
 - **cosign:** das Binary aus den Releases von <https://github.com/sigstore/cosign/releases> (z. B.
   `cosign-linux-amd64`), geprüft gegen die `cosign_checksums.txt` desselben Releases:
 
@@ -68,11 +80,15 @@ Darin installieren:
 git clone --branch v2 https://github.com/rxf-sys/admin.rxf-sys.de.git /opt/rxf-admin-v2
 cd /opt/rxf-admin-v2/infrastructure-v2
 ./install.sh               # legt .env an, installiert und startet den Timer
-nano .env                  # prüfen: RXF_CLOUDFLARED_IP=192.168.2.213 (CT 110)
+nano .env                  # prüfen: RXF_CLOUDFLARED_IP=192.168.2.213 (CT 110), RXF_WEB_LISTEN=127.0.0.1:8081
 ```
 
 `RXF_CLOUDFLARED_IP` ist wichtig: Nur von dieser Adresse glaubt Caddy den Header `CF-Connecting-IP`
 (Client-IP für Drossel und Audit, ADR 0005). Anfragen anderer Hosts zählen mit ihrer Socket-Adresse.
+
+`RXF_WEB_LISTEN` hält v2 von Port 80 fern, solange v1 ihn belegt. Beide Stacks sind sonst getrennt: eigene
+Container, Netze, Volumes (`rxf-admin-data` und `rxf-admin-v2-data`) und Verzeichnisse (`/opt/rxf-admin` und
+`/opt/rxf-admin-v2`).
 
 ### 3. Zugriff auf GHCR
 
@@ -101,25 +117,43 @@ Danach steht der Setup-Code im Log des Servers:
 docker compose logs server | grep "Setup code"
 ```
 
-Unter `https://admin.rxf-sys.de` (nach Schritt 5) oder vorher per SSH-Tunnel unter `http://localhost:8080` (siehe Schritt 5) den Code eingeben, das Admin-Konto anlegen und den zweiten Faktor
+Per SSH-Tunnel (Schritt 5) unter `http://localhost:8080` den Code eingeben, das Admin-Konto anlegen und den zweiten Faktor
 einrichten. Jeder Neustart ohne Admin erzeugt einen neuen Code.
 
-### 5. Tunnel
+### 5. Zugriff im Parallelbetrieb
 
-In Cloudflare Zero Trust beim Tunnel von CT 110 den Public Hostname `admin.rxf-sys.de` von v1
-(`http://192.168.2.202:80`) auf v2 umstellen: `http://192.168.2.216:80`. Einen Port nach außen gibt es
-nicht.
+Auf dem eigenen Rechner einen SSH-Tunnel öffnen und offen lassen, dann `http://localhost:8080` aufrufen:
 
-Ab diesem Moment ist v1 nur noch im LAN erreichbar. Vor dem Umstellen prüfen, ob v2 im LAN läuft
-(`curl -s http://192.168.2.216/api/healthz`) und das Admin-Konto eingerichtet ist. Zurück geht es, indem
-man den Hostname wieder auf `http://192.168.2.202:80` setzt.
+```bash
+ssh -L 8080:127.0.0.1:8081 root@192.168.2.202
+```
 
-Hinweis zum LAN-Zugriff: Über `http://192.168.2.216` setzt der Browser das Sitzungs-Cookie
-(`__Host-`, `Secure`) nicht, weil die Verbindung nicht HTTPS ist. Die Ersteinrichtung geht deshalb nur
-über `https://admin.rxf-sys.de` oder über `http://localhost` per SSH-Tunnel
-(`ssh -L 8080:127.0.0.1:80 root@192.168.2.216`, dann `http://localhost:8080`). Passkeys lassen sich
-nur unter `https://admin.rxf-sys.de` einrichten und nutzen (`RXF_PUBLIC_ORIGIN`), über den Tunnel geht
-die Einrichtung mit TOTP.
+- Direkt über die LAN-Adresse geht es nicht: v2 lauscht nur auf Loopback, und ohne HTTPS würde der Browser das
+  Sitzungs-Cookie (`__Host-`, `Secure`) ablehnen.
+- Passkeys gehen erst nach dem Tausch, weil sie an `admin.rxf-sys.de` gebunden sind (`RXF_PUBLIC_ORIGIN`). Bis
+  dahin den zweiten Faktor mit TOTP einrichten.
+
+### 6. Tausch: v2 ersetzt v1
+
+Erst wenn Block B im Übergabeplan fertig ist, v2 an den echten Geräten geprüft und die Probe-Historie übernommen
+ist (Abschnitt unten).
+
+1. Auf GitHub unter Actions den Workflow **CD** deaktivieren. Sonst startet der nächste grüne CI-Lauf auf
+   `main` v1 wieder.
+2. Auf dem Proxmox-Host CT 101 sichern (vzdump).
+3. v1 stoppen. Volume und Images bleiben für den Rückweg erhalten:
+   ```bash
+   cd /opt/rxf-admin/infrastructure && docker compose stop
+   ```
+4. In `/opt/rxf-admin-v2/infrastructure-v2/.env` `RXF_WEB_LISTEN=80` setzen und v2 neu starten:
+   ```bash
+   cd /opt/rxf-admin-v2/infrastructure-v2 && docker compose up -d --wait
+   ```
+5. `curl -s http://192.168.2.202/api/healthz` prüfen, dann `https://admin.rxf-sys.de` öffnen und anmelden. Der
+   Public Hostname im Tunnel zeigt schon auf `http://192.168.2.202:80`. Jetzt lassen sich Passkeys einrichten.
+
+**Zurück zu v1:** `RXF_WEB_LISTEN=127.0.0.1:8081` setzen, v2 mit `docker compose up -d --wait` neu starten, dann
+in `/opt/rxf-admin/infrastructure` `docker compose start`.
 
 ## Laufender Betrieb
 
@@ -130,6 +164,7 @@ die Einrichtung mit TOTP.
 | Deploy sofort | `systemctl start rxf-admin-v2-deploy` |
 | Deploys anhalten | `systemctl stop rxf-admin-v2-deploy.timer` |
 | 2FA eines Kontos zurücksetzen | `docker compose exec server node dist/cli.js admin reset-2fa <user>` |
+| Master-Schlüssel tauschen | `./rotate-key.sh` (Abschnitt „Master-Schlüssel tauschen“) |
 | Konfiguration aus dem Repo aktualisieren | `git -C /opt/rxf-admin-v2 pull` (Compose, Caddy, Deploy-Skript kommen aus dem Checkout) |
 
 Ein Image, dessen Healthchecks fehlschlagen, merkt sich `deploy.sh` in `.deploy-failed` und versucht es
@@ -147,9 +182,13 @@ dessen URL der internen URL des v1-Dienstes entspricht (Owner-Entscheidung 19.11
 nicht mehr kennt, und die v1-Störungen werden verworfen.
 
 1. In v2 die Uptime-Instanz mit den HTTP-Checks anlegen, aktivieren und den ersten Lauf abwarten.
-2. Auf CT 101 eine konsistente Kopie der v1-Datenbank ziehen:
-   `docker exec rxf-admin-backend python -c "import sqlite3; sqlite3.connect('/data/rxf-admin.db').backup(sqlite3.connect('/data/v1-export.db'))"`
-3. Die Kopie nach CT 113 bringen und in den Container legen:
+2. Eine konsistente Kopie der v1-Datenbank ziehen und aus dem Container holen (alles auf CT 101):
+   ```bash
+   docker exec rxf-admin-backend python -c "import sqlite3; sqlite3.connect('/data/rxf-admin.db').backup(sqlite3.connect('/data/v1-export.db'))"
+   cd /opt/rxf-admin-v2/infrastructure-v2
+   docker cp rxf-admin-backend:/data/v1-export.db ./v1-export.db
+   ```
+3. Die Kopie in den v2-Container legen:
    `docker compose cp v1-export.db server:/data/v1-export.db`
 4. Probelauf, dann Import (in `/opt/rxf-admin-v2/infrastructure-v2`):
    ```bash
@@ -158,7 +197,7 @@ nicht mehr kennt, und die v1-Störungen werden verworfen.
    ```
    Bei mehreren Uptime-Instanzen `--instance <id>` angeben. Übernommen werden nur Werte vor dem ersten
    v2-Wert eines Checks; ein zweiter Lauf ändert nichts.
-5. Die Kopie auf beiden Hosts löschen: Sie enthält auch v1-Konten und deren TOTP-Secrets. Der Import liest
+5. Alle drei Kopien löschen (v1-Container, `infrastructure-v2/`, v2-Container): Sie enthält auch v1-Konten und deren TOTP-Secrets. Der Import liest
    davon nichts, er öffnet die Datei nur lesend und liest nur `custom_services` und `probe_history`.
 
 v1 hebt die Historie standardmäßig nur 7 Tage auf. Wer mehr übernehmen will, setzt in v1 vorher
@@ -171,6 +210,7 @@ v1 hebt die Historie standardmäßig nur 7 Tage auf. Wer mehr übernehmen will, 
 | tägliche Kopie (`VACUUM INTO`) | `/data/backups/daily-JJJJ-MM-TT.db` | 14 Tage |
 | vor jedem Deploy | `/data/backups/pre-deploy-<ms>.db` | die letzten 10 |
 | vor jeder Migration | `/data/backups/pre-migration-<tag>-<ms>.db` | unbegrenzt |
+| vor jedem Schlüsseltausch | `/data/backups/pre-rotation-<ms>.db` | unbegrenzt, von Hand löschen |
 | ganzer LXC | vzdump auf PBS | laut PBS-Plan |
 | Master-Schlüssel | getrennt, z. B. Passwortmanager | dauerhaft |
 
@@ -181,13 +221,50 @@ cd /opt/rxf-admin-v2/infrastructure-v2
 systemctl stop rxf-admin-v2-deploy.timer
 docker compose stop server
 docker run --rm -v rxf-admin-v2-data:/data --user 10001:10001 --entrypoint sh "$(sed -n 's/^RXF_SERVER_IMAGE=//p' .env)" -c \
-  'cp /data/backups/<datei>.db /data/rxf-admin-v2.db && rm -f /data/rxf-admin-v2.db-wal /data/rxf-admin-v2.db-shm'
+  'rm -f /data/rxf-admin-v2.db-wal /data/rxf-admin-v2.db-shm /data/rxf-admin-v2.db-journal && cp /data/backups/<datei>.db /data/rxf-admin-v2.db'
 docker compose start server
 systemctl start rxf-admin-v2-deploy.timer
 ```
 
 Nach einem Rollback auf eine ältere Version gilt: Hat die neuere Version die Datenbank migriert, gehört
 die passende `pre-migration-…`-Sicherung zurück. Ältere Versionen kennen das neue Schema nicht.
+
+### Master-Schlüssel tauschen
+
+Nötig, wenn jemand den Schlüssel gesehen haben könnte. Sonst freiwillig.
+
+```bash
+cd /opt/rxf-admin-v2/infrastructure-v2 && ./rotate-key.sh
+```
+
+Das Skript stoppt den Server kurz, verschlüsselt alle Plugin- und TOTP-Secrets mit einem neuen Schlüssel, tauscht
+die Schlüsseldatei und startet den Server wieder. Entweder wechseln alle Werte oder keiner. Meldet es „not
+finished“, die Ursache beheben und es noch einmal aufrufen: Es verwendet den schon erzeugten neuen Schlüssel
+(`secrets/rxf_master_key.new`) weiter. **Diese Datei nicht löschen:** Sie kann der einzige Schlüssel zur Datenbank
+sein. Solange sie existiert, ruht der Deploy.
+
+Startet der LXC mitten im Tausch neu, bleibt der Server aus, bis `./rotate-key.sh` durchgelaufen ist. Nur wenn das
+Skript `rxf_master_key.new` als ungültig ablehnt **und** der Server keine fremden Secrets meldet, darf sie weg.
+
+Danach:
+
+1. Den neuen Schlüssel `secrets/rxf_master_key` getrennt sichern. Den alten im Passwortmanager nicht
+   überschreiben, sondern daneben behalten: **Ältere Sicherungen lassen sich nur mit ihm lesen.** Auf dem LXC
+   liegt er als `secrets/rxf_master_key.retired-<Datum>`.
+2. Sind die älteren Sicherungen abgelaufen (täglich nach 14 Tagen, vzdump laut PBS-Plan) und die Dateien
+   `pre-rotation-…`, `pre-migration-…` und `pre-deploy-…` von davor gelöscht, den alten Schlüssel ebenfalls löschen.
+   vzdump sichert den ganzen LXC und damit auch `secrets/`: Diese Sicherungen enthalten Datenbank **und** Schlüssel
+   und gehören auf einen verschlüsselten oder gut geschützten Speicher.
+3. **War der alte Schlüssel bekannt geworden**, reicht der Tausch nicht: Mit ihm und einer alten Sicherung lassen
+   sich die Secrets weiter lesen. Dann zusätzlich die Tokens an den Geräten und Diensten neu ausstellen, den
+   zweiten Faktor aller Konten neu einrichten und die alten Sicherungen löschen.
+
+Meldet der Server beim Start „stored secrets were sealed with another master key“, passt die Schlüsseldatei nicht
+zur Datenbank, etwa nach einem abgebrochenen Tausch. Liegt `secrets/rxf_master_key.new` noch da, `./rotate-key.sh`
+erneut aufrufen. Nach dem Einspielen einer alten Sicherung gehört der Schlüssel von damals dazu.
+
+Ist ein Schlüssel endgültig verloren, bleiben Konten und Daten erhalten. Anmelden geht dann mit einem Backup-Code,
+einem Passkey oder nach `admin reset-2fa`; die Secrets jeder Integration sind neu einzutragen.
 
 ### Restore-Test
 

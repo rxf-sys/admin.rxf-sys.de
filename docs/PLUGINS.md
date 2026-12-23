@@ -90,6 +90,8 @@ export default defineServerPlugin({
 ### Konfiguration
 
 - Felder beschreibt `field(schema, { label, help?, secret?, adminOnly? })`. Schemas kommen aus `zod/mini`.
+- Felder dürfen optional sein, aber nicht `nullable`: `null` entfernt beim Bearbeiten ein Feld. Unbekannte
+  Feldnamen und Ziele, die keine gültige Adresse ergeben, lehnt der Kern mit `INVALID_CONFIG` ab.
 - `secret: true`:
   - Der Kern verschlüsselt den Wert je Instanz und Feld (AES-256-GCM, ADR 0006).
   - Die API zeigt nur „gesetzt / zuletzt geändert“.
@@ -131,6 +133,36 @@ export default defineServerPlugin({
   `ping` pingt die geprüfte, aufgelöste Adresse, nie den Namen (DNS-Rebinding). `ctx.http.inspectTls`
   liest auch Zertifikate von `tls://`-Zielen.
 
+### Kanäle (Benachrichtigungen)
+
+Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { title, text })`. Referenz:
+`packages/plugins/email`.
+
+- Den fertigen Text schreibt der Kern: Titel in einer Zeile ohne Steuerzeichen, Zeiten in der Zeitzone der
+  Instanz. Mehrere Alarme kommen in einer Nachricht.
+- `send` versucht es einmal. Bei Fehlern wirft es einen Error mit festem `code` (`[A-Z0-9_]`), ohne den Text der
+  Gegenstelle. Wiederholungen übernimmt der Kern (1 min bis 1 h Abstand, höchstens 24 h).
+- `send` gibt `{ refused }` zurück: wie viele Empfänger die Nachricht nicht bekommen, obwohl andere sie bekommen.
+- `test()` meldet sich nur an. Die Testnachricht schickt der Kern danach selbst, aber nicht beim Aktivieren.
+- Für Bibliotheken mit eigenem Protokoll gibt `ctx.net.connect(origin)` einen offenen Socket zu einem
+  `tcp://`-Ziel. Die Bibliothek darf nie selbst auflösen oder verbinden. TLS darüber prüft sie gegen den Hostnamen.
+- Instanzen von Kanälen sehen nur Admins, weil in der Konfiguration Adressen von Personen stehen.
+
+### Alarmregeln
+
+`manifest.json` kann unter `alerts` fertige Regeln mitbringen (ADR 0004). Referenz: `packages/plugins/proxmox-ve`.
+
+- Felder: `id`, `name` (de/en), `severity` (`warn`, `crit`), `forSeconds`, `condition` wie in `alertCondition`
+  (`packages/contracts`). Die Regeln gelten nur für Instanzen des Plugins. Admins können sie anpassen und abschalten.
+- **Nur was der Kern nicht schon meldet.** Er meldet `crit` bei `Host`, `Guest`, `NetworkDevice` und `Service`, ablaufende
+  Zertifikate und fehlgeschlagene Läufe.
+- Lieber den Status der Entität prüfen (`outage`, mit `status: 'warn'` für Warnungen) als einen festen Grenzwert:
+  So gilt die Schwelle aus der Konfiguration.
+- `id` nie ändern, sonst entsteht eine zweite Regel und die Anpassungen des Admins bleiben an der alten hängen.
+- Nach Änderungen `pnpm generate:plugins` ausführen.
+- Erlaubt der Zugang mehr als nötig, wirft das Plugin `ExcessiveAccessError` (Test und jeder Lauf). Der Kern meldet
+  das sofort und getrennt von Ausfällen.
+
 ### `test()`
 
 - Läuft beim Einrichten und vor dem Aktivieren.
@@ -147,6 +179,8 @@ export default defineServerPlugin({
   - `entities` mit `kind`, `externalId`, `name`, `status` (`ok`, `warn`, `crit` oder `unknown`; `paused`
     setzt der Kern), `statusReason` als Code (`[A-Z0-9_]`) und `attrs` (höchstens 16 KB)
   - `metrics` mit Entität, Name (`plugin.wert`), Einheit und Wert
+  - Zwei Namen wertet der Alarm-Kern aus (ADR 0004): Metriken auf `days_left` (Tage bis zum Ablauf) prüft die
+    Ablaufregel. Gründe auf `_EXPIRING` oder `_EXPIRED` zählen deshalb nicht als Ausfall.
 
   Entitäten, die fehlen, werden nach zwei Hintergrundintervallen `unknown`. Mit `onMissing: 'delete'`
   löscht der Kern sie sofort samt Messreihen. Das passt nur, wenn der Schnappschuss allein aus der

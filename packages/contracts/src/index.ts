@@ -13,8 +13,42 @@ export {
   runActionRequest,
 } from './actions.ts';
 export {
+  type AlertCondition,
+  type AlertEventResponse,
+  type AlertResponse,
+  type AlertRuleRequest,
+  type AlertRuleResponse,
+  type AlertRuleType,
+  alertCondition,
+  alertEventListResponse,
+  alertEventTypes,
+  alertListResponse,
+  alertRuleListResponse,
+  alertRuleRequest,
+  alertRuleResponse,
+  alertRuleTypes,
+  alertSeverities,
+  type InstanceProblem,
+  instanceProblems,
+} from './alerts.ts';
+export {
+  type AuditEntryResponse,
+  type AuditFilter,
+  auditAreas,
+  auditExportQuery,
+  auditListResponse,
+  auditQuery,
+  auditResults,
+} from './audit.ts';
+export {
+  type AccountResponse,
+  accountCredentialsResponse,
+  accountListResponse,
+  accountResponse,
   backupCodesResponse,
+  changePasswordRequest,
   codeRequest,
+  createAccountRequest,
   loginRequest,
   loginResponse,
   mfaState,
@@ -33,6 +67,7 @@ export {
   sessionResponse,
   setupRequest,
   totpEnrolmentResponse,
+  updateAccountRequest,
   username,
 } from './auth.ts';
 export {
@@ -75,6 +110,13 @@ export {
   updateInstanceRequest,
 } from './plugins.ts';
 export { queryKeys } from './query-keys.ts';
+export {
+  type InstanceSettings,
+  instanceSettings,
+  instanceSettingsRequest,
+  isTimeZone,
+  retentionLimits,
+} from './settings.ts';
 export {
   type InstanceHealth,
   instanceHealth,

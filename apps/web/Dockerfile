@@ -2,7 +2,9 @@
 # Web image (ADR 0009): Caddy serves the built app and proxies /api; non-root, read-only root file system.
 
 # The build base can be swapped for a local one (e.g. behind a proxy); the runtime base is always the pinned one.
-ARG BUILD_IMAGE=node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11
+# Node is pinned in a FROM line: Dependabot does not update versions in ARG.
+ARG BUILD_IMAGE=node-base
+FROM node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node-base
 
 FROM ${BUILD_IMAGE} AS build
 WORKDIR /repo
@@ -20,7 +22,7 @@ WORKDIR /src
 COPY infrastructure-v2/caddy/go.mod infrastructure-v2/caddy/go.sum infrastructure-v2/caddy/main.go ./
 RUN go mod download && go mod verify && go build -trimpath -ldflags "-s -w" -o /out/caddy .
 
-FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 # Alpine security fixes newer than the pinned base (the image job fails on fixable HIGH/CRITICAL findings).
 # OS_UPGRADE=0 only for local builds without access to the Alpine mirrors.
 ARG OS_UPGRADE=1

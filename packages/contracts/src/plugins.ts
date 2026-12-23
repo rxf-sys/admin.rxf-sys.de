@@ -21,6 +21,8 @@ export const instanceStatus = z.enum(['draft', 'active', 'paused']);
 export const instanceResponse = z.object({
   id: z.string(),
   pluginId: z.string(),
+  /** From the manifest; `channel` instances deliver alerts and have no data of their own. */
+  category: z.string(),
   name: z.string(),
   status: instanceStatus,
   health: instanceHealth,
@@ -50,7 +52,10 @@ export const createInstanceRequest = z.object({
   config: z.record(z.string(), z.unknown()),
 });
 
-/** An empty or missing secret field leaves the stored secret unchanged. */
+/**
+ * A partial update: missing fields stay as they are, `null` removes an optional field. An empty, missing or
+ * `null` secret field leaves the stored secret unchanged.
+ */
 export const updateInstanceRequest = z.object({
   name: z.optional(instanceName),
   config: z.optional(z.record(z.string(), z.unknown())),

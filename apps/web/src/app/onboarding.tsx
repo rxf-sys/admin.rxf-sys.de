@@ -10,7 +10,7 @@ import {
 } from '@rxf/contracts';
 import type { ConfigFormProps, PluginConfig, TlsCertificate, WebPlugin } from '@rxf/web-sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type * as z from 'zod/mini';
 import { getJson, sendJson } from '../api.ts';
@@ -22,7 +22,7 @@ import { useElevated } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import styles from './onboarding.module.css';
 
-type Plugin = z.infer<typeof catalogResponse>['plugins'][number];
+export type Plugin = z.infer<typeof catalogResponse>['plugins'][number];
 type Step = 'catalog' | 'connect' | 'test';
 const STEPS: Step[] = ['catalog', 'connect', 'test'];
 const STEP_LABEL = {
@@ -67,7 +67,14 @@ function Catalog({ onChoose }: { onChoose: (plugin: Plugin) => void }) {
             <h2 className={ui.cardTitle}>{plugin.name.de}</h2>
             <p className={ui.muted}>{plugin.description.de}</p>
             <div className={ui.actions}>
-              {taken ? <span className={ui.muted}>{t('onboarding.exists')}</span> : null}
+              {taken ? (
+                <>
+                  <span className={ui.muted}>{t('onboarding.exists')}</span>
+                  <Link to="/settings/integrations" className={ui.linkish}>
+                    {t('onboarding.manage')}
+                  </Link>
+                </>
+              ) : null}
               <button
                 type="button"
                 className={`${ui.btn} ${ui.primary}`}
@@ -138,14 +145,17 @@ export function Certificate({
   );
 }
 
-function Results({ result }: { result: TestResultResponse }) {
+function Results({ result, live, channel }: { result: TestResultResponse; live: boolean; channel: boolean }) {
+  const outcome = result.ok
+    ? t(channel ? 'channels.testOk' : live ? 'integrations.testOk' : 'onboarding.testOk')
+    : t(live ? 'integrations.testFailed' : 'onboarding.testFailed');
   return (
     <section aria-labelledby="results-title" className={styles.results}>
       <h2 id="results-title" className={ui.cardTitle}>
         {t('onboarding.results')}
       </h2>
       <p className={`${ui.callout} ${result.ok ? ui.ok : ui.crit}`} role="status">
-        {result.ok ? t('onboarding.testOk') : t('onboarding.testFailed')}
+        {outcome}
       </p>
       <ul className={styles.caps}>
         {result.capabilities.map((capability) => {
@@ -164,19 +174,34 @@ function Results({ result }: { result: TestResultResponse }) {
 }
 
 /**
+ * What an edit changed. The form emits the whole config, so a stored field it left out was cleared and `null`
+ * removes it (PATCH). Unchanged fields are not sent: an old tab must not put back a target changed elsewhere.
+ */
+function changesOf(stored: PluginConfig, value: PluginConfig): PluginConfig {
+  const edited = Object.entries(value).filter(([key, v]) => JSON.stringify(v) !== JSON.stringify(stored[key]));
+  const cleared = Object.keys(stored).filter((key) => !(key in value));
+  return Object.fromEntries([...edited, ...cleared.map((key) => [key, null])]);
+}
+
+/**
  * Onboarding assistant (ADR 0003): choose a plugin, fill its form, save the draft (secrets and targets need
  * a re-authentication), run `test()`, trust a self-signed certificate if needed, then activate.
+ * With `existing` it starts at the form: a draft continues to activation, a running or paused instance is
+ * edited in place and keeps its state.
  */
-export function OnboardingPage() {
+export function OnboardingPage({ existing }: { existing?: { instance: InstanceResponse; plugin: Plugin } }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const elevated = useElevated();
-  const [step, setStep] = useState<Step>('catalog');
-  const [plugin, setPlugin] = useState<Plugin | null>(null);
-  const [name, setName] = useState('');
+  const [step, setStep] = useState<Step>(existing ? 'connect' : 'catalog');
+  const [plugin, setPlugin] = useState<Plugin | null>(existing?.plugin ?? null);
+  const [name, setName] = useState(existing?.instance.name ?? '');
   const [config, setConfig] = useState<{ value: PluginConfig; valid: boolean }>({ value: {}, valid: false });
-  const [draft, setDraft] = useState<InstanceResponse | null>(null);
+  const [draft, setDraft] = useState<InstanceResponse | null>(existing?.instance ?? null);
   const [result, setResult] = useState<TestResultResponse | null>(null);
+
+  /** Already set up: changes apply on save, and there is nothing to activate. */
+  const live = existing !== undefined && existing.instance.status !== 'draft';
 
   const web = useQuery({
     queryKey: ['web-plugin', plugin?.id],
@@ -189,15 +214,21 @@ export function OnboardingPage() {
 
   /** Saves the draft (create or update) and runs the connection test on it. */
   const save = useMutation({
+    // The variables can hold a freshly typed secret, so nothing stays in the mutation cache.
+    gcTime: 0,
     mutationFn: async (value: PluginConfig) => {
       if (!plugin) throw new Error('no plugin chosen');
       const saved = await elevated(() =>
         draft
-          ? sendJson('PATCH', `/api/instances/${draft.id}`, instanceResponse, { name, config: value })
+          ? sendJson('PATCH', `/api/instances/${draft.id}`, instanceResponse, {
+              name,
+              config: changesOf(draft.config, value),
+            })
           : sendJson('POST', '/api/instances', instanceResponse, { pluginId: plugin.id, name, config: value }),
       );
       if (!saved) return null;
       setDraft(saved);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.instances });
       setConfig({ value, valid: true });
       return sendJson('POST', `/api/instances/${saved.id}/test`, testResultResponse);
     },
@@ -212,7 +243,7 @@ export function OnboardingPage() {
     mutationFn: () => sendJson('POST', `/api/instances/${draft?.id}/activate`, instanceResponse),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.instances });
-      await navigate({ to: '/' });
+      await navigate({ to: plugin?.category === 'channel' ? '/alerts' : '/' });
     },
   });
 
@@ -243,8 +274,8 @@ export function OnboardingPage() {
 
   return (
     <>
-      <h1>{t('onboarding.title')}</h1>
-      <Steps current={step} />
+      <h1>{live ? t('integrations.editNamed', { name: existing.instance.name }) : t('onboarding.title')}</h1>
+      {live ? <p className={ui.muted}>{t('integrations.live')}</p> : <Steps current={step} />}
       {step === 'catalog' ? (
         <Catalog
           onChoose={(chosen) => {
@@ -275,14 +306,20 @@ export function OnboardingPage() {
             </Suspense>
           ) : null}
           <div className={ui.actions}>
-            <button
-              type="button"
-              className={`${ui.btn} ${ui.ghost}`}
-              onClick={() => setStep('catalog')}
-              disabled={draft !== null}
-            >
-              {t('onboarding.back')}
-            </button>
+            {existing ? (
+              <Link to="/settings/integrations" className={`${ui.btn} ${ui.ghost}`}>
+                {t('integrations.back')}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={`${ui.btn} ${ui.ghost}`}
+                onClick={() => setStep('catalog')}
+                disabled={draft !== null}
+              >
+                {t('onboarding.back')}
+              </button>
+            )}
             <button
               type="submit"
               className={`${ui.btn} ${ui.primary}`}
@@ -296,7 +333,7 @@ export function OnboardingPage() {
 
       {step === 'test' && result ? (
         <div className={ui.card}>
-          <Results result={result} />
+          <Results result={result} live={live} channel={plugin?.category === 'channel'} />
           <FormError
             message={
               save.isError
@@ -324,14 +361,20 @@ export function OnboardingPage() {
             <button type="button" className={`${ui.btn} ${ui.ghost}`} onClick={() => setStep('connect')}>
               {t('onboarding.back')}
             </button>
-            <button
-              type="button"
-              className={`${ui.btn} ${ui.primary}`}
-              disabled={!result.ok || activate.isPending}
-              onClick={() => activate.mutate()}
-            >
-              {t('onboarding.activate')}
-            </button>
+            {live ? (
+              <Link to="/settings/integrations" className={`${ui.btn} ${ui.primary}`}>
+                {t('integrations.done')}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={`${ui.btn} ${ui.primary}`}
+                disabled={!result.ok || activate.isPending}
+                onClick={() => activate.mutate()}
+              >
+                {t('onboarding.activate')}
+              </button>
+            )}
           </div>
         </div>
       ) : null}

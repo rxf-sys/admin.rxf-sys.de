@@ -13,6 +13,7 @@
     "@rxf/i18n": "workspace:*",
     "@rxf/plugin-cloudflare": "workspace:*",
     "@rxf/plugin-docker": "workspace:*",
+    "@rxf/plugin-email": "workspace:*",
     "@rxf/plugin-unifi-network": "workspace:*",
     "@rxf/plugin-proxmox-backup-server": "workspace:*",
     "@rxf/plugin-proxmox-ve": "workspace:*",

@@ -1,12 +1,14 @@
 import { type SessionResponse, sessionResponse } from '@rxf/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { getJson, setCsrfToken } from './api.ts';
+import { setTimeZone } from './i18n.ts';
 
 export const sessionKey = ['session'] as const;
 
 async function loadSession(): Promise<SessionResponse> {
   const session = await getJson('/api/auth/session', sessionResponse);
   setCsrfToken(session.authenticated ? session.csrfToken : null);
+  setTimeZone(session.authenticated ? session.instance.timeZone : null);
   return session;
 }
 

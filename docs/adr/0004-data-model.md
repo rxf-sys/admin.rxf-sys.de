@@ -157,8 +157,102 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Verdichtung** ohne eigenen Zustand: Sie rechnet ab dem neuesten gespeicherten Bucket neu.
   Das ist idempotent und holt nach einem Neustart Lücken nach, solange die Rohdaten noch da
   sind.
-- **Aufbewahrung** (48 h / 30 Tage / 365 Tage) ist vorerst fest im Code. Einstellbar wird sie
-  mit der Tabelle `settings`.
+- **Aufbewahrung:** 48 h / 30 Tage / 365 Tage, einstellbar seit Schritt B6 (unten).
 - **Abfrage** `GET /api/metrics/series/:id/points`: Die Stufe richtet sich nach dem
   Zeitfenster. Das Ergebnis hat höchstens ~1.000 Punkte mit Mittel, Minimum und Maximum je
   Punkt.
+
+## Nachtrag: Audit-Ansicht, Umsetzung in Schritt B5 (23.12.2026)
+
+- **Lesen** (`GET /api/audit`, nur `admin`): 50 Einträge je Seite, neueste zuerst, Fortsetzung über die Id. Filter
+  nach Bereich (erster Teil des Ereignisnamens), Ergebnis, Konto und Zeit.
+- **Export** (`GET /api/audit/export`): dieselben Filter, CSV (Komma, UTF-8 mit BOM, Zeiten in ISO 8601 UTC) oder
+  JSON, in Blöcken gelesen. Text, den eine Tabellenkalkulation als Formel ausführen würde, bekommt ein Hochkomma
+  davor, auch hinter `;`, weil Excel auf Deutsch dort trennt. Jeder Export steht selbst im Log und bricht ab,
+  sobald die Sitzung endet.
+- **Unbekannte Benutzernamen** stehen nicht im Log, nur `unknownUser`: Im Namensfeld landet auch mal ein Passwort.
+- **Aufbewahrung:** 365 Tage fest im Code, gelöscht im selben 5-Minuten-Lauf wie die Zeitreihen. Sie bleibt
+  fest, damit niemand über die Einstellungen eigene Spuren löscht. Springt die Uhr des Hosts um mehr
+  als ein Jahr vor, löscht der nächste Lauf zu viel. Das ist akzeptiert, die Sicherung (`docs/OPERATIONS.md`) fängt es auf.
+
+## Nachtrag: Instanz-Einstellungen, Umsetzung in Schritt B6 (23.12.2026)
+
+- **Tabelle `settings`** (`0007_settings`): ein Schlüssel je Einstellung (`name`, `timeZone`, `retentionDays`), Wert
+  als JSON. Fehlt ein Schlüssel, gilt der Standard aus dem Code. Die Sprache folgt mit der englischen Oberfläche.
+  Secrets gehören nicht hierher (ADR 0006).
+- **Ändern** (`PUT /api/settings`): nur `admin`, mit Re-Auth, weil eine kürzere Frist Verlauf endgültig löscht. Im
+  Audit-Log stehen alter und neuer Wert.
+- **Aufbewahrung in Tagen:** Rohwerte 1–14, 5-Minuten-Werte 14–90, Stundenwerte 90–1095. Die Bereiche berühren
+  sich nur, damit eine gröbere Stufe immer mindestens so weit zurückreicht wie die feinere.
+- **Löschen** in Scheiben je Serie und Lauf, damit eine stark verkürzte Frist den Server nicht blockiert.
+- **Verdichtung** jetzt je Serie über den Primärschlüssel statt über die ganze Tabelle. Buckets in der Zukunft
+  (die Uhr lief kurz vor) halten sie nicht mehr an: Bisher lief dann nur das Löschen weiter, und Rohwerte gingen
+  unverdichtet verloren. Ein Bucket wird nie durch einen aus weniger Werten ersetzt.
+- **Abfrage:** Sind die Zeilen einer Stufe am Anfang des Fensters schon abgelaufen, antwortet die nächstgröbere.
+- **Zeitzone:** gilt für die Zeitangaben der Oberfläche; ohne Angabe die des Geräts. Der CSV-Export bleibt in UTC,
+  Plugin-Widgets zeigen Datumsangaben weiter in der Zone des Geräts.
+- **Anmeldeseite:** zeigt den Namen der Instanz nicht, er geht erst nach dem Passwort an den Browser.
+
+## Nachtrag: Alarm-Kern, Umsetzung in Schritt B7 (23.12.2026)
+
+- **Tabellen** (`0008_alerts`): Bedingung und Dauer einer Regel stehen als JSON in `alert_rules.config_json`.
+  Ruhezeiten, Wiederholung und Kanäle (B8) passen dort ohne weitere Migration hinein. `alert_state` hat nur Zeilen,
+  solange eine Bedingung gilt (`pending` oder `firing`); `ok` heißt: keine Zeile. `last_notified_at` folgt mit den
+  Kanälen. Ohne `entity_id` gilt ein Alarm der Instanz selbst (für B9).
+- **Auswertung** nach jedem Schnappschuss einer Instanz und nach jeder Regeländerung, ohne eigenen Zeitgeber. Ein
+  Alarm löst aus, wenn die Bedingung über die ganze Dauer **beobachtet** wurde: Bei „> 180 s“ und einem Takt von 60 s
+  (±10 %) ist das die vierte oder fünfte Abfrage in Folge. Er endet mit der ersten Abfrage, die die Bedingung nicht mehr zeigt.
+- **Regelarten:**
+  - *Ausfall:* Entitäten der gewählten Arten sind `crit`. `unknown` lässt den Alarm, wie er ist. Fehlende
+    (`MISSING`), pausierte und entfernte Ziele beenden ihn. Gründe auf `_EXPIRING` und `_EXPIRED` zählen nicht mit,
+    die meldet die Ablaufregel.
+  - *Schwellwert:* neuester Wert einer Metrik. Meldet das Gerät sie nicht mehr, endet der Alarm.
+  - *Ablauf:* Metriken, deren Name auf `days_left` endet. Der Alarm bleibt, wenn das Ziel nicht erreichbar ist.
+- **Mitgelieferte Regeln** mit den Werten aus v1: Ausfall > 180 s (kritisch), Ablauf < 14 Tage (Warnung). Admins
+  können sie ändern und abschalten, nicht entfernen. Vorlagen je Plugin folgen in B9.
+- **Rechte:** Alarme und Verlauf lesen alle, übernehmen ab `operator`, Regeln nur `admin` (im Audit-Log). Wer einen
+  Alarm übernommen hat, steht im Verlauf (`alert_events`, 365 Tage).
+- **Grenze:** Ist ein Gerät nicht erreichbar, bleiben seine Alarme stehen, und es entsteht kein neuer. Den Alarm
+  „Instanz nicht erreichbar“ bringt B9. Wird eine Integration entfernt, enden ihre Alarme ohne Eintrag im Verlauf.
+
+## Nachtrag: Zustellung an Kanäle, Umsetzung in Schritt B8 (23.12.2026)
+
+- **Tabelle** `alert_deliveries` (`0009_alert_deliveries`): je Kanal und Verlaufseintrag eine Zeile, bis der Kanal die
+  Nachricht angenommen hat. Sie entsteht in derselben Transaktion wie der Alarm, geht also bei einem Absturz nicht
+  verloren.
+- **Mindestens einmal:** Stirbt der Prozess zwischen Annahme und Löschen der Zeile, kommt die Nachricht doppelt. Das
+  ist besser als ein verlorener Alarm.
+- **Inhalt:** ausgelöste und behobene Alarme aller Regeln an jeden aktiven Kanal. Übernahmen werden nicht gemeldet.
+  Alles, was gerade wartet, kommt in eine Nachricht (höchstens 50 Zeilen). Je Kanal geht höchstens eine Nachricht
+  pro Minute raus, damit ein flatternder Wert das Postfach nicht sperrt.
+- **Namen aus Geräten** werden für die Nachricht auf eine Zeile und 80 Zeichen gekürzt, Links darin entschärft.
+- **Wiederholung:** nach 1, 2, 4 … Minuten, höchstens alle 60 Minuten. Neue Alarme warten die laufende Pause mit ab,
+  damit ein falsches Passwort nicht zur Kontosperre führt. Nach 24 Stunden gibt der Kern auf. Ändert ein Admin den
+  Kanal, folgt sofort ein neuer Versuch. Pausieren, Ändern und Entfernen brechen einen laufenden Versand ab.
+- **Zustand:** Solange Nachrichten nach einem Fehlversuch warten, meldet die Instanz `failing`.
+- **Entfallen gegenüber dem Entwurf:** `last_notified_at`. Ruhezeiten, Erinnerungen an offene Alarme und Kanäle je
+  Regel gibt es nicht; v1 hat sie auch nicht.
+
+## Nachtrag: Alarmvorlagen, Umsetzung in Schritt B9 (23.12.2026)
+
+- **Regelart `instance`:** meldet Probleme der Integration selbst. `alert_state.entity_id` ist dann leer. Mitgeliefert
+  sind vier Regeln, alle kritisch:
+
+  | Regel | Bedingung | Dauer |
+  |---|---|---|
+  | `core/failing` | der letzte Lauf eines Collectors ist fehlgeschlagen (auch bei offenem Circuit Breaker) | 5 min |
+  | `core/stopped` | die Integration startet nicht, z. B. wegen ungültiger Konfiguration | sofort |
+  | `core/certificate-changed` | gepinntes Zertifikat passt nicht mehr | sofort |
+  | `core/insecure` | der Zugang erlaubt mehr als nötig (`ExcessiveAccessError`), z. B. `PROXY_TOO_PERMISSIVE` | sofort |
+
+- **Beobachtet** heißt auch hier: Es zählen nur fehlgeschlagene Läufe, nicht die verstrichene Zeit. Ein guter Lauf
+  eines anderen Collectors verdeckt den Fehler nicht, das gilt jetzt auch für `health`. Direkt nach einem Neustart
+  ist nichts bekannt, laufende Alarme bleiben dann stehen.
+- **Ausfallregeln** können statt `crit` auch `warn` prüfen (`status: 'warn'`). Wird es schlimmer, bleibt die Warnung
+  stehen, und die kritische Regel meldet zusätzlich. Direkt bei `crit` beginnt keine Warnung.
+- **Vorlagen je Plugin** stehen als Daten in `manifest.json` (`alerts`), nicht wie im Entwurf im Server-Vertrag: So
+  braucht der Kern dafür keinen Plugin-Code zu laden. Beim Start legt er daraus Regeln an (`<plugin>/<id>`), die nur
+  für Instanzen dieses Plugins gelten. Bestehende Zeilen ändert er nicht, Anpassungen des Admins bleiben also.
+  Regeln unbenutzter Plugins zeigt die Oberfläche nicht.
+- **Fest** an mitgelieferten Regeln sind Name und Gegenstand (Art, Messwert, Zustand, Problem). Der Rest ist änderbar.
+- **Keine Migration:** Alles steht in den Spalten aus `0008_alerts`.

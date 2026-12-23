@@ -3,13 +3,17 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { registerActionRoutes } from './actions/routes.ts';
 import { ActionRunner } from './actions/runner.ts';
+import { AlertDispatcher } from './alerts/dispatcher.ts';
+import { AlertEngine } from './alerts/engine.ts';
+import { registerAlertRoutes } from './alerts/routes.ts';
+import { registerAuditRoutes } from './audit-routes.ts';
 import { loadCommonPasswords } from './auth/passwords.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { resolveSession } from './auth/sessions.ts';
 import { Scheduler } from './collect/scheduler.ts';
 import type { MasterKey } from './crypto/master-key.ts';
 import { EntityStore } from './data/entities.ts';
-import { startMetricMaintenance } from './data/metrics.ts';
+import { startMaintenance } from './data/metrics.ts';
 import { registerDataRoutes } from './data/routes.ts';
 import type { DatabaseHandle } from './db/database.ts';
 import { AppError, registerErrorHandling } from './http/errors.ts';
@@ -18,6 +22,7 @@ import { PluginHost } from './plugins/host.ts';
 import { InstanceStore } from './plugins/instances.ts';
 import { registerPluginRoutes } from './plugins/routes.ts';
 import { pluginRegistry, type RegisteredPlugin } from './plugins.generated.ts';
+import { registerSettingsRoutes } from './settings.ts';
 import { EventBus } from './stream/bus.ts';
 import { registerStreamRoutes } from './stream/routes.ts';
 
@@ -41,10 +46,17 @@ export interface AppOptions {
   publicOrigin?: string;
 }
 
+/** A request has to arrive in full within this time; it does not limit the answer (live stream, actions). */
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export function buildApp(options: AppOptions): FastifyInstance {
   const now = options.now ?? Date.now;
   const trusted = options.trustedProxies ?? [];
-  const app = Fastify({ logger: options.logger ?? false, trustProxy: trusted.length > 0 ? [...trusted] : false });
+  const app = Fastify({
+    logger: options.logger ?? false,
+    trustProxy: trusted.length > 0 ? [...trusted] : false,
+    requestTimeout: REQUEST_TIMEOUT_MS,
+  });
   const db = options.database.db;
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -73,12 +85,13 @@ export function buildApp(options: AppOptions): FastifyInstance {
       },
     );
 
+  const publicOrigin = options.publicOrigin ?? 'http://localhost:5173';
   registerAuthRoutes(app, {
     db,
     masterKey: options.masterKey,
     commonPasswords: options.commonPasswords ?? loadCommonPasswords(),
     now,
-    publicOrigin: options.publicOrigin ?? 'http://localhost:5173',
+    publicOrigin,
   });
   const collectors = options.collectors ?? true;
   const host = new PluginHost(options.plugins ?? pluginRegistry);
@@ -93,8 +106,19 @@ export function buildApp(options: AppOptions): FastifyInstance {
     log: app.log,
     now,
     enabled: collectors,
+    onCheck: (instanceId) => alerts.refresh(instanceId),
   });
-  registerPluginRoutes(app, { db, store, host, scheduler, entities, bus, now });
+  const dispatcher = new AlertDispatcher({
+    db,
+    host,
+    instances: store,
+    bus,
+    log: app.log,
+    now,
+    publicOrigin,
+    enabled: collectors,
+  });
+  registerPluginRoutes(app, { db, store, host, scheduler, dispatcher, entities, bus, now });
   const runner = new ActionRunner({ db, instances: store, scheduler, bus, log: app.log, now });
   registerActionRoutes(app, { db, store, host, entities, runner, now });
   app.addHook('onReady', async () => {
@@ -104,6 +128,18 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.addHook('onClose', async () => {
     await runner.stopAll();
   });
+  registerAuditRoutes(app, { db, now });
+  registerSettingsRoutes(app, { db, now });
+  const alerts = new AlertEngine({
+    database: options.database,
+    bus,
+    log: app.log,
+    now,
+    manifests: host.catalog(),
+    check: (instanceId) => scheduler.check(instanceId),
+    onEvent: (eventId) => dispatcher.enqueue(eventId),
+  });
+  registerAlertRoutes(app, { db, alerts, now });
   registerDataRoutes(app, { database: options.database, entities, now });
   registerStreamRoutes(app, {
     db,
@@ -117,13 +153,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
     let stopMaintenance = () => {};
     app.addHook('onReady', async () => {
       await scheduler.startAll();
-      stopMaintenance = startMetricMaintenance(options.database.sqlite, now, (error) =>
-        app.log.error({ err: error }, 'metric maintenance failed'),
+      dispatcher.wake();
+      stopMaintenance = startMaintenance(options.database, now, (error) =>
+        app.log.error({ err: error }, 'maintenance failed'),
       );
     });
     app.addHook('onClose', async () => {
       stopMaintenance();
       await scheduler.stopAll();
+      await dispatcher.stop();
     });
   }
 

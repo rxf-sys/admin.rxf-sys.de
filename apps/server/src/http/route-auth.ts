@@ -39,7 +39,7 @@ function originHost(origin: string): string | null {
 }
 
 /** Browsers send Sec-Fetch-Site and Origin with every state-changing request; both must point at us. */
-function assertSameOrigin(request: FastifyRequest): void {
+export function assertSameOrigin(request: FastifyRequest): void {
   const site = request.headers['sec-fetch-site'];
   if (site !== undefined && site !== 'same-origin') {
     throw new AppError(403, 'CROSS_SITE_REQUEST', 'Cross-site requests are not allowed');
@@ -69,13 +69,8 @@ export function registerRouteGuard(app: FastifyInstance, deps: GuardDeps): void 
     }
   });
 
-  app.addHook('onRequest', async (request) => {
-    const auth = request.routeOptions.config.auth;
-    // Requests without a matched route go to the 404 handler and never reach a handler.
-    if (!auth) return;
-    const unsafe = !SAFE_METHODS.has(request.method);
-    if (unsafe) assertSameOrigin(request);
-
+  /** Resolves the session and checks everything the route declares, in the order named above. */
+  function authorize(request: FastifyRequest, auth: RouteAuth): void {
     const token = readSessionToken(request.headers.cookie);
     request.session = token ? deps.resolve(token) : null;
     if (auth.role === 'public') return;
@@ -86,7 +81,7 @@ export function registerRouteGuard(app: FastifyInstance, deps: GuardDeps): void 
     if (auth.mfa !== 'optional' && !session.mfaDone) {
       throw new AppError(403, 'MFA_REQUIRED', 'Complete the second factor first');
     }
-    if (unsafe && auth.csrf !== false) {
+    if (!SAFE_METHODS.has(request.method) && auth.csrf !== false) {
       const sent = request.headers['x-csrf-token'];
       if (typeof sent !== 'string' || !safeEqual(sent, session.csrfToken)) {
         throw new AppError(403, 'CSRF_TOKEN_INVALID', 'The CSRF token is missing or wrong');
@@ -95,5 +90,20 @@ export function registerRouteGuard(app: FastifyInstance, deps: GuardDeps): void 
     if (auth.elevated && !(session.elevatedUntil !== null && session.elevatedUntil > deps.now())) {
       throw new AppError(403, 'REAUTH_REQUIRED', 'Confirm your identity again to do this');
     }
+  }
+
+  // Requests without a matched route go to the 404 handler and never reach a handler.
+  app.addHook('onRequest', async (request) => {
+    const auth = request.routeOptions.config.auth;
+    if (!auth) return;
+    if (!SAFE_METHODS.has(request.method)) assertSameOrigin(request);
+    authorize(request, auth);
+  });
+
+  // The first check runs before the body is read, so a client could pass it, hold the body back and send it
+  // after its session was revoked, demoted or had lost the re-authentication. What counts is the state now.
+  app.addHook('preHandler', async (request) => {
+    const auth = request.routeOptions.config.auth;
+    if (auth && !SAFE_METHODS.has(request.method)) authorize(request, auth);
   });
 }

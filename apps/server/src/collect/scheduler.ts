@@ -1,8 +1,9 @@
-import type { InstanceHealth } from '@rxf/contracts';
+import type { InstanceHealth, InstanceProblem } from '@rxf/contracts';
 import {
   type Collector,
   createHttpClient,
   createNetClient,
+  ExcessiveAccessError,
   type HttpClient,
   type NetClient,
   PluginHttpError,
@@ -30,6 +31,14 @@ interface CollectorState {
   def: AnyCollector;
   timer: NodeJS.Timeout | null;
   running: boolean;
+  /** Outcome of the last run; null before the first one has ended. */
+  last: { problem: 'failing' | 'insecure' | null; at: number } | null;
+}
+
+/** What is known about an instance right now; `at` is when it was observed. */
+export interface InstanceCheck {
+  problem: InstanceProblem | null;
+  at: number;
 }
 
 interface Runtime {
@@ -46,7 +55,7 @@ interface Runtime {
   /** Set while the circuit is open; the first run after it is the half-open trial. */
   openUntil: number | null;
   /** Set when a pinned certificate changed; nothing runs until the instance restarts. */
-  halted: boolean;
+  haltedAt: number | null;
   breakerMs: number;
   trialRunning: boolean;
   health: InstanceHealth;
@@ -63,6 +72,8 @@ export interface SchedulerDeps {
   enabled: boolean;
   globalConcurrency?: number;
   random?: () => number;
+  /** Called whenever `check()` may answer something new. */
+  onCheck?: (instanceId: string) => void;
 }
 
 /** ±10 % so instances with the same interval do not fire in lockstep (ADR 0003). */
@@ -95,6 +106,8 @@ export class Scheduler {
   readonly #global: Semaphore;
   readonly #random: () => number;
   readonly #runtimes = new Map<string, Runtime>();
+  /** Active instances that could not start, with the time of the attempt. */
+  readonly #notStarted = new Map<string, number>();
   readonly #watchers = new Map<string, ReadonlySet<string>>();
   readonly #lastWatched = new Map<string, number>();
 
@@ -105,7 +118,24 @@ export class Scheduler {
   }
 
   health(instanceId: string): InstanceHealth {
-    return this.#runtimes.get(instanceId)?.health ?? 'idle';
+    return this.#runtimes.get(instanceId)?.health ?? (this.#notStarted.has(instanceId) ? 'failing' : 'idle');
+  }
+
+  /** What is wrong with the instance itself; null while nothing is known, e.g. right after a restart. */
+  check(instanceId: string): InstanceCheck | null {
+    const notStarted = this.#notStarted.get(instanceId);
+    if (notStarted !== undefined) return { problem: 'stopped', at: notStarted };
+    const runtime = this.#runtimes.get(instanceId);
+    if (!runtime) return null;
+    if (runtime.haltedAt !== null) return { problem: 'certificate-changed', at: runtime.haltedAt };
+    const runs = runtime.collectors.flatMap(({ last }) => (last ? [last] : []));
+    // Only failed runs count as an observation, so one that succeeds does not prolong the failure of another.
+    for (const problem of ['insecure', 'failing'] as const) {
+      const at = Math.max(...runs.filter((run) => run.problem === problem).map((run) => run.at));
+      if (Number.isFinite(at)) return { problem, at };
+    }
+    if (runs.length < runtime.collectors.length) return null;
+    return { problem: null, at: Math.max(...runs.map((run) => run.at)) };
   }
 
   isRunning(instanceId: string): boolean {
@@ -126,7 +156,22 @@ export class Scheduler {
   /** Loads the plugin and schedules its collectors; the first run follows right away. */
   async start(row: InstanceRow): Promise<void> {
     if (!this.#deps.enabled || this.#runtimes.has(row.id)) return;
-    const plugin = await this.#deps.host.load(row.pluginId);
+    try {
+      await this.#start(row);
+      this.#notStarted.delete(row.id);
+    } catch (error) {
+      this.#notStarted.set(row.id, this.#deps.now());
+      this.#deps.onCheck?.(row.id);
+      throw error;
+    }
+  }
+
+  async #start({ id, pluginId }: InstanceRow): Promise<void> {
+    const plugin = await this.#deps.host.load(pluginId);
+    // Another request may have paused, removed, changed or started it meanwhile. No await follows until the
+    // runtime is registered, so this check holds.
+    const row = this.#deps.instances.find(id);
+    if (row?.status !== 'active' || this.#runtimes.has(id)) return;
     const { config: rawConfig, secretValues } = this.#deps.instances.runtimeConfig(row);
     const config = plugin.config.schema.parse(rawConfig);
     const collectors = collectorsOf(plugin, config);
@@ -144,10 +189,10 @@ export class Scheduler {
       net: createNetClient({ targets, timeoutMs, allowBlockedAddresses }),
       controller: new AbortController(),
       limiter: plugin.maxConcurrent ? new Semaphore(plugin.maxConcurrent) : null,
-      collectors: collectors.map((def) => ({ def, timer: null, running: false })),
+      collectors: collectors.map((def) => ({ def, timer: null, running: false, last: null })),
       failures: 0,
       openUntil: null,
-      halted: false,
+      haltedAt: null,
       breakerMs: BREAKER_FIRST_MS,
       trialRunning: false,
       health: 'ok',
@@ -159,6 +204,7 @@ export class Scheduler {
 
   /** Aborts running collectors, cancels timers and drops decrypted secrets from memory. */
   async stop(instanceId: string): Promise<void> {
+    this.#notStarted.delete(instanceId);
     const runtime = this.#runtimes.get(instanceId);
     if (!runtime) return;
     this.#runtimes.delete(instanceId);
@@ -212,7 +258,7 @@ export class Scheduler {
   /** A viewer arrived: run now instead of waiting for the background interval. */
   #pullForward(instanceId: string): void {
     const runtime = this.#runtimes.get(instanceId);
-    if (!runtime || runtime.openUntil !== null || runtime.halted) return;
+    if (!runtime || runtime.openUntil !== null || runtime.haltedAt !== null) return;
     for (const state of runtime.collectors) {
       if (state.running || !state.timer) continue;
       clearTimeout(state.timer);
@@ -221,7 +267,7 @@ export class Scheduler {
   }
 
   #schedule(runtime: Runtime, state: CollectorState, delayMs: number): void {
-    if (this.#runtimes.get(runtime.row.id) !== runtime || runtime.halted) return;
+    if (this.#runtimes.get(runtime.row.id) !== runtime || runtime.haltedAt !== null) return;
     state.timer = setTimeout(() => {
       state.timer = null;
       void this.#run(runtime, state);
@@ -309,16 +355,22 @@ export class Scheduler {
   }
 
   #succeeded(runtime: Runtime, state: CollectorState): number {
+    const news = state.last?.problem !== null;
+    state.last = { problem: null, at: this.#deps.now() };
     runtime.failures = 0;
     runtime.openUntil = null;
     runtime.breakerMs = BREAKER_FIRST_MS;
-    this.#setHealth(runtime, 'ok');
+    // One collector that works does not hide another that keeps failing.
+    this.#setHealth(runtime, runtime.collectors.some(({ last }) => last?.problem) ? 'failing' : 'ok');
+    if (news) this.#deps.onCheck?.(runtime.row.id);
     return jitter(this.#interval(runtime, state.def), this.#random);
   }
 
   #failed(runtime: Runtime, state: CollectorState, error: unknown): number {
     const interval = this.#interval(runtime, state.def);
     runtime.failures += 1;
+    state.last = { problem: error instanceof ExcessiveAccessError ? 'insecure' : 'failing', at: this.#deps.now() };
+    this.#deps.onCheck?.(runtime.row.id);
     this.#deps.log.warn(
       { instanceId: runtime.row.id, collector: state.def.id, failures: runtime.failures, ...describeFailure(error) },
       'collector run failed',
@@ -352,17 +404,18 @@ export class Scheduler {
       if (state.timer) clearTimeout(state.timer);
       state.timer = null;
     }
-    runtime.halted = true;
+    runtime.haltedAt = this.#deps.now();
     this.#deps.log.warn(
       { instanceId: runtime.row.id, code: 'TLS_PIN_MISMATCH' },
       'certificate changed, collectors stopped',
     );
     this.#setHealth(runtime, 'certificate-changed');
+    this.#deps.onCheck?.(runtime.row.id);
   }
 
   #setHealth(runtime: Runtime, health: InstanceHealth): void {
     // A run that finishes after the halt must not hide the changed certificate.
-    if (runtime.health === health || (runtime.halted && health !== 'certificate-changed')) return;
+    if (runtime.health === health || (runtime.haltedAt !== null && health !== 'certificate-changed')) return;
     runtime.health = health;
     this.#publishInstance(runtime);
   }

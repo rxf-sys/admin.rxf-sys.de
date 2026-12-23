@@ -24,7 +24,7 @@ function setup(replies: Reply[]) {
     inspectTls: unexpected,
     close: async () => {},
   };
-  const net: NetClient = { tcp: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
+  const net: NetClient = { tcp: unexpected, connect: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
   const controller = new AbortController();
   const ctx: ActionContext<PveConfig> = {
     config: { host: 'pve.lan', tokenId: 'a@pve!b', tokenSecret: 's', tlsMode: 'tofu' },

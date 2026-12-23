@@ -1,5 +1,64 @@
+# GitHub reads this file from the default branch (main) only. Entries with `target-branch: v2` check the
+# manifests on v2 and open their pull requests there.
 version: 2
 updates:
+  # v2: one pull request a week for minor and patch versions, one each for major versions.
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "v2"
+    schedule:
+      interval: "weekly"
+    # A release has a week to be found malicious and withdrawn (ADR 0008, T12).
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    ignore:
+      # Follows the Node major of .nvmrc and the images.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "gomod"
+    directory: "/infrastructure-v2/caddy"
+    target-branch: "v2"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      caddy-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    directories: ["/apps/server", "/apps/web"]
+    target-branch: "v2"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    ignore:
+      # A Node major also touches .nvmrc, the CI matrix and engines; that is a decision, not an update.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  # All workflows, the legacy ones included: they are the same files on v2 and reach main with the next merge.
+  - package-ecosystem: "github-actions"
+    directories: ["/", "/.github/actions/setup-v2"]
+    target-branch: "v2"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Legacy app (v1) on main.
   - package-ecosystem: "pip"
     directory: "/backend"
     schedule:
@@ -19,11 +78,6 @@ updates:
       frontend-dependencies:
         patterns:
           - "*"
-
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "monthly"
 
   - package-ecosystem: "docker"
     directory: "/backend"

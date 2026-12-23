@@ -1,12 +1,25 @@
 import type { MetricPointsResponse } from '@rxf/contracts';
 import type Database from 'better-sqlite3';
+import { pruneAlertEvents } from '../alerts/engine.ts';
+import { pruneAudit } from '../audit.ts';
+import type { DatabaseHandle, Db } from '../db/database.ts';
+import { readSettings } from '../settings.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Retention per tier (ADR 0004). Configurable through `settings` once that table exists. */
-export const RETENTION = { rawMs: 2 * DAY, fiveMinMs: 30 * DAY, hourMs: 365 * DAY } as const;
+/** How long each tier keeps its rows (ADR 0004). */
+export interface Retention {
+  rawMs: number;
+  fiveMinMs: number;
+  hourMs: number;
+}
+
+export function readRetention(db: Db): Retention {
+  const { raw, fiveMinutes, hourly } = readSettings(db).retentionDays;
+  return { rawMs: raw * DAY, fiveMinMs: fiveMinutes * DAY, hourMs: hourly * DAY };
+}
 
 const FIVE_MIN = 5 * MINUTE;
 const MAX_POINTS = 1_000;
@@ -59,73 +72,105 @@ export function writeMetrics(sqlite: Database.Database, values: readonly MetricW
 }
 
 /**
- * Folds completed buckets into the 5-minute and hourly tiers (ADR 0004). Idempotent: it recomputes from the
- * newest stored bucket on, so a repeated or interrupted run converges to the same rows.
+ * Folds completed buckets into the 5-minute and hourly tiers (ADR 0004), series by series along the primary
+ * key. Idempotent: it recomputes from the newest completed bucket on, so a repeated or interrupted run
+ * converges to the same rows. Buckets in the future, left behind by a clock that ran ahead, do not count as
+ * the newest. A bucket is never replaced by one from fewer values: its sources may have expired in part.
  */
 export function rollUpMetrics(sqlite: Database.Database, now: number): { fiveMin: number; hour: number } {
-  const startOf = (table: string, column: string, fallbackTable: string, fallbackColumn: string, floor: number) => {
-    const newest = sqlite.prepare(`SELECT max(${column}) AS v FROM ${table}`).get() as { v: number | null };
-    const oldest = sqlite.prepare(`SELECT min(${fallbackColumn}) AS v FROM ${fallbackTable}`).get() as {
-      v: number | null;
-    };
-    const from = newest.v ?? oldest.v;
-    return from === null ? null : Math.max(from, floor);
+  const series = sqlite.prepare('SELECT id FROM metric_series').pluck().all() as number[];
+  const tier = (table: string, step: number, source: string, column: string, aggregates: string) => {
+    const end = Math.floor(now / step) * step;
+    const start = sqlite
+      .prepare<{ id: number; end: number }, number | null>(
+        `SELECT coalesce(
+           (SELECT max(bucket) FROM ${table} WHERE series_id = @id AND bucket < @end),
+           (SELECT min(${column}) FROM ${source} WHERE series_id = @id))`,
+      )
+      .pluck();
+    const fold = sqlite.prepare(
+      `INSERT INTO ${table} (series_id, bucket, avg, min, max, count)
+       SELECT series_id, (${column} / ${step}) * ${step} AS b, ${aggregates}
+       FROM ${source} WHERE series_id = ? AND ${column} >= ? AND ${column} < ? GROUP BY b
+       ON CONFLICT (series_id, bucket) DO UPDATE SET
+         avg = excluded.avg, min = excluded.min, max = excluded.max, count = excluded.count
+       WHERE excluded.count >= count`,
+    );
+    let written = 0;
+    for (const id of series) {
+      const from = start.get({ id, end });
+      if (from === null || from === undefined || from >= end) continue;
+      written += fold.run(id, Math.floor(from / step) * step, end).changes;
+    }
+    return written;
   };
 
-  return sqlite.transaction(() => {
-    let fiveMin = 0;
-    let hour = 0;
-    const fiveEnd = Math.floor(now / FIVE_MIN) * FIVE_MIN;
-    const fiveStart = startOf('metric_5m', 'bucket', 'metric_raw', 'ts', now - RETENTION.rawMs);
-    if (fiveStart !== null && fiveStart < fiveEnd) {
-      fiveMin = sqlite
-        .prepare(
-          `INSERT INTO metric_5m (series_id, bucket, avg, min, max, count)
-           SELECT series_id, (ts / ${FIVE_MIN}) * ${FIVE_MIN} AS b, avg(value), min(value), max(value), count(*)
-           FROM metric_raw WHERE ts >= ? AND ts < ? GROUP BY series_id, b
-           ON CONFLICT (series_id, bucket) DO UPDATE SET
-             avg = excluded.avg, min = excluded.min, max = excluded.max, count = excluded.count`,
-        )
-        .run(Math.floor(fiveStart / FIVE_MIN) * FIVE_MIN, fiveEnd).changes;
-    }
-    const hourEnd = Math.floor(now / HOUR) * HOUR;
-    const hourStart = startOf('metric_1h', 'bucket', 'metric_5m', 'bucket', now - RETENTION.fiveMinMs);
-    if (hourStart !== null && hourStart < hourEnd) {
-      hour = sqlite
-        .prepare(
-          `INSERT INTO metric_1h (series_id, bucket, avg, min, max, count)
-           SELECT series_id, (bucket / ${HOUR}) * ${HOUR} AS b, sum(avg * count) / sum(count), min(min), max(max), sum(count)
-           FROM metric_5m WHERE bucket >= ? AND bucket < ? GROUP BY series_id, b
-           ON CONFLICT (series_id, bucket) DO UPDATE SET
-             avg = excluded.avg, min = excluded.min, max = excluded.max, count = excluded.count`,
-        )
-        .run(Math.floor(hourStart / HOUR) * HOUR, hourEnd).changes;
-    }
-    return { fiveMin, hour };
-  })();
+  return sqlite.transaction(() => ({
+    fiveMin: tier('metric_5m', FIVE_MIN, 'metric_raw', 'ts', 'avg(value), min(value), max(value), count(*)'),
+    hour: tier(
+      'metric_1h',
+      HOUR,
+      'metric_5m',
+      'bucket',
+      'sum(avg * count) / sum(count), min(min), max(max), sum(count)',
+    ),
+  }))();
 }
 
 /**
  * Deletes expired rows series by series, so each statement walks the primary key and stays short
- * (there is no index on `ts` alone).
+ * (there is no index on `ts` alone). One run removes at most a slice of about 800 rows per series and tier:
+ * after a shorter retention was set, the rest goes in the next runs instead of blocking the server.
  */
-export function pruneMetrics(sqlite: Database.Database, now: number): number {
+export function pruneMetrics(sqlite: Database.Database, now: number, retention: Retention): number {
   const series = sqlite.prepare('SELECT id FROM metric_series').pluck().all() as number[];
-  const deletes = [
-    [sqlite.prepare('DELETE FROM metric_raw WHERE series_id = ? AND ts < ?'), now - RETENTION.rawMs],
-    [sqlite.prepare('DELETE FROM metric_5m WHERE series_id = ? AND bucket < ?'), now - RETENTION.fiveMinMs],
-    [sqlite.prepare('DELETE FROM metric_1h WHERE series_id = ? AND bucket < ?'), now - RETENTION.hourMs],
-  ] as const;
+  const tier = (table: string, column: string, cutoff: number, slice: number) => {
+    const statement = sqlite.prepare(
+      `DELETE FROM ${table} WHERE series_id = @id
+       AND ${column} < min(@cutoff, (SELECT min(${column}) FROM ${table} WHERE series_id = @id) + @slice)`,
+    );
+    return (id: number) => statement.run({ id, cutoff, slice }).changes;
+  };
+  const tiers = [
+    tier('metric_raw', 'ts', now - retention.rawMs, 6 * HOUR),
+    tier('metric_5m', 'bucket', now - retention.fiveMinMs, 3 * DAY),
+    tier('metric_1h', 'bucket', now - retention.hourMs, 30 * DAY),
+  ];
   let removed = 0;
   for (const id of series) {
-    for (const [statement, cutoff] of deletes) removed += statement.run(id, cutoff).changes;
+    for (const prune of tiers) removed += prune(id);
   }
   return removed;
 }
 
+/** Finest first. `maxWindow` is the longest window a tier answers; beyond, the next one has enough points. */
+const TIERS = [
+  { resolution: 'raw', table: 'metric_raw', column: 'ts', step: 1_000, maxWindow: 2 * DAY },
+  { resolution: '5m', table: 'metric_5m', column: 'bucket', step: FIVE_MIN, maxWindow: 30 * DAY },
+  { resolution: '1h', table: 'metric_1h', column: 'bucket', step: HOUR, maxWindow: Number.POSITIVE_INFINITY },
+] as const;
+
+/** True when a coarser tier still has rows from the start of the window that have expired in this one. */
+function hasExpired(sqlite: Database.Database, index: number, seriesId: number, from: number, to: number): boolean {
+  const { table, column } = TIERS[index] as (typeof TIERS)[number];
+  const oldest = sqlite
+    .prepare(`SELECT min(${column}) FROM ${table} WHERE series_id = ? AND ${column} >= ?`)
+    .pluck()
+    .get(seriesId, from) as number | null;
+  return TIERS.slice(index + 1).some((coarser) => {
+    const before = Math.min(to, oldest === null ? to : Math.floor(oldest / coarser.step) * coarser.step);
+    return (
+      sqlite
+        .prepare(`SELECT 1 FROM ${coarser.table} WHERE series_id = ? AND bucket >= ? AND bucket < ? LIMIT 1`)
+        .get(seriesId, from, before) !== undefined
+    );
+  });
+}
+
 /**
  * Points of one series for a window. The tier follows the window length (≤ 48 h raw, ≤ 30 days 5 min,
- * else 1 h) and the result is bucketed to at most ~1,000 points (ADR 0004).
+ * else 1 h), unless its rows from the start of the window have expired already; then the next coarser one
+ * answers. The result is bucketed to at most ~1,000 points (ADR 0004).
  */
 export function queryPoints(
   sqlite: Database.Database,
@@ -134,12 +179,8 @@ export function queryPoints(
   to: number,
 ): Omit<MetricPointsResponse, 'seriesId'> {
   const window = Math.max(to - from, 1);
-  const [resolution, tierStep] =
-    window <= RETENTION.rawMs
-      ? (['raw', 1_000] as const)
-      : window <= RETENTION.fiveMinMs
-        ? (['5m', FIVE_MIN] as const)
-        : (['1h', HOUR] as const);
+  const index = TIERS.findIndex((tier, i) => window <= tier.maxWindow && !hasExpired(sqlite, i, seriesId, from, to));
+  const { resolution, step: tierStep } = TIERS[index] as (typeof TIERS)[number];
   const stepMs = Math.max(tierStep, Math.ceil(window / MAX_POINTS / tierStep) * tierStep);
   const query =
     resolution === 'raw'
@@ -153,18 +194,26 @@ export function queryPoints(
   return { resolution, stepMs, points };
 }
 
-/** Rolls up and prunes every five minutes; returns a stop function. */
-export function startMetricMaintenance(
-  sqlite: Database.Database,
+/** Rolls up and prunes metrics, and removes expired audit rows and alert events every five minutes; returns a stop function. */
+export function startMaintenance(
+  { db, sqlite }: DatabaseHandle,
   now: () => number,
   onError: (error: unknown) => void,
 ): () => void {
+  const metrics = () => {
+    rollUpMetrics(sqlite, now());
+    pruneMetrics(sqlite, now(), readRetention(db));
+  };
+  const audit = () => pruneAudit(db, now());
+  const alerts = () => pruneAlertEvents(db, now());
   const timer = setInterval(() => {
-    try {
-      rollUpMetrics(sqlite, now());
-      pruneMetrics(sqlite, now());
-    } catch (error) {
-      onError(error);
+    // One failing job must not keep the others from running.
+    for (const job of [metrics, audit, alerts]) {
+      try {
+        job();
+      } catch (error) {
+        onError(error);
+      }
     }
   }, FIVE_MIN);
   timer.unref();

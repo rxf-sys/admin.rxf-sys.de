@@ -1,5 +1,6 @@
 import {
   backupCodesResponse,
+  changePasswordRequest,
   codeRequest,
   loginRequest,
   loginResponse,
@@ -10,7 +11,7 @@ import {
   setupRequest,
   totpEnrolmentResponse,
 } from '@rxf/contracts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import * as z from 'zod/mini';
@@ -19,6 +20,8 @@ import type { MasterKey } from '../crypto/master-key.ts';
 import type { Db } from '../db/database.ts';
 import { userPasswords, users, userTotp, userWebauthnCredentials } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { readSettings } from '../settings.ts';
+import { registerAccountRoutes } from './accounts.ts';
 import { registerPasskeyRoutes } from './passkeys.ts';
 import { checkPassword, hashPassword, verifyPassword } from './passwords.ts';
 import {
@@ -29,6 +32,7 @@ import {
   verifyTotp,
 } from './second-factor.ts';
 import {
+  assertSessionLive,
   clearedSessionCookie,
   createSession,
   elevateSession,
@@ -40,7 +44,7 @@ import {
   sessionCookie,
 } from './sessions.ts';
 import { checkSetupCode, completeSetup, isSetupOpen } from './setup.ts';
-import { LOGIN_IP_RULE, SETUP_GLOBAL_RULE, SETUP_IP_RULE, Throttle } from './throttle.ts';
+import { accountKey, LOGIN_IP_RULE, SETUP_GLOBAL_RULE, SETUP_IP_RULE, Throttle } from './throttle.ts';
 
 export interface AuthDeps {
   db: Db;
@@ -70,7 +74,6 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
   const keys = [masterKey];
   const api = app.withTypeProvider<ZodTypeProvider>();
 
-  const accountKey = (name: string) => `account:${name.toLowerCase()}`;
   const audit = (request: FastifyRequest, entry: Parameters<typeof recordAudit>[1]) =>
     recordAudit(db, { actorIp: request.ip, actorUserId: request.session?.userId ?? null, ...entry }, now);
 
@@ -117,6 +120,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     async (request) => {
       const session = request.session;
       if (!session) return { authenticated: false as const, setupOpen: isSetupOpen(db) };
+      const { name, timeZone } = readSettings(db);
       return {
         authenticated: true as const,
         user: { id: session.userId, username: session.username, role: session.role },
@@ -127,6 +131,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
             : ('setup_required' as const),
         csrfToken: session.csrfToken,
         elevatedUntil: session.elevatedUntil,
+        instance: { name, timeZone },
       };
     },
   );
@@ -196,10 +201,22 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
         .get();
       const active = row?.user.status === 'active' ? row : undefined;
       const valid = await verifyPassword(active?.hash ?? null, password);
-      if (!active || !valid) {
+      // Logins sent in parallel all pass the gate above, so the failures counted meanwhile have to count here.
+      const lateWait = Math.max(throttle.windowWait(ipKey, LOGIN_IP_RULE), throttle.accountWait(key));
+      if (lateWait > 0) throw tooManyAttempts(lateWait);
+      // The check takes a while: a password reset, or an account disabled, meanwhile must not open a session.
+      const current = db
+        .select({ hash: userPasswords.hash })
+        .from(userPasswords)
+        .innerJoin(users, eq(users.id, userPasswords.userId))
+        .where(and(eq(users.username, username), eq(users.status, 'active')))
+        .get();
+      if (!active || !valid || current?.hash !== active.hash) {
         throttle.recordAccountFailure(key);
         throttle.recordWindowFailure(ipKey, LOGIN_IP_RULE);
-        audit(request, { event: 'auth.login', result: 'failure', details: { username } });
+        // Only names that exist: people type their password into the wrong field, and admins read this log.
+        const details = row ? { username } : { unknownUser: true };
+        audit(request, { event: 'auth.login', result: 'failure', details });
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Username or password is wrong');
       }
       throttle.clear(key);
@@ -315,6 +332,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
       if (wait > 0) throw tooManyAttempts(wait);
       const stored = db.select().from(userPasswords).where(eq(userPasswords.userId, session.userId)).get();
       const passwordOk = await verifyPassword(stored?.hash ?? null, request.body.password);
+      assertSessionLive(db, session);
+      const lateWait = throttle.accountWait(key);
+      if (lateWait > 0) throw tooManyAttempts(lateWait);
       if (!passwordOk || !checkSecondFactor(session, request.body.code)) {
         if (!passwordOk) throttle.recordAccountFailure(key);
         audit(request, { event: 'auth.reauth', result: 'failure' });
@@ -323,6 +343,28 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
       const elevatedUntil = elevateSession(db, session.tokenHash, now());
       audit(request, { event: 'auth.reauth', result: 'success' });
       return { elevatedUntil };
+    },
+  );
+
+  api.post(
+    '/api/auth/password',
+    {
+      config: { auth: { role: 'viewer', elevated: true } },
+      schema: { body: changePasswordRequest, response: { 200: ok } },
+    },
+    async (request) => {
+      const session = requireSession(request);
+      assertPasswordPolicy(request.body.password);
+      const hash = await hashPassword(request.body.password);
+      assertSessionLive(db, session);
+      const row = { hash, updatedAt: now() };
+      // Same connection inside and outside, so all three writes happen or none does.
+      db.transaction(() => {
+        db.update(userPasswords).set(row).where(eq(userPasswords.userId, session.userId)).run();
+        const sessionsRevoked = revokeUserSessions(db, session.userId, session.tokenHash);
+        audit(request, { event: 'auth.password_changed', result: 'success', details: { sessionsRevoked } });
+      });
+      return { ok: true as const };
     },
   );
 
@@ -388,6 +430,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     },
   );
 
+  registerAccountRoutes(app, { db, now, throttle, requireSession, audit });
   registerPasskeyRoutes(app, {
     db,
     now,

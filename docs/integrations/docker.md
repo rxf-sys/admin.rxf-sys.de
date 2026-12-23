@@ -228,7 +228,9 @@ Die Probe-Requests zielen auf einen garantiert nicht existierenden Container (Zu
 
 ## Wissen aus dem Altcode
 
-**Keine Altintegration.** `backend/app` spricht nirgends mit Docker; der einzige Treffer ist ein Kommentar in `backend/app/config.py:51` [A]. Relevante Deployment-Fakten:
+**Keine Altintegration.** `backend/app` spricht nirgends mit Docker; der einzige Treffer ist ein Kommentar in `backend/app/config.py:51` [A]. Relevante Deployment-Fakten
+(Nummern und IPs aus dem Altcode, inzwischen überholt: v1 läuft auf CT 101 mit `192.168.2.202`, cloudflared auf
+CT 110 mit `192.168.2.213`, v2 zieht ebenfalls auf CT 101 ein):
 
 - Alt-App läuft als Compose-Stack in CT 110 (`192.168.2.210`, unprivilegiertes Debian 12, `nesting=1,keyctl=1`, `firewall=1`), Docker CE + Compose-Plugin aus `download.docker.com` (`infrastructure/setup-lxc.sh:16-18`, `51-62`, `81-91`) [A].
 - Container `rxf-admin-backend` (Healthcheck alle 30 s gegen `/api/health`, `retries: 3`) und `rxf-admin-web` (Port `80:80` auf allen Interfaces), Netz `admin` (bridge), Volume `rxf-admin-data` (`infrastructure/docker-compose.yml:2-47`) [A].
@@ -286,7 +288,7 @@ Die Probe-Requests zielen auf einen garantiert nicht existierenden Container (Zu
 
 Owner-Entscheidungen vom 17.12.2026:
 - **Anbindung:** Variante B: `linuxserver/socket-proxy` je Host auf Port 2375 an der LAN-IP. Die
-  Proxmox-Firewall lässt den Port nur vom v2-LXC (CT 113) zu. Kein mTLS (offener Punkt 3).
+  Proxmox-Firewall lässt den Port nur vom v2-LXC (CT 101) zu. Kein mTLS (offener Punkt 3).
 - **Neustart:** Jeder Container darf neu gestartet werden. Geschützte Container (Vorbelegung
   `socket-proxy`, `cloudflared`, `vaultwarden`, `rxf-admin-v2/server`, `rxf-admin-v2/web`) startet nur ein
   Admin mit Bestätigung neu (offener Punkt 4).
@@ -351,4 +353,10 @@ Was umgesetzt ist:
   - Die Liste der Docker-Hosts fehlt noch (Punkt 1).
   - **Restrisiko Variante B:** `CONTAINERS=1` erlaubt jedem, der Port 2375 erreicht, auch
     `GET /containers/{id}/json` mit den Umgebungsvariablen (oft Secrets). Das Plugin liest sie nie. Schutz
-    bietet allein die Firewall-Regel: Port 2375 nur von CT 113 zulassen.
+    bietet allein die Firewall-Regel: Port 2375 nur von CT 101 zulassen.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Container läuft nicht richtig** (Warnung, 15 min): startet ständig neu, hängt beim Start oder ist angehalten.
+- `unhealthy` und mit Fehler beendet meldet die Kernregel „Ausfall“, einen zu offenen Proxy „Zugang erlaubt zu viel“.
+- Weitere Vorschläge aus der Tabelle sind nicht umgesetzt.

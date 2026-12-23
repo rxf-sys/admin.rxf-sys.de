@@ -320,3 +320,10 @@ Herunterfahren, Neustart, Hart-Stopp (`high`, nur Admin). Eine Snapshot-Aktion g
 - **Web:** Das Widget „VMs und Container“ bietet je Gast die passenden, freigeschalteten Aktionen an:
   laufend „Herunterfahren“, „Neu starten“ und „Hart stoppen“, gestoppt „Starten“. Bestätigung und Re-Auth
   übernimmt der Kern.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Speicher voll oder gestört** (kritisch, 5 min) und **Speicher fast voll** (Warnung, 5 min), nach dem Status der Entität (85 % / 95 %).
+- **CPU dauerhaft ausgelastet** (Warnung): `pve.cpu_pct` über 90 für 15 min, Knoten und Gäste. RAM ist nicht dabei: Der Seitencache von Gästen zählt als belegt, die Regel würde ständig melden.
+- Knoten offline meldet die Kernregel „Ausfall“.
+- **Nicht umgesetzt**, weil das Plugin die Daten noch nicht abfragt: Quorum, HA, Tasks, Gäste ohne Backup-Job, Snapshots, SMART. „Unerwartet gestoppt“ fehlt ebenfalls.

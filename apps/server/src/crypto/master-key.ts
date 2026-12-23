@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { ConfigError } from '../config.ts';
 
 const KEY_BYTES = 32;
@@ -19,14 +19,14 @@ export function parseMasterKey(encoded: string, source: string): MasterKey {
 }
 
 /** Loads the master key from the inline development value or the key file; never logs key material. */
-export async function loadMasterKey(source: { file: string; inline: string | undefined }): Promise<MasterKey> {
+export function loadMasterKey(source: { file: string; inline: string | undefined }): MasterKey {
   if (source.inline !== undefined) return parseMasterKey(source.inline, 'RXF_MASTER_KEY');
   let encoded: string;
   try {
-    encoded = await readFile(source.file, 'utf8');
+    encoded = readFileSync(source.file, 'utf8');
   } catch (error) {
     const reason = (error as NodeJS.ErrnoException).code ?? 'unreadable';
-    throw new ConfigError(`master key file ${source.file} is not readable (${reason}); the server needs it to start`);
+    throw new ConfigError(`master key file ${source.file} is not readable (${reason})`);
   }
   return parseMasterKey(encoded, `master key file ${source.file}`);
 }

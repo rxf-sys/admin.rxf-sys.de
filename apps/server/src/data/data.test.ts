@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../db/database.ts';
 import { testDatabase } from '../test-support.ts';
 import { EntityStore, InvalidSnapshotError } from './entities.ts';
-import { pruneMetrics, queryPoints, RETENTION, rollUpMetrics } from './metrics.ts';
+import { pruneMetrics, queryPoints, type Retention, rollUpMetrics } from './metrics.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 10, 17, 12);
+const RETENTION: Retention = { rawMs: 2 * DAY, fiveMinMs: 30 * DAY, hourMs: 365 * DAY };
 
 let database: DatabaseHandle;
 let store: EntityStore;
@@ -221,6 +222,73 @@ describe('metric tiers', () => {
     expect((300 * DAY) / year.stepMs).toBeLessThanOrEqual(1_000);
   });
 
+  it('answers from the next coarser tier once the finer rows have expired', () => {
+    const id = seed([
+      [T0 - 100 * DAY, 1],
+      [T0 - 10 * DAY, 2],
+      [T0 - 2 * DAY, 3],
+      [T0 - 10 * MIN, 4],
+    ]);
+    const answer = (from: number, to: number) => {
+      const { resolution, points } = queryPoints(database.sqlite, id, from, to);
+      return [resolution, ...points.map((p) => p.avg)];
+    };
+    // Nothing has expired yet: the length of the window decides alone.
+    rollUpMetrics(database.sqlite, T0);
+    expect(answer(T0 - 10 * DAY, T0 - 9 * DAY)).toEqual(['raw', 2]);
+    pruneMetrics(database.sqlite, T0, RETENTION);
+    while (pruneMetrics(database.sqlite, T0, RETENTION) > 0);
+    // The rows decide, not the setting: a longer retention does not bring back what is gone.
+    expect(answer(T0 - 10 * DAY, T0 - 9 * DAY)).toEqual(['5m', 2]);
+    expect(answer(T0 - 100 * DAY, T0 - 99 * DAY)).toEqual(['1h', 1]);
+    expect(answer(T0 - 2 * DAY, T0)).toEqual(['raw', 3, 4]);
+    expect(answer(T0 - 8 * DAY, T0 - 7 * DAY)).toEqual(['raw']);
+    while (pruneMetrics(database.sqlite, T0, { rawMs: DAY, fiveMinMs: 14 * DAY, hourMs: 90 * DAY }) > 0);
+    expect(answer(T0 - 2 * DAY, T0)).toEqual(['5m', 3, 4]);
+  });
+
+  it('goes on rolling up after the clock ran ahead for a while', () => {
+    seed([
+      [T0 + 400 * DAY, 9],
+      [T0 - HOUR, 1],
+      [T0 - 10 * MIN, 2],
+    ]);
+    rollUpMetrics(database.sqlite, T0 + 400 * DAY + HOUR);
+    database.sqlite.prepare('DELETE FROM metric_5m WHERE bucket < ?').run(T0 + DAY);
+    rollUpMetrics(database.sqlite, T0);
+    expect(database.sqlite.prepare('SELECT avg FROM metric_5m WHERE bucket < ? ORDER BY bucket').all(T0)).toEqual([
+      { avg: 1 },
+      { avg: 2 },
+    ]);
+  });
+
+  it('keeps a bucket whose sources have expired in part', () => {
+    const base = T0 - HOUR;
+    seed([
+      [base, 10],
+      [base + MIN, 20],
+    ]);
+    rollUpMetrics(database.sqlite, T0);
+    database.sqlite.prepare('DELETE FROM metric_raw WHERE ts = ?').run(base);
+    rollUpMetrics(database.sqlite, T0);
+    expect(database.sqlite.prepare('SELECT avg, count FROM metric_5m').get()).toEqual({ avg: 15, count: 2 });
+  });
+
+  it('works off a shortened retention in slices', () => {
+    const values: [number, number][] = [];
+    for (let h = 0; h < 48; h++) values.push([T0 - 2 * DAY + h * HOUR, h]);
+    seed(values);
+    const short = { ...RETENTION, rawMs: DAY };
+    expect(pruneMetrics(database.sqlite, T0, short)).toBe(6);
+    let runs = 1;
+    while (pruneMetrics(database.sqlite, T0, short) > 0) runs += 1;
+    expect(runs).toBe(4);
+    expect(database.sqlite.prepare('SELECT min(ts) AS ts, count(*) AS n FROM metric_raw').get()).toEqual({
+      ts: T0 - DAY,
+      n: 24,
+    });
+  });
+
   it('downsamples raw data to at most ~1,000 points', () => {
     const values: [number, number][] = [];
     for (let i = 0; i < 2_880; i++) values.push([T0 - DAY + i * 30_000, i % 2]);
@@ -243,7 +311,7 @@ describe('metric tiers', () => {
     insert('metric_5m', T0 - DAY);
     insert('metric_1h', T0 - RETENTION.hourMs - 1);
     insert('metric_1h', T0 - DAY);
-    expect(pruneMetrics(database.sqlite, T0)).toBe(3);
+    expect(pruneMetrics(database.sqlite, T0, RETENTION)).toBe(3);
     for (const table of ['metric_raw', 'metric_5m', 'metric_1h']) {
       expect(database.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 1 });
     }

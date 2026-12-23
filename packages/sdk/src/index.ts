@@ -8,7 +8,7 @@ export {
   field,
   secretFieldNames,
 } from './config.ts';
-export { type HttpErrorCode, httpErrorCodes, PluginHttpError } from './errors.ts';
+export { ExcessiveAccessError, type HttpErrorCode, httpErrorCodes, PluginHttpError } from './errors.ts';
 export {
   createHttpClient,
   type HttpClient,
@@ -37,6 +37,8 @@ export {
   type ActionTarget,
   type Capability,
   type CapabilityStatus,
+  type Channel,
+  type ChannelMessage,
   type Collector,
   type CollectResult,
   defineServerPlugin,

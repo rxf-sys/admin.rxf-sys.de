@@ -62,3 +62,17 @@ oder Fehlermeldungen; Schlüssel aus Datei oder ENV; Rotation möglich.
   eingerichtet werden; Konten und Daten bleiben erhalten.
 - Der v1-Import (ADR 0004) verschlüsselt alle übernommenen Secrets sofort;
   die alte `.env` muss danach gelöscht oder sicher verwahrt werden.
+
+## Nachtrag 23.12.2026: Umsetzung der Rotation (D9)
+
+- `rxf rotate-key --new <datei>` läuft nur bei gestopptem Server: Der hielte den alten Schlüssel im Speicher und
+  würde weiter damit verschlüsseln. Das Kommando nimmt die Datenbank exklusiv und bricht ab, solange eine andere
+  Verbindung offen ist.
+- Es schreibt vorher eine Kopie nach `/data/backups/pre-rotation-<ms>.db`. Lässt sich ein Wert nicht öffnen,
+  ändert es nichts und nennt Instanz und Feld.
+- Der Tausch der Schlüsseldatei und die Datenbank lassen sich nicht gemeinsam festschreiben. Deshalb darf ein Wert
+  schon unter dem neuen Schlüssel liegen, und ein zweiter Lauf schließt einen abgebrochenen ab.
+  `infrastructure-v2/rotate-key.sh` führt alle Schritte aus und teilt sich die Sperre mit `deploy.sh`.
+- Findet der Server beim Start Werte unter einem anderen Schlüssel, meldet er das als Fehler im Log, startet aber:
+  Nach einem Schlüsselverlust müssen sich die Secrets neu setzen lassen. Dafür öffnet das Speichern nur noch die
+  Secrets, die es nicht ersetzt, und ein Backup-Code wird geprüft, ohne das TOTP-Secret zu öffnen.

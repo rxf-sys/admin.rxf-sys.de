@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 const unexpected = async (): Promise<never> => {
   throw new Error('unexpected probe');
 };
-const noNet: NetClient = { tcp: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
+const noNet: NetClient = { tcp: unexpected, connect: unexpected, tls: unexpected, dns: unexpected, ping: unexpected };
 
 function collectors(checks: UptimeCheck[]): Collector<Config>[] {
   const list = plugin.collectors;

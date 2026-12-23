@@ -25,6 +25,8 @@ export const sessionResponse = z.union([
     mfa: mfaState,
     csrfToken: z.string(),
     elevatedUntil: z.nullable(z.number()),
+    /** What the shell shows to every role; the full settings are for admins (`/api/settings`). */
+    instance: z.object({ name: z.string(), timeZone: z.nullable(z.string()) }),
   }),
 ]);
 
@@ -71,5 +73,23 @@ export const passkeyListResponse = z.object({
   ),
 });
 
+/** Account management (ADR 0005), admins only. `mfa`: a second factor is enrolled. */
+const accountStatus = z.enum(['active', 'disabled']);
+export const accountResponse = z.object({
+  id: z.number(),
+  username: z.string(),
+  role,
+  status: accountStatus,
+  mfa: z.boolean(),
+  createdAt: z.number(),
+});
+export const accountListResponse = z.object({ users: z.array(accountResponse) });
+export const createAccountRequest = z.object({ username, role });
+export const updateAccountRequest = z.object({ role: z.optional(role), status: z.optional(accountStatus) });
+/** The generated password is shown exactly once; the server keeps only its hash. */
+export const accountCredentialsResponse = z.object({ user: accountResponse, password: z.string() });
+export const changePasswordRequest = z.object({ password });
+
+export type AccountResponse = z.infer<typeof accountResponse>;
 export type Role = z.infer<typeof role>;
 export type SessionResponse = z.infer<typeof sessionResponse>;
