@@ -203,3 +203,25 @@ nennt:
   erst nach dem nächsten Merge von `v2` nach `main`.
 - **Tags:** Ein Neubau verschiebt auch `sha-<commit>`. Eindeutig ist nur der Digest, und nur den nutzt `deploy.sh`.
 - Nach 60 Tagen ohne Aktivität schaltet GitHub geplante Workflows in öffentlichen Repos ab.
+
+## Nachtrag: Lasttest (D11, 23.12.2026)
+
+Aufbau: Produktionspaket im gepinnten Node-Image mit den Limits aus `compose.yaml` (384 MB) und 2 Kernen, fünf
+Plugins gegen nachgestellte Geräte: 500 Gäste auf 5 Knoten, 500 Backup-Gruppen, 50 Container, 30 Netzwerkgeräte,
+50 Uptime-Checks. Datenbank mit voller Aufbewahrung (1.824 Serien, 32 Mio. Zeilen, 1,4 GB), drei Zuschauer mit
+Live-Verbindung, 6,5 Minuten.
+
+| Messwert | Ergebnis |
+|---|---|
+| RAM des Prozesses (RSS) | stabil 171 MB, Spitze 179 MB; Ziel < 200 MB erreicht |
+| CPU | rund 7 % eines Kerns |
+| `/api/healthz` | Median 2 ms, 95 % unter 3 ms, Maximum 429 ms (Wartungslauf) |
+| Verlauf 24 h / 30 Tage / 1 Jahr | 95 % unter 6 / 9 / 9 ms |
+| Entitäten einer Instanz | 95 % unter 34 ms |
+| tägliche Sicherung (`VACUUM INTO`) | 3,5 s, so lange antwortet der Server nicht |
+
+- Die Sicherung läuft im selben Thread. Einmal täglich 3,5 s bei 1,4 GB sind vertretbar, bei kleinen Installationen
+  ist es ein Bruchteil davon.
+- Bis zu 25 Sicherungen (15 tägliche, 10 vor Deploys) sind je fast so groß wie die Datenbank. Der Platzbedarf hängt
+  also an den Sicherungen, nicht an der Datenbank (`docs/OPERATIONS.md`).
+- Nicht gemessen: echte Geräte, die Platte auf CT 101, ein Lauf über Tage und das Cloudflare-Plugin.

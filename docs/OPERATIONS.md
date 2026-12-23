@@ -58,7 +58,9 @@ free -m && df -h / && docker version --format '{{.Server.Version}}' && docker co
 
 v2 braucht neben v1 bis zu 448 MB RAM (Limits in `compose.yaml`) und Platz für Images, Datenbank und
 Sicherungen. `setup-lxc.sh` hat den LXC mit 1 GB RAM und 8 GB Disk angelegt. Für den Parallelbetrieb sind 2 GB
-RAM und 16 GB Disk eine sichere Wahl (Annahme, nicht gemessen).
+RAM und 16 GB Disk eine sichere Wahl. Gemessen (ADR 0009, D11): Der Server braucht auch mit 500 Gästen unter
+200 MB RAM. Die Datenbank wächst binnen eines Jahres auf rund 1 MB je Messreihe, ein Gast hat 2 bis 3 davon. Dazu
+kommen bis zu 25 Sicherungen in fast gleicher Größe: 30 Gäste brauchen so rund 2,5 GB, 100 Gäste rund 8 GB.
 
 Zusätzlich installieren:
 
