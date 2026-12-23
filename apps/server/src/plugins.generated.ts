@@ -16,6 +16,10 @@ export const pluginRegistry: readonly RegisteredPlugin[] = [
     load: () => import('@rxf/plugin-docker/server'),
   },
   {
+    manifest: {"id":"email","name":{"de":"E-Mail","en":"Email"},"description":{"de":"Schickt Alarme per E-Mail über deinen SMTP-Server.","en":"Sends alerts by email through your SMTP server."},"version":"0.1.0","core":"^2.0.0","icon":"mail","category":"channel","multiInstance":true,"docs":"docs/integrations/email.md"},
+    load: () => import('@rxf/plugin-email/server'),
+  },
+  {
     manifest: {"id":"proxmox-backup-server","name":{"de":"Proxmox Backup Server","en":"Proxmox Backup Server"},"description":{"de":"Datastores, letzte Sicherung je Gast und was überfällig ist.","en":"Datastores, the last backup per guest and what is overdue."},"version":"0.1.0","core":"^2.0.0","icon":"archive","category":"backup","multiInstance":true,"docs":"docs/integrations/proxmox-backup-server.md"},
     load: () => import('@rxf/plugin-proxmox-backup-server/server'),
   },

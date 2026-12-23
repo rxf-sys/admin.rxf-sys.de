@@ -8,17 +8,11 @@ import {
   trustCertificateRequest,
   updateInstanceRequest,
 } from '@rxf/contracts';
-import {
-  createHttpClient,
-  createNetClient,
-  originOf,
-  PluginHttpError,
-  type ServerPlugin,
-  type TestResult,
-} from '@rxf/sdk';
+import { type Capability, originOf, PluginHttpError, type ServerPlugin, type TestResult } from '@rxf/sdk';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import * as z from 'zod/mini';
+import type { AlertDispatcher } from '../alerts/dispatcher.ts';
 import { recordAudit } from '../audit.ts';
 import type { Session } from '../auth/sessions.ts';
 import type { Scheduler } from '../collect/scheduler.ts';
@@ -26,6 +20,7 @@ import type { EntityStore } from '../data/entities.ts';
 import type { Db } from '../db/database.ts';
 import { AppError } from '../http/errors.ts';
 import type { EventBus } from '../stream/bus.ts';
+import { callContext } from './context.ts';
 import type { PluginHost } from './host.ts';
 import type { InstanceRow, InstanceStore } from './instances.ts';
 
@@ -34,6 +29,7 @@ export interface PluginRouteDeps {
   store: InstanceStore;
   host: PluginHost;
   scheduler: Scheduler;
+  dispatcher: AlertDispatcher;
   entities: EntityStore;
   bus: EventBus;
   now: () => number;
@@ -54,7 +50,7 @@ const idParams = z.object({ id: z.string().check(z.regex(/^[0-9a-f-]{36}$/)) });
 const ok = z.object({ ok: z.literal(true) });
 
 export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps): void {
-  const { db, host, now, store, scheduler, entities, bus } = deps;
+  const { db, host, now, store, scheduler, dispatcher, entities, bus } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
 
   const session = (request: FastifyRequest): Session => {
@@ -72,12 +68,21 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
   async function withPlugin(row: InstanceRow): Promise<ServerPlugin> {
     return host.load(row.pluginId);
   }
-  const view = (plugin: ServerPlugin, row: InstanceRow) => store.view(plugin, row, scheduler.health(row.id));
+  const view = (plugin: ServerPlugin, row: InstanceRow) => {
+    const channel = host.isChannel(row.pluginId) && row.status === 'active';
+    return store.view(plugin, row, {
+      health: channel ? dispatcher.health(row.id) : scheduler.health(row.id),
+      category: host.manifest(row.pluginId).category,
+    });
+  };
+  const visible = (request: FastifyRequest, row: InstanceRow) =>
+    session(request).role === 'admin' || !host.isChannel(row.pluginId);
 
-  /** Starts collectors; a failure is logged and leaves the instance active but idle. */
+  /** Starts collectors, or sends what waits for a channel; a failure is logged and leaves the instance active but idle. */
   async function startCollectors(request: FastifyRequest, row: InstanceRow): Promise<void> {
     try {
       await scheduler.start(row);
+      dispatcher.retry(row.id);
     } catch (error) {
       request.log.error({ instanceId: row.id, err: error }, 'collectors could not start');
     }
@@ -87,35 +92,21 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
   async function restartCollectors(request: FastifyRequest, row: InstanceRow): Promise<void> {
     try {
       await scheduler.restart(row);
+      await dispatcher.cancel(row.id);
+      dispatcher.retry(row.id);
     } catch (error) {
       request.log.error({ instanceId: row.id, err: error }, 'collectors could not restart');
     }
   }
 
-  /** A plugin context for one call, limited to the instance's targets (stored pins applied) and collect rules. */
-  function callContext(request: FastifyRequest, row: InstanceRow, plugin: ServerPlugin, totalMs: number) {
-    const { config, secretValues } = store.runtimeConfig(row);
-    const typed = plugin.config.schema.parse(config);
-    const targets = store.targets(plugin, row, typed);
-    const allowBlockedAddresses = plugin.allowBlockedAddresses?.(typed) ?? false;
-    const http = createHttpClient({
-      targets,
-      requests: plugin.requests.collect,
-      timeoutMs: TEST_TIMEOUT_MS,
-      allowBlockedAddresses,
-    });
-    const net = createNetClient({ targets, timeoutMs: TEST_TIMEOUT_MS, allowBlockedAddresses });
-    const ctx = {
-      config: typed,
-      secrets: secretValues,
-      http,
-      net,
-      log: request.log.child({ instanceId: row.id, pluginId: row.pluginId }),
+  const contextOf = (request: FastifyRequest, row: InstanceRow, plugin: ServerPlugin, totalMs: number) =>
+    callContext(row, plugin, {
+      store,
+      log: request.log,
       now,
+      timeoutMs: TEST_TIMEOUT_MS,
       signal: AbortSignal.timeout(totalMs),
-    };
-    return { ctx, targets: plugin.targets(typed) };
-  }
+    });
 
   /**
    * Runs the plugin's test() through clients limited to the instance's own targets and requests. Certificates
@@ -123,7 +114,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
    */
   async function runTest(request: FastifyRequest, row: InstanceRow): Promise<TestResult> {
     const plugin = await withPlugin(row);
-    const { ctx, targets } = callContext(request, row, plugin, TEST_TOTAL_MS);
+    const { ctx, targets } = contextOf(request, row, plugin, TEST_TOTAL_MS);
     try {
       const result = await plugin.test(ctx);
       if (!result.tls) return result;
@@ -135,6 +126,15 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     } finally {
       await ctx.http.close();
     }
+  }
+
+  /** Adds a real message, but not on activation: the admin has just seen this one arrive. */
+  async function runChannelTest(request: FastifyRequest, row: InstanceRow): Promise<TestResult> {
+    const result = await runTest(request, row);
+    if (!result.ok) return result;
+    const code = await dispatcher.sendTest(row);
+    const message: Capability = code ? { id: 'message', status: 'failed', code } : { id: 'message', status: 'ok' };
+    return { ...result, ok: code === null, capabilities: [...result.capabilities, message] };
   }
 
   api.get(
@@ -156,8 +156,8 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
   api.get(
     '/api/instances',
     { config: { auth: { role: 'viewer' } }, schema: { response: { 200: instanceListResponse } } },
-    async () => {
-      const rows = store.list();
+    async (request) => {
+      const rows = store.list().filter((row) => visible(request, row));
       const views = await Promise.all(rows.map(async (row) => view(await withPlugin(row), row)));
       return { instances: views };
     },
@@ -168,6 +168,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     { config: { auth: { role: 'viewer' } }, schema: { params: idParams, response: { 200: instanceResponse } } },
     async (request) => {
       const row = store.get(request.params.id);
+      if (!visible(request, row)) throw new AppError(404, 'INSTANCE_NOT_FOUND', 'There is no such instance');
       return view(await withPlugin(row), row);
     },
   );
@@ -222,7 +223,9 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
         instanceId: row.id,
         details: { changed: [...(updated.name !== row.name ? ['name'] : []), ...fields.all] },
       });
-      if (updated.status === 'active') await restartCollectors(request, updated);
+      // A channel keeps its pause after a failure unless something it sends with has changed.
+      const restart = !host.isChannel(row.pluginId) || fields.all.length > 0;
+      if (updated.status === 'active' && restart) await restartCollectors(request, updated);
       return view(plugin, updated);
     },
   );
@@ -232,7 +235,9 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     { config: { auth: { role: 'admin' } }, schema: { params: idParams, response: { 200: testResultResponse } } },
     async (request) => {
       const row = store.get(request.params.id);
-      const result = await runTest(request, row);
+      const result = host.isChannel(row.pluginId)
+        ? await dispatcher.limitTests(row.id, () => runChannelTest(request, row))
+        : await runTest(request, row);
       audit(request, {
         event: 'instance.tested',
         result: result.ok ? 'success' : 'failure',
@@ -278,6 +283,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
         if (to === 'paused') {
           // Collectors stop and the entities show "paused" (ADR 0003).
           await scheduler.stop(row.id);
+          await dispatcher.cancel(row.id);
           const kinds = entities.markPaused(row.id, now());
           if (kinds.length > 0) bus.publish('entities', { instanceId: row.id, kinds, version: now() });
           bus.publish('instance', { instanceId: row.id, status: 'paused', health: 'idle' });
@@ -298,7 +304,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     async (request) => {
       const row = store.get(request.params.id);
       const plugin = await withPlugin(row);
-      const { ctx, targets } = callContext(request, row, plugin, TEST_TIMEOUT_MS);
+      const { ctx, targets } = contextOf(request, row, plugin, TEST_TIMEOUT_MS);
       try {
         const origin = URL.canParse(request.body.origin) ? originOf(request.body.origin) : '';
         const target = targets.find((t) => originOf(t.origin) === origin);
@@ -355,7 +361,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
       if (!provider || !Object.hasOwn(plugin.options ?? {}, request.params.providerId)) {
         throw new AppError(404, 'OPTIONS_NOT_FOUND', 'The plugin has no such options provider');
       }
-      const { ctx } = callContext(request, row, plugin, OPTIONS_TOTAL_MS);
+      const { ctx } = contextOf(request, row, plugin, OPTIONS_TOTAL_MS);
       try {
         const listed = await provider(ctx);
         const parsed = optionList.safeParse(listed);
@@ -378,6 +384,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
       await scheduler.stop(row.id);
       // Entities, series and values go with the instance through the foreign keys (ADR 0004).
       store.delete(row);
+      await dispatcher.cancel(row.id);
       bus.publish('instance', { instanceId: row.id, status: 'deleted', health: 'idle' });
       audit(request, {
         event: 'instance.deleted',

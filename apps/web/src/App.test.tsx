@@ -370,6 +370,7 @@ const INSTANCE_ID = '11111111-1111-1111-1111-111111111111';
 const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: Record<string, unknown> = {}) => ({
   id: INSTANCE_ID,
   pluginId: 'uptime',
+  category: 'monitoring',
   name: 'Dienste',
   status,
   health,
@@ -1192,6 +1193,26 @@ describe('alerts', () => {
       instanceId: null,
       condition: { type: 'outage', kinds: ['Service', 'StoragePool'] },
     });
+  });
+
+  it('lists channels with the alerts instead of on the overview', async () => {
+    renderAt('/alerts');
+    expect(await screen.findByText('Noch kein Kanal eingerichtet. Alarme stehen nur hier.')).toBeTruthy();
+    cleanup();
+    const channel = { ...instance('active', 'failing'), category: 'channel', pluginId: 'email', name: 'Post' };
+    on('GET', '/api/instances', {
+      instances: [channel, { ...channel, id: 'c2', name: 'Zweitpost', status: 'draft', health: 'idle' }],
+    });
+    const router = renderAt('/alerts');
+    const items = within(await screen.findByRole('list', { name: 'Benachrichtigungen' })).getAllByRole('listitem');
+    expect(items[0]?.textContent).toMatch(/^PostNachrichten kommen nicht an/);
+    expect(items[1]?.textContent).toMatch(/^ZweitpostEntwurf/);
+    expect(screen.getByRole('link', { name: 'Post bearbeiten' }).getAttribute('href')).toBe(
+      `/settings/integrations/${INSTANCE_ID}`,
+    );
+    await router.navigate({ to: '/' });
+    expect(await screen.findByText('Noch keine Integrationen eingerichtet.')).toBeTruthy();
+    expect(screen.queryByText('Post')).toBeNull();
   });
 
   it('creates and removes rules', async () => {

@@ -29,6 +29,9 @@
       "path": "packages/plugins/docker"
     },
     {
+      "path": "packages/plugins/email"
+    },
+    {
       "path": "apps/server"
     }
   ]

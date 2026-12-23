@@ -1,0 +1,14 @@
+{
+  "id": "email",
+  "name": { "de": "E-Mail", "en": "Email" },
+  "description": {
+    "de": "Schickt Alarme per E-Mail über deinen SMTP-Server.",
+    "en": "Sends alerts by email through your SMTP server."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "mail",
+  "category": "channel",
+  "multiInstance": true,
+  "docs": "docs/integrations/email.md"
+}

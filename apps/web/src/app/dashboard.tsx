@@ -126,7 +126,9 @@ export function DashboardPage({ role }: { role: Role }) {
     queryKey: queryKeys.instances,
     queryFn: () => getJson('/api/instances', instanceListResponse),
   });
-  const shown = instances.data?.instances.filter((instance) => instance.status !== 'draft') ?? [];
+  // Channels have nothing to show here; they are listed with the alerts.
+  const shown =
+    instances.data?.instances.filter(({ status, category }) => status !== 'draft' && category !== 'channel') ?? [];
   return (
     <>
       <div className={styles.head}>

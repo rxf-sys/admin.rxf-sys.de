@@ -93,6 +93,9 @@ export function registerActionRoutes(app: FastifyInstance, deps: ActionRouteDeps
     },
     async (request) => {
       const row = store.get(request.params.id);
+      if (host.isChannel(row.pluginId) && request.session?.role !== 'admin') {
+        throw new AppError(404, 'INSTANCE_NOT_FOUND', 'There is no such instance');
+      }
       const { actions } = await actionsOf(row);
       const enabled = new Set(store.enabledActions(row));
       return { actions: actions.map((action) => summary(action, enabled.has(action.id))) };

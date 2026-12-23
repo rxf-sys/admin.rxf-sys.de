@@ -214,3 +214,21 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
   Alarm übernommen hat, steht im Verlauf (`alert_events`, 365 Tage).
 - **Grenze:** Ist ein Gerät nicht erreichbar, bleiben seine Alarme stehen, und es entsteht kein neuer. Den Alarm
   „Instanz nicht erreichbar“ bringt B9. Wird eine Integration entfernt, enden ihre Alarme ohne Eintrag im Verlauf.
+
+## Nachtrag: Zustellung an Kanäle, Umsetzung in Schritt B8 (23.12.2026)
+
+- **Tabelle** `alert_deliveries` (`0009_alert_deliveries`): je Kanal und Verlaufseintrag eine Zeile, bis der Kanal die
+  Nachricht angenommen hat. Sie entsteht in derselben Transaktion wie der Alarm, geht also bei einem Absturz nicht
+  verloren.
+- **Mindestens einmal:** Stirbt der Prozess zwischen Annahme und Löschen der Zeile, kommt die Nachricht doppelt. Das
+  ist besser als ein verlorener Alarm.
+- **Inhalt:** ausgelöste und behobene Alarme aller Regeln an jeden aktiven Kanal. Übernahmen werden nicht gemeldet.
+  Alles, was gerade wartet, kommt in eine Nachricht (höchstens 50 Zeilen). Je Kanal geht höchstens eine Nachricht
+  pro Minute raus, damit ein flatternder Wert das Postfach nicht sperrt.
+- **Namen aus Geräten** werden für die Nachricht auf eine Zeile und 80 Zeichen gekürzt, Links darin entschärft.
+- **Wiederholung:** nach 1, 2, 4 … Minuten, höchstens alle 60 Minuten. Neue Alarme warten die laufende Pause mit ab,
+  damit ein falsches Passwort nicht zur Kontosperre führt. Nach 24 Stunden gibt der Kern auf. Ändert ein Admin den
+  Kanal, folgt sofort ein neuer Versuch. Pausieren, Ändern und Entfernen brechen einen laufenden Versand ab.
+- **Zustand:** Solange Nachrichten nach einem Fehlversuch warten, meldet die Instanz `failing`.
+- **Entfallen gegenüber dem Entwurf:** `last_notified_at`. Ruhezeiten, Erinnerungen an offene Alarme und Kanäle je
+  Regel gibt es nicht; v1 hat sie auch nicht.

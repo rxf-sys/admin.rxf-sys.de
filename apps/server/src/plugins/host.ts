@@ -24,6 +24,11 @@ export class PluginHost {
     return entry.manifest;
   }
 
+  /** Channels deliver alerts. Their config holds addresses of people, so only admins see them. */
+  isChannel(id: string): boolean {
+    return this.manifest(id).category === 'channel';
+  }
+
   load(id: string): Promise<ServerPlugin> {
     const entry = this.#registry.get(id);
     if (!entry) return Promise.reject(new AppError(404, 'PLUGIN_NOT_FOUND', `There is no plugin "${id}"`));

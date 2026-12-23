@@ -93,6 +93,8 @@ interface AlertEngineDeps {
   bus: EventBus;
   log: FastifyBaseLogger;
   now: () => number;
+  /** Called within the transaction for every alert that fired or was resolved. */
+  onEvent?: (eventId: number) => void;
 }
 
 /**
@@ -308,10 +310,11 @@ export class AlertEngine {
     userId: number | null = null,
   ): void {
     const { id: ruleId, name: ruleName, origin: ruleOrigin, severity } = rule;
-    this.#db
+    const { lastInsertRowid } = this.#db
       .insert(alertEvents)
       .values({ ts: this.#deps.now(), type, ruleId, ruleName, ruleOrigin, severity, instanceName, targetName, userId })
       .run();
+    if (type !== 'acknowledged') this.#deps.onEvent?.(Number(lastInsertRowid));
   }
 
   /** The newest value of every series; one from the future comes from a clock that has been set back since. */

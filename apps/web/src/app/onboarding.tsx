@@ -145,9 +145,9 @@ export function Certificate({
   );
 }
 
-function Results({ result, live }: { result: TestResultResponse; live: boolean }) {
+function Results({ result, live, channel }: { result: TestResultResponse; live: boolean; channel: boolean }) {
   const outcome = result.ok
-    ? t(live ? 'integrations.testOk' : 'onboarding.testOk')
+    ? t(channel ? 'channels.testOk' : live ? 'integrations.testOk' : 'onboarding.testOk')
     : t(live ? 'integrations.testFailed' : 'onboarding.testFailed');
   return (
     <section aria-labelledby="results-title" className={styles.results}>
@@ -243,7 +243,7 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
     mutationFn: () => sendJson('POST', `/api/instances/${draft?.id}/activate`, instanceResponse),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.instances });
-      await navigate({ to: '/' });
+      await navigate({ to: plugin?.category === 'channel' ? '/alerts' : '/' });
     },
   });
 
@@ -333,7 +333,7 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
 
       {step === 'test' && result ? (
         <div className={ui.card}>
-          <Results result={result} live={live} />
+          <Results result={result} live={live} channel={plugin?.category === 'channel'} />
           <FormError
             message={
               save.isError

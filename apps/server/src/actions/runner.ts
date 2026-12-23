@@ -78,14 +78,15 @@ function cleanMessage(message: unknown): string | null {
   return line ? line.slice(0, MAX_MESSAGE) : null;
 }
 
-function failureCode(error: unknown): string {
+/** A stable code for the log and the UI; never the error's own text. */
+export function failureCode(error: unknown, fallback = 'ACTION_FAILED'): string {
   if (error instanceof PluginHttpError) return error.code;
   if (error instanceof Error && error.name === 'ActionTimeout') return 'TIMEOUT';
   if (error instanceof Error && error.name === 'ActionAborted') return 'INTERRUPTED';
   // A plugin's own errors may carry a stable code (e.g. Proxmox `TASK_FAILED`); anything else stays generic.
   const code = (error as { code?: unknown } | null)?.code;
   if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code)) return code;
-  return 'ACTION_FAILED';
+  return fallback;
 }
 
 /**

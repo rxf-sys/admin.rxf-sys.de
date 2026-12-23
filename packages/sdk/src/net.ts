@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { Resolver } from 'node:dns/promises';
-import { isIP, type LookupFunction, connect as netConnect } from 'node:net';
+import { isIP, type LookupFunction, connect as netConnect, type Socket } from 'node:net';
 import { type TLSSocket, connect as tlsConnect } from 'node:tls';
 import { PluginHttpError } from './errors.ts';
 import { type AddressGuard, bareHost, createAddressGuard } from './guard.ts';
@@ -37,6 +37,12 @@ export interface PingResult {
 export interface NetClient {
   /** Opens and closes a TCP connection to `tcp://host:port`. */
   tcp(origin: string, init?: ProbeInit): Promise<{ durationMs: number }>;
+  /**
+   * An open connection to `tcp://host:port` for a protocol library that takes a ready socket (SMTP). It never
+   * connects on its own, so target rules and address guard hold. `signal` closes the socket at any time; TLS
+   * on top is the caller's job, with the certificate checked against the target's host name.
+   */
+  connect(origin: string, init?: ProbeInit): Promise<Socket>;
   /**
    * TLS handshake with `tls://host:port`, judged by the target's TLS mode. Throws `TLS_EXPIRED`,
    * `TLS_SELF_SIGNED`, `TLS_HOSTNAME`, `TLS_PIN_MISMATCH` …; a pinned certificate past its end date
@@ -196,6 +202,28 @@ export function createNetClient(options: NetClientOptions): NetClient {
         socket.once('error', (error) => {
           socket.destroy();
           reject(mapSocketError(error, origin));
+        });
+      });
+    },
+
+    async connect(input, init = {}) {
+      const { origin, host, port } = target(input, 'tcp');
+      return new Promise((resolve, reject) => {
+        const { signal } = init;
+        const socket = netConnect({ host, port, lookup: guard.lookup, ...(signal ? { signal } : {}) });
+        const slow = setTimeout(
+          () => socket.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })),
+          Math.min(init.timeoutMs ?? options.timeoutMs, options.timeoutMs),
+        );
+        const failed = (error: Error) => {
+          clearTimeout(slow);
+          reject(mapSocketError(error, origin));
+        };
+        socket.once('error', failed);
+        socket.once('connect', () => {
+          clearTimeout(slow);
+          socket.removeListener('error', failed);
+          resolve(socket);
         });
       });
     },

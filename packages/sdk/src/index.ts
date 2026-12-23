@@ -37,6 +37,8 @@ export {
   type ActionTarget,
   type Capability,
   type CapabilityStatus,
+  type Channel,
+  type ChannelMessage,
   type Collector,
   type CollectResult,
   defineServerPlugin,

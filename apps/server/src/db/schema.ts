@@ -313,6 +313,27 @@ export const alertEvents = sqliteTable(
   (table) => [index('alert_events_ts').on(table.ts)],
 );
 
+/** Entries of the history a channel has not accepted yet; a delivered one is deleted. */
+export const alertDeliveries = sqliteTable(
+  'alert_deliveries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** The channel. */
+    instanceId: text('instance_id')
+      .notNull()
+      .references(() => pluginInstances.id, { onDelete: 'cascade' }),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => alertEvents.id, { onDelete: 'cascade' }),
+    attempts: integer('attempts').notNull(),
+    nextAttemptAt: integer('next_attempt_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('alert_deliveries_instance_event').on(table.instanceId, table.eventId),
+    index('alert_deliveries_event').on(table.eventId),
+  ],
+);
+
 /** One execution of a plugin action (ADR 0003): who ran what on which target, with progress and outcome. */
 export const actionRuns = sqliteTable(
   'action_runs',
