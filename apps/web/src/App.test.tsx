@@ -582,6 +582,163 @@ describe('onboarding', () => {
   });
 });
 
+describe('managing integrations', () => {
+  const stored = {
+    checks: [{ name: 'PVE', url: 'https://10.0.0.2:8006/', method: 'GET' }],
+    slowThresholdMs: 800,
+    allowBlockedTargets: false,
+  };
+  const plugin = (id: string, name: string, multiInstance: boolean) => ({
+    id,
+    name: { de: name, en: name },
+    description: { de: 'x', en: 'x' },
+    category: 'monitoring',
+    icon: 'activity',
+    version: '0.1.0',
+    multiInstance,
+  });
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/plugins/catalog', {
+      plugins: [plugin('uptime', 'Uptime', false), plugin('unifi-network', 'UniFi Network', true)],
+    });
+  });
+
+  it('lists every instance with its state in words, and pauses and resumes', async () => {
+    let status: 'active' | 'paused' = 'active';
+    on('GET', '/api/instances', () =>
+      json({ instances: [instance(status, status === 'active' ? 'failing' : 'idle')] }),
+    );
+    on('POST', `/api/instances/${INSTANCE_ID}/pause`, () => {
+      status = 'paused';
+      return json(instance('paused', 'idle'));
+    });
+    on('POST', `/api/instances/${INSTANCE_ID}/resume`, () => fail(409, 'INVALID_STATE'));
+    const router = renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Integrationen' }));
+    expect(await screen.findByText('Uptime · Aktiv · Abfragen schlagen fehl')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/settings/integrations');
+
+    submit('Dienste pausieren');
+    expect(await screen.findByText('Uptime · Pausiert')).toBeTruthy();
+    submit('Dienste fortsetzen');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('edits a running instance: prefilled form, immediate effect, then back to the list', async () => {
+    on('GET', '/api/instances', { instances: [instance('active', 'ok', stored)] });
+    on('PATCH', `/api/instances/${INSTANCE_ID}`, instance('active', 'ok', stored));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: true, capabilities: [] });
+    const router = renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dienste bearbeiten' })).toBeTruthy();
+    expect(screen.queryByText(/Schritt/)).toBeNull();
+    expect(((await screen.findByLabelText('URL')) as HTMLInputElement).value).toBe('https://10.0.0.2:8006/');
+    type('Name der Integration', 'Webdienste');
+    submit('Speichern und prüfen');
+
+    expect(await screen.findByText('Die Verbindung passt. Die Änderungen gelten bereits.')).toBeTruthy();
+    expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({ name: 'Webdienste', config: {} });
+    expect(screen.queryByRole('button', { name: 'Aktivieren' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Fertig' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/integrations'));
+  });
+
+  it('sends null for an optional field that was cleared, and lets a failed check be left', async () => {
+    const config = { host: 'udm.lan', port: 8443, tlsMode: 'system' };
+    const unifi = { ...instance('active', 'ok', config), pluginId: 'unifi-network' };
+    on('GET', '/api/instances', { instances: [unifi] });
+    on('PATCH', `/api/instances/${INSTANCE_ID}`, unifi);
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: false, capabilities: [] });
+    renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    fireEvent.change(await screen.findByLabelText(/^Port/), { target: { value: '' } });
+    submit('Speichern und prüfen');
+    expect(await screen.findByText(/^Die Änderungen sind gespeichert, aber die Prüfung/)).toBeTruthy();
+    expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({
+      name: 'Dienste',
+      config: { port: null },
+    });
+    expect(screen.getByRole('link', { name: 'Fertig' })).toBeTruthy();
+  });
+
+  it('continues a draft from the catalog and activates it', async () => {
+    on('GET', '/api/instances', { instances: [instance('draft', 'idle', stored)] });
+    on('PATCH', `/api/instances/${INSTANCE_ID}`, instance('draft', 'idle', stored));
+    on('POST', `/api/instances/${INSTANCE_ID}/test`, { ok: true, capabilities: [] });
+    on('POST', `/api/instances/${INSTANCE_ID}/activate`, instance('active', 'ok', stored));
+    const router = renderAt('/onboarding');
+    fireEvent.click(await screen.findByRole('link', { name: 'Integrationen verwalten' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Einrichtung von Dienste fortsetzen' }));
+    expect(await screen.findByText('Schritt 2 von 3')).toBeTruthy();
+    await screen.findByLabelText('URL');
+    submit('Speichern und prüfen');
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktivieren' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  });
+
+  it('removes a running instance only after its name was typed and the identity confirmed', async () => {
+    let gone = false;
+    let confirmed = false;
+    on('GET', '/api/instances', () => json({ instances: gone ? [] : [instance('active')] }));
+    on('POST', '/api/auth/reauth', () => {
+      confirmed = true;
+      return json({ elevatedUntil: 1 });
+    });
+    on('DELETE', `/api/instances/${INSTANCE_ID}`, () => {
+      if (!confirmed) return fail(403, 'REAUTH_REQUIRED');
+      gone = true;
+      return json({ ok: true });
+    });
+    renderAt('/settings/integrations');
+    fireEvent.click(await screen.findByRole('button', { name: 'Dienste entfernen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dienste entfernen?' });
+    const remove = within(dialog).getByRole('button', { name: 'Endgültig entfernen' }) as HTMLButtonElement;
+    expect(remove.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Zum Bestätigen „Dienste“ eintippen'), {
+      target: { value: 'Dienste' },
+    });
+    fireEvent.click(remove);
+
+    const reauth = await screen.findByRole('dialog', { name: 'Identität bestätigen' });
+    fireEvent.change(within(reauth).getByLabelText('Passwort'), { target: { value: 'pw' } });
+    fireEvent.change(within(reauth).getByLabelText('Code aus der App oder Backup-Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(within(reauth).getByRole('button', { name: 'Bestätigen' }));
+    expect(await screen.findByText('„Dienste“ wurde entfernt.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dienste entfernen' })).toBeNull();
+    expect(await screen.findByText('Noch keine Integrationen eingerichtet.')).toBeTruthy();
+  });
+
+  it('discards a draft without typing, and keeps it when the dialog is cancelled', async () => {
+    on('GET', '/api/instances', { instances: [instance('draft')] });
+    on('DELETE', `/api/instances/${INSTANCE_ID}`, () => fail(500, 'INTERNAL'));
+    renderAt('/settings/integrations');
+    fireEvent.click(await screen.findByRole('button', { name: 'Dienste entfernen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Endgültig entfernen' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    submit('Abbrechen');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.filter((c) => c.key.startsWith('DELETE'))).toHaveLength(1);
+  });
+
+  it('says so when the integration is gone, and keeps viewers out', async () => {
+    on('GET', '/api/instances', { instances: [] });
+    renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    expect(await screen.findByText('Diese Integration gibt es nicht mehr.')).toBeTruthy();
+    cleanup();
+
+    const session = signedIn('done');
+    on('GET', '/api/auth/session', { ...session, user: { ...session.user, role: 'viewer' } });
+    for (const path of ['/settings/integrations', `/settings/integrations/${INSTANCE_ID}`]) {
+      const router = renderAt(path);
+      await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+      expect(screen.queryByRole('link', { name: 'Integrationen' })).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe('passkeys', () => {
   beforeEach(() => {
     webauthn.supported = true;

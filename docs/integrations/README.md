@@ -64,11 +64,13 @@ in Welle 1.
 
 **Welle 2 – neue Integrationen** (nach Reihenfolge der SDK-Bausteine):
 
-1. `docker` (lokal voll testbar, sofort Nutzen für CT 110)
+1. `docker` (lokal voll testbar), umgesetzt in Phase 5.7
 2. `tailscale` (validiert den Cloud-/OAuth-Pfad)
 3. `fritzbox` (Kern zuerst: Internet, Gast-WLAN; Smart Home und Anrufliste als Teilmodule)
 4. `home-assistant` (braucht Stream-Collector und Options-Provider)
-5. `pihole` + `adguard-home` mit gemeinsamem `dns-filter-kit` (zuletzt, weil derzeit kein DNS-Filter läuft)
+5. ~~`pihole` + `adguard-home`~~ **entfällt** (Owner-Entscheidung 17.12.2026: Werbung blockt UniFi)
+
+Die aktuelle Reihenfolge steht im Plan der [Übergabe](../2026-12-23-handover.md) (Abschnitt 5).
 
 Aufwand gesamt: L × 4 (`uptime`, `proxmox-ve`, `fritzbox`, `home-assistant`),
 M × 5 (`proxmox-backup-server`, `cloudflare`, `unifi-network`, `docker`,
@@ -76,7 +78,8 @@ M × 5 (`proxmox-backup-server`, `cloudflare`, `unifi-network`, `docker`,
 
 Begründung: Welle 1 deckt alles ab, was die alte App heute kann. Damit ist
 der Umstieg (Phase 9) nach Welle 1 möglich, unabhängig vom Fortschritt in
-Welle 2.
+Welle 2. *Korrektur 23.12.2026:* Das gilt nur für die Integrationen. Konten, Benachrichtigungen und
+Audit-Ansicht aus v1 fehlen in v2 noch (Block B im Plan der Übergabe).
 
 ## Querschnitt: Anforderungen an das Plugin-SDK (Input für Phase 2)
 
@@ -121,7 +124,7 @@ werden sie nur behoben, wenn du das willst.
 
 ## Empfehlungen, die nur du umsetzen kannst
 
-1. **Probe-Historie vor dem Umstieg verlängern:** In der Live-`.env` auf CT 110
+1. **Probe-Historie vor dem Umstieg verlängern:** In der Live-`.env` auf CT 101
    `HISTORY_RETENTION_DAYS` z. B. auf `90` setzen und neu starten. Bei 8
    Diensten sind das ca. 2 Mio. Zeilen, für SQLite unkritisch. Ohne diese
    Änderung übernimmt v2 nur die letzte Woche.
@@ -140,7 +143,7 @@ beantwortet; die übrigen klären wir im jeweiligen Plugin-PR.
 |---|---|---|
 | Altfunktionen ohne Platz im v2-Auftrag (API-Bearer-Tokens, Host-Audit, Wochenreport) | **entfallen alle drei** | keine Migration der Tabellen `api_tokens`, `audit_runs` und der Report-Einstellungen |
 | Absicherung des Docker-Socket-Proxys auf entfernten Hosts | **LAN + Proxmox-Firewall** (Variante B in `docker.md`) | kein mTLS im MVP; v2 auf dem eigenen Host nutzt den Proxy ohne veröffentlichten Port |
-| Eingesetzter DNS-Filter | **keiner (noch)** | `pihole` und `adguard-home` bleiben im MVP, rücken aber ans Ende von Welle 2 |
+| Eingesetzter DNS-Filter | **keiner (noch)** | `pihole` und `adguard-home` bleiben im MVP, rücken aber ans Ende von Welle 2. Überholt am 17.12.2026: beide entfallen |
 | Dauerhafte WebSocket-Verbindung zu Home Assistant | **ja** | Stream-Collector läuft auch ohne Zuschauer |
 | Proxmox VE | **Einzelknoten** | Cluster-Failover bleibt im Design, Testfälle für den Einzelknoten zuerst |
 | ICMP im v2-Container | **`net.ipv4.ping_group_range` per Compose-`sysctls` erlaubt** | Variante C + A aus `uptime.md`; Wert im neuen LXC testen |

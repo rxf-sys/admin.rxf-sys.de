@@ -1,11 +1,12 @@
 # CI for the v2 rebuild (ADR 0009). The legacy ci.yml/cd.yml keep serving main until the switch-over.
+# The v2 code is merged into main as well, so its gates run there too; publishing stays v2-only.
 name: CI v2
 
 on:
   push:
-    branches: [v2]
+    branches: [v2, main]
   pull_request:
-    branches: [v2]
+    branches: [v2, main]
 
 permissions:
   contents: read
@@ -111,6 +112,9 @@ jobs:
           load: true
           tags: rxf-${{ matrix.target }}:ci
           build-args: RXF_VERSION=${{ github.sha }}
+          # The runtime stage installs OS security updates; from the layer cache they would stay as old as the
+          # cache. publish reuses the fresh layers from here, so it ships what Trivy scanned.
+          no-cache-filters: runtime
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

@@ -129,3 +129,10 @@ Plugin dokumentiert werden.
   `main`/CT 110 bleibt bis zum Umstieg unangetastet.
 - **CI:** Die heutigen Workflows laufen nur für `main`. Der v2-Branch braucht
   eigene Trigger, ohne den CD-Workflow für `main` auszulösen (Phase 4).
+
+## Nachtrag: Hosts und Umfang (23.12.2026)
+
+- **Hosts:** Die Angabe „CT 110“ für die alte App war falsch, `admin-next.rxf-sys.de` gibt es nicht. v1 läuft auf
+  CT 101, v2 auf CT 113 direkt unter `admin.rxf-sys.de`, cloudflared auf CT 110 (ADR 0009, Nachtrag „Hosts und
+  Hostname“).
+- **Pi-hole/AdGuard Home** entfallen (Owner-Entscheidung 17.12.2026, `docs/integrations/pihole-adguard.md`).

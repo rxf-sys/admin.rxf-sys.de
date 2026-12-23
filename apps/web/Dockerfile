@@ -20,7 +20,7 @@ WORKDIR /src
 COPY infrastructure-v2/caddy/go.mod infrastructure-v2/caddy/go.sum infrastructure-v2/caddy/main.go ./
 RUN go mod download && go mod verify && go build -trimpath -ldflags "-s -w" -o /out/caddy .
 
-FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 # Alpine security fixes newer than the pinned base (the image job fails on fixable HIGH/CRITICAL findings).
 # OS_UPGRADE=0 only for local builds without access to the Alpine mirrors.
 ARG OS_UPGRADE=1

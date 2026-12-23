@@ -228,7 +228,9 @@ Die Probe-Requests zielen auf einen garantiert nicht existierenden Container (Zu
 
 ## Wissen aus dem Altcode
 
-**Keine Altintegration.** `backend/app` spricht nirgends mit Docker; der einzige Treffer ist ein Kommentar in `backend/app/config.py:51` [A]. Relevante Deployment-Fakten:
+**Keine Altintegration.** `backend/app` spricht nirgends mit Docker; der einzige Treffer ist ein Kommentar in `backend/app/config.py:51` [A]. Relevante Deployment-Fakten
+(Nummern und IPs aus dem Altcode, inzwischen überholt: v1 läuft auf CT 101 mit `192.168.2.202`, cloudflared auf
+CT 110 mit `192.168.2.213`, v2 auf CT 113 mit `192.168.2.216`):
 
 - Alt-App läuft als Compose-Stack in CT 110 (`192.168.2.210`, unprivilegiertes Debian 12, `nesting=1,keyctl=1`, `firewall=1`), Docker CE + Compose-Plugin aus `download.docker.com` (`infrastructure/setup-lxc.sh:16-18`, `51-62`, `81-91`) [A].
 - Container `rxf-admin-backend` (Healthcheck alle 30 s gegen `/api/health`, `retries: 3`) und `rxf-admin-web` (Port `80:80` auf allen Interfaces), Netz `admin` (bridge), Volume `rxf-admin-data` (`infrastructure/docker-compose.yml:2-47`) [A].

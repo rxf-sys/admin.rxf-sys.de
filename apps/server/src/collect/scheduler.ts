@@ -124,9 +124,13 @@ export class Scheduler {
   }
 
   /** Loads the plugin and schedules its collectors; the first run follows right away. */
-  async start(row: InstanceRow): Promise<void> {
-    if (!this.#deps.enabled || this.#runtimes.has(row.id)) return;
-    const plugin = await this.#deps.host.load(row.pluginId);
+  async start({ id, pluginId }: InstanceRow): Promise<void> {
+    if (!this.#deps.enabled || this.#runtimes.has(id)) return;
+    const plugin = await this.#deps.host.load(pluginId);
+    // Another request may have paused, removed, changed or started it meanwhile. No await follows until the
+    // runtime is registered, so this check holds.
+    const row = this.#deps.instances.find(id);
+    if (row?.status !== 'active' || this.#runtimes.has(id)) return;
     const { config: rawConfig, secretValues } = this.#deps.instances.runtimeConfig(row);
     const config = plugin.config.schema.parse(rawConfig);
     const collectors = collectorsOf(plugin, config);

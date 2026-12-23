@@ -2,8 +2,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { defineConfig, defineServerPlugin, field, originOf, PluginHttpError, type PluginManifest } from '@rxf/sdk';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
+import { Scheduler } from '../collect/scheduler.ts';
 import { auditEvents, pluginInstances, secrets, users } from '../db/schema.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import { elevate, type SignedInClient, signedInAdmin, type TestApp, testApp } from '../test-support.ts';
@@ -164,6 +165,58 @@ describe('plugins and instances', () => {
     expect((await call('PATCH', `/api/instances/${id}`, { config: { token: 'another-secret-456' } })).statusCode).toBe(
       200,
     );
+  });
+
+  it('removes a cleared field with null, asks first when it is a target, and never drops a secret that way', async () => {
+    const { id } = await createFixture({ url: `${deviceUrl}/`, token: 'secret-token-123', note: 'hi' });
+    t.clock.now += 11 * 60_000; // elevation has expired
+    const cleared = await call('PATCH', `/api/instances/${id}`, { config: { note: null, token: null } });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json().config).toEqual({ url: `${deviceUrl}/` });
+    expect(cleared.json().secrets.token.set).toBe(true);
+    const target = await call('PATCH', `/api/instances/${id}`, { config: { url: null } });
+    expect(target.json().error).toMatchObject({ code: 'REAUTH_REQUIRED', details: { fields: ['url'] } });
+    await elevate(t, admin);
+    // The merged config is still validated, so a required field cannot be removed.
+    expect((await call('PATCH', `/api/instances/${id}`, { config: { url: null } })).json().error.code).toBe(
+      'INVALID_CONFIG',
+    );
+  });
+
+  it('refuses fields the plugin does not know and targets that are not a valid address', async () => {
+    const { id } = await createFixture();
+    // A mistyped secret name would otherwise be stored in plain text and shown to viewers.
+    const typo = await call('PATCH', `/api/instances/${id}`, { config: { Token: 'another-secret-456' } });
+    expect(typo.json().error).toMatchObject({ code: 'INVALID_CONFIG', details: { issues: [{ path: 'Token' }] } });
+    expect(typo.body).not.toContain('another-secret-456');
+    // Passes the schema (a string), but no URL parser accepts it.
+    const target = await call('PATCH', `/api/instances/${id}`, { config: { url: 'http://192.168.2.300/' } });
+    expect(target.json().error.code).toBe('INVALID_CONFIG');
+    expect((await call('GET', `/api/instances/${id}`)).json().config).toEqual({ url: `${deviceUrl}/` });
+  });
+
+  it('audits only what really changed, even when collectors cannot restart', async () => {
+    const { id } = await createFixture();
+    await call('POST', `/api/instances/${id}/activate`);
+    const restart = vi.spyOn(Scheduler.prototype, 'restart').mockRejectedValue(new Error('boom'));
+    try {
+      const saved = await call('PATCH', `/api/instances/${id}`, {
+        name: 'Device',
+        config: { url: `${deviceUrl}/`, token: '', note: 'new' },
+      });
+      expect(saved.statusCode).toBe(200);
+      expect(restart).toHaveBeenCalled();
+    } finally {
+      restart.mockRestore();
+    }
+    await call('PATCH', `/api/instances/${id}`, { name: 'Other', config: { token: 'another-secret-456' } });
+    const changed = t.database.db
+      .select()
+      .from(auditEvents)
+      .all()
+      .filter((e) => e.event === 'instance.updated')
+      .map((e) => JSON.parse(e.detailsJson).changed);
+    expect(changed).toEqual([['note'], ['name', 'token']]);
   });
 
   it('tests with the decrypted secret, activates only after a passing test, pauses and resumes', async () => {

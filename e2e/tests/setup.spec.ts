@@ -102,7 +102,9 @@ test('onboarding: uptime check against the server itself; an empty board loads n
   expect(pluginScripts.every((path) => path.includes('/plugin-uptime-'))).toBe(true);
 });
 
-test('actions: an admin enables "check now" behind a re-authentication and runs it', async ({ page }) => {
+test('actions, then managing the integration: enable, run, edit, pause, resume, and the remove dialog', async ({
+  page,
+}) => {
   await signIn(page);
   await expect(page.getByText('1 von 1 erreichbar')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Aktionen' }).click();
@@ -121,4 +123,37 @@ test('actions: an admin enables "check now" behind a re-authentication and runs 
 
   await page.getByRole('button', { name: 'Dashboard-API jetzt prüfen' }).click();
   await expect(page.getByRole('status').filter({ hasText: /HTTP 200, \d+ ms/ })).toBeVisible({ timeout: 15_000 });
+
+  // The same session goes on, because every sign-in and re-authentication uses up one of ten backup codes.
+  await page.getByRole('link', { name: 'Integrationen', exact: true }).click();
+  await expect(page.getByText('Uptime · Aktiv')).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'integrations');
+
+  await page.getByRole('link', { name: 'Uptime bearbeiten' }).click();
+  await expect(page.getByLabel('URL', { exact: true })).toHaveValue(`http://127.0.0.1:${API_PORT}/api/healthz`);
+  await expectAccessible(page);
+  await shootAllVariants(page, 'integration-edit');
+  await page.getByLabel('Name der Integration').fill('Dienste');
+  await page.getByRole('button', { name: 'Speichern und prüfen' }).click();
+  await expect(page.getByText('Die Änderungen gelten bereits.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Fertig' }).click();
+
+  await page.getByRole('button', { name: 'Dienste pausieren' }).click();
+  await expect(page.getByText('Uptime · Pausiert')).toBeVisible();
+  await page.getByRole('button', { name: 'Dienste fortsetzen' }).click();
+  await expect(page.getByText('Uptime · Aktiv')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Dienste entfernen' }).click();
+  const remove = page.getByRole('dialog', { name: 'Dienste entfernen?' });
+  await expect(remove.getByRole('button', { name: 'Endgültig entfernen' })).toBeDisabled();
+  await remove.getByLabel('Zum Bestätigen „Dienste“ eintippen').fill('Dienste');
+  await expectAccessible(page);
+  await shootAllVariants(page, 'integration-remove');
+  await expect(remove.getByRole('button', { name: 'Endgültig entfernen' })).toBeEnabled();
+  // The other projects sign in to a dashboard with this instance, so it stays.
+  await remove.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(remove).toBeHidden();
+  await expect(page.getByText('Uptime · Aktiv')).toBeVisible();
 });
