@@ -1509,30 +1509,30 @@ describe('actions', () => {
   });
 });
 
+const wipe = {
+  id: 'box.wipe',
+  label: { de: 'Zurücksetzen', en: 'Reset' },
+  description: { de: 'Setzt das Gerät zurück.', en: 'Resets the device.' },
+  risk: 'high' as const,
+  role: 'admin' as const,
+  cutsAccess: true,
+  target: 'Service' as const,
+  enabled: true,
+};
+
+function Trigger({ onDone }: { onDone: (run: unknown) => void }) {
+  const access = useActionAccess();
+  return (
+    <button
+      type="button"
+      onClick={async () => onDone(await access.run(INSTANCE_ID, wipe, { entityId: 7, name: 'NAS' }))}
+    >
+      start
+    </button>
+  );
+}
+
 describe('action dialog for risky actions', () => {
-  const wipe = {
-    id: 'box.wipe',
-    label: { de: 'Zurücksetzen', en: 'Reset' },
-    description: { de: 'Setzt das Gerät zurück.', en: 'Resets the device.' },
-    risk: 'high' as const,
-    role: 'admin' as const,
-    cutsAccess: true,
-    target: 'Service' as const,
-    enabled: true,
-  };
-
-  function Trigger({ onDone }: { onDone: (run: unknown) => void }) {
-    const access = useActionAccess();
-    return (
-      <button
-        type="button"
-        onClick={async () => onDone(await access.run(INSTANCE_ID, wipe, { entityId: 7, name: 'NAS' }))}
-      >
-        start
-      </button>
-    );
-  }
-
   function renderTrigger() {
     const done = vi.fn();
     render(
