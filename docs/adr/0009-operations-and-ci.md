@@ -189,3 +189,17 @@ nennt:
   - v1 und v2 teilen sich RAM, Platte und Docker-Daemon. Die Trennung per eigenem LXC (ADR 0001 §6) entfällt.
   - Der CD-Workflow für v1 muss vor dem Tausch aus, sonst startet er v1 wieder.
   - Passkeys gibt es erst nach dem Tausch, weil die RP-ID `admin.rxf-sys.de` bis dahin zu v1 führt.
+
+## Nachtrag: Updates und geplanter Neubau (D10, 23.12.2026)
+
+- **Dependabot** öffnet PRs nach `v2` (`target-branch`), mit 7 Tagen Wartezeit nach jeder Veröffentlichung.
+  Mergen tut der Owner, die Gates sind dieselben wie bei jedem PR. Sicherheits-PRs von Dependabot gehen immer an
+  `main`; für v2 decken osv-scanner und Trivy diesen Fall ab.
+- **Neubau:** `rebuild-v2.yml` startet montags `ci-v2.yml` auf `v2` per `workflow_dispatch` und wartet auf das
+  Ergebnis. Ein eigener Build-Job im geplanten Lauf ginge nicht: Er liefe auf `main`, und `deploy.sh` nimmt nur
+  Images mit der Signatur von `ci-v2.yml` auf `v2` an. Der wöchentliche Lauf findet nebenbei neue Lücken in
+  unveränderten Abhängigkeiten.
+- **Standardbranch:** GitHub liest `dependabot.yml` und geplante Workflows nur von `main`. Änderungen daran wirken
+  erst nach dem nächsten Merge von `v2` nach `main`.
+- **Tags:** Ein Neubau verschiebt auch `sha-<commit>`. Eindeutig ist nur der Digest, und nur den nutzt `deploy.sh`.
+- Nach 60 Tagen ohne Aktivität schaltet GitHub geplante Workflows in öffentlichen Repos ab.

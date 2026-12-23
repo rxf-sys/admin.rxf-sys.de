@@ -2,7 +2,9 @@
 # Web image (ADR 0009): Caddy serves the built app and proxies /api; non-root, read-only root file system.
 
 # The build base can be swapped for a local one (e.g. behind a proxy); the runtime base is always the pinned one.
-ARG BUILD_IMAGE=node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11
+# Node is pinned in a FROM line: Dependabot does not update versions in ARG.
+ARG BUILD_IMAGE=node-base
+FROM node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node-base
 
 FROM ${BUILD_IMAGE} AS build
 WORKDIR /repo

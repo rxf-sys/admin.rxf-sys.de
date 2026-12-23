@@ -122,5 +122,19 @@ CSS-Übergänge; `motion` lädt mit dem ersten Chunk, der es braucht
 | Node 26 (Image) | Laufzeit `server` | MIT |
 | iputils-ping (Debian-Paket im Server-Image) | Ping-Checks des Uptime-Plugins, ohne setuid über ICMP-Datagram-Sockets (Owner-Entscheidung 19.11.2026) | GPL-2.0-or-later / BSD-3-Clause |
 
-Alle GitHub Actions werden auf Commit-SHA gepinnt und über Dependabot
-aktualisiert.
+Alle GitHub Actions werden auf Commit-SHA gepinnt.
+
+## Updates
+
+Dependabot (`.github/dependabot.yml`) schlägt Updates als PR nach `v2` vor, frühestens 7 Tage nach einer
+Veröffentlichung:
+
+| Was | Takt | Bündelung |
+|---|---|---|
+| npm-Pakete des Workspace | wöchentlich | Minor und Patch zusammen, jede Major-Version einzeln |
+| Go-Module für Caddy | wöchentlich | zusammen |
+| Basis-Images (Node, Go, Caddy) | wöchentlich | zusammen |
+| GitHub Actions | monatlich | zusammen |
+
+Von Hand bleiben: Node-Major (Image, `.nvmrc`, `@types/node`), die pnpm-Version (`packageManager`), `overrides`
+in `pnpm-workspace.yaml` und die Binaries, die `docs/OPERATIONS.md` nennt (cosign auf dem LXC).
