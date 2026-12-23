@@ -25,6 +25,9 @@ Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ CT 101 :80 (nach de
 
 - **Images:** `ghcr.io/rxf-sys/admin-v2-server` und `ghcr.io/rxf-sys/admin-v2-web`.
   - Gebaut werden sie von `ci-v2.yml` bei jedem Push auf `v2`, getaggt als `staging` und `sha-<commit>`.
+  - Montags gegen 02:23 UTC baut `rebuild-v2.yml` sie neu, damit Sicherheitsupdates der Basis-Images auch ohne Push
+    ankommen. Der Server startet dann beim nächsten Deploy einmal neu. Schlägt der Lauf fehl, meldet GitHub das per
+    Mail.
   - cosign signiert sie ohne Schlüssel, gebunden an diesen Workflow.
 - **Pull-Deploy (ADR 0009, Option B):** Ein systemd-Timer im LXC ruft alle 2 min
   `infrastructure-v2/deploy.sh` auf. Das Skript arbeitet diese Schritte ab:

@@ -2,7 +2,9 @@
 # Server image (ADR 0009): built from the repository root, runs as UID 10001 on a read-only root file system.
 
 # The build base can be swapped for a local one (e.g. behind a proxy); the runtime base is always the pinned one.
-ARG BUILD_IMAGE=node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11
+# Node is pinned once, in a FROM line: Dependabot does not update versions in ARG.
+ARG BUILD_IMAGE=node-base
+FROM node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node-base
 
 FROM ${BUILD_IMAGE} AS build
 # No compiler needed: better-sqlite3 ships prebuilt N-API binaries for linux-x64 and linux-arm64.
@@ -15,7 +17,7 @@ RUN pnpm exec tsc -b
 # A self-contained copy of the server with production dependencies only; workspace packages arrive with dist/.
 RUN pnpm --filter @rxf/server deploy --prod --legacy /out
 
-FROM node:26.12.0-trixie-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS runtime
+FROM node-base AS runtime
 # Debian security fixes newer than the pinned base (the image job fails on fixable HIGH/CRITICAL findings),
 # plus iputils-ping for uptime ping checks (owner decision 19.11.2026). Ping runs unprivileged through ICMP
 # datagram sockets (net.ipv4.ping_group_range in compose.yaml), so the setuid bit is removed.
