@@ -20,6 +20,7 @@ import type { MasterKey } from '../crypto/master-key.ts';
 import type { Db } from '../db/database.ts';
 import { userPasswords, users, userTotp, userWebauthnCredentials } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { readSettings } from '../settings.ts';
 import { registerAccountRoutes } from './accounts.ts';
 import { registerPasskeyRoutes } from './passkeys.ts';
 import { checkPassword, hashPassword, verifyPassword } from './passwords.ts';
@@ -119,6 +120,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     async (request) => {
       const session = request.session;
       if (!session) return { authenticated: false as const, setupOpen: isSetupOpen(db) };
+      const { name, timeZone } = readSettings(db);
       return {
         authenticated: true as const,
         user: { id: session.userId, username: session.username, role: session.role },
@@ -129,6 +131,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
             : ('setup_required' as const),
         csrfToken: session.csrfToken,
         elevatedUntil: session.elevatedUntil,
+        instance: { name, timeZone },
       };
     },
   );

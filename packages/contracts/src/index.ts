@@ -92,6 +92,13 @@ export {
 } from './plugins.ts';
 export { queryKeys } from './query-keys.ts';
 export {
+  type InstanceSettings,
+  instanceSettings,
+  instanceSettingsRequest,
+  isTimeZone,
+  retentionLimits,
+} from './settings.ts';
+export {
   type InstanceHealth,
   instanceHealth,
   type StreamEventData,

@@ -1,4 +1,5 @@
 import { Link, Outlet } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { useLogout } from '../auth/pages.tsx';
 import { t } from '../i18n.ts';
 import { LiveProvider } from '../live.ts';
@@ -7,15 +8,21 @@ import ui from '../ui/ui.module.css';
 import { ActionsProvider } from './actions.tsx';
 import styles from './app.module.css';
 
-export function AppLayout({ username, isAdmin }: { username: string; isAdmin: boolean }) {
+export function AppLayout({ name, username, isAdmin }: { name: string; username: string; isAdmin: boolean }) {
   const logout = useLogout();
+  useEffect(() => {
+    document.title = name;
+    return () => {
+      document.title = t('app.name');
+    };
+  }, [name]);
   return (
     <LiveProvider>
       <ReauthProvider>
         <ActionsProvider>
           <div className={styles.shell}>
             <header className={styles.top}>
-              <span className={styles.brand}>{t('app.name')}</span>
+              <span className={styles.brand}>{name}</span>
               <nav aria-label={t('nav.main')} className={styles.nav}>
                 <Link to="/" className={styles.navLink} activeOptions={{ exact: true }}>
                   {t('nav.overview')}
@@ -33,6 +40,11 @@ export function AppLayout({ username, isAdmin }: { username: string; isAdmin: bo
                 {isAdmin ? (
                   <Link to="/settings/audit" className={styles.navLink}>
                     {t('nav.audit')}
+                  </Link>
+                ) : null}
+                {isAdmin ? (
+                  <Link to="/settings/instance" className={styles.navLink}>
+                    {t('nav.instance')}
                   </Link>
                 ) : null}
                 <Link to="/settings/security" className={styles.navLink}>

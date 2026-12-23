@@ -19,6 +19,7 @@ import { PluginHost } from './plugins/host.ts';
 import { InstanceStore } from './plugins/instances.ts';
 import { registerPluginRoutes } from './plugins/routes.ts';
 import { pluginRegistry, type RegisteredPlugin } from './plugins.generated.ts';
+import { registerSettingsRoutes } from './settings.ts';
 import { EventBus } from './stream/bus.ts';
 import { registerStreamRoutes } from './stream/routes.ts';
 
@@ -113,6 +114,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     await runner.stopAll();
   });
   registerAuditRoutes(app, { db, now });
+  registerSettingsRoutes(app, { db, now });
   registerDataRoutes(app, { database: options.database, entities, now });
   registerStreamRoutes(app, {
     db,

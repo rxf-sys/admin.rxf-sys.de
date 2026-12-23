@@ -25,6 +25,8 @@ export const sessionResponse = z.union([
     mfa: mfaState,
     csrfToken: z.string(),
     elevatedUntil: z.nullable(z.number()),
+    /** What the shell shows to every role; the full settings are for admins (`/api/settings`). */
+    instance: z.object({ name: z.string(), timeZone: z.nullable(z.string()) }),
   }),
 ]);
 

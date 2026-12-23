@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { recordAudit } from '../audit.ts';
 import type { DatabaseHandle } from '../db/database.ts';
-import { RETENTION } from './metrics.ts';
+import { type Retention, readRetention } from './metrics.ts';
 
 const FIVE_MIN = 5 * 60_000;
 const HOUR = 60 * 60_000;
@@ -68,15 +68,15 @@ function addTo(buckets: Map<number, Bucket>, bucket: number, value: number): voi
 }
 
 /** Raw values inside the raw retention plus 5-minute and hourly buckets, like the core's own tiers. */
-function tiers(values: readonly [ts: number, value: number][], now: number) {
-  const raw = values.filter(([ts]) => ts >= now - RETENTION.rawMs);
+function tiers(values: readonly [ts: number, value: number][], now: number, retention: Retention) {
+  const raw = values.filter(([ts]) => ts >= now - retention.rawMs);
   const fiveMin = new Map<number, Bucket>();
   const hour = new Map<number, Bucket>();
   for (const [ts, value] of values) {
     const five = Math.floor(ts / FIVE_MIN) * FIVE_MIN;
-    if (five >= now - RETENTION.fiveMinMs) addTo(fiveMin, five, value);
+    if (five >= now - retention.fiveMinMs) addTo(fiveMin, five, value);
     const h = Math.floor(ts / HOUR) * HOUR;
-    if (h >= now - RETENTION.hourMs) addTo(hour, h, value);
+    if (h >= now - retention.hourMs) addTo(hour, h, value);
   }
   return { raw, fiveMin, hour };
 }
@@ -177,12 +177,13 @@ export function importV1Uptime(
     const write = (entityId: number, name: string, unit: string, values: [number, number][]) => {
       const seriesId =
         seriesOf.get(entityId, name)?.id ?? (insertSeries.get(entityId, name, unit) as { id: number }).id;
-      const { raw, fiveMin, hour } = tiers(values, options.now);
+      const { raw, fiveMin, hour } = tiers(values, options.now, retention);
       for (const [ts, value] of raw) insertRaw.run(seriesId, ts, value);
       for (const [bucket, b] of fiveMin) insert5m.run(seriesId, bucket, b.sum / b.count, b.min, b.max, b.count);
       for (const [bucket, b] of hour) insert1h.run(seriesId, bucket, b.sum / b.count, b.min, b.max, b.count);
     };
 
+    const retention = readRetention(handle.db);
     const reports: ServiceReport[] = [];
     const run = () => {
       for (const service of services) {

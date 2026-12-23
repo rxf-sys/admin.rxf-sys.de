@@ -19,6 +19,12 @@ export const auditEvents = sqliteTable(
   (table) => [index('audit_events_ts').on(table.ts), index('audit_events_event_ts').on(table.event, table.ts)],
 );
 
+/** Settings of the whole instance (ADR 0004); a missing key means the default. Never secrets. */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  valueJson: text('value_json').notNull(),
+});
+
 /** Accounts (ADR 0005). `role` is checked on the server only; `status` disables without deleting. */
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),

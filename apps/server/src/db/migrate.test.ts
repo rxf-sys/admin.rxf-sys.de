@@ -73,6 +73,7 @@ describe('migrateDatabase', () => {
         '0004_passkeys',
         '0005_actions',
         '0006_tls_pins',
+        '0007_settings',
       ],
       backupFile: null,
     });
@@ -89,6 +90,7 @@ describe('migrateDatabase', () => {
       'plugin_instances',
       'secrets',
       'sessions',
+      'settings',
       'setup_state',
       'user_backup_codes',
       'user_passwords',
@@ -144,6 +146,7 @@ describe('migrateDatabase', () => {
       '0004_passkeys',
       '0005_actions',
       '0006_tls_pins',
+      '0007_settings',
     ]);
     const sql = (name: string) =>
       (handle.sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(name) as { sql: string }).sql;
