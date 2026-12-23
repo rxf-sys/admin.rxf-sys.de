@@ -81,8 +81,9 @@ cd frontend && npm ci && npm run dev
 
 ## Deployment Altcode (Proxmox LXC CT 101, 192.168.2.202)
 
-v2 läuft auf CT 113 (192.168.2.216) unter `admin.rxf-sys.de`, cloudflared auf CT 110 (192.168.2.213);
-Betrieb siehe `docs/OPERATIONS.md`.
+v2 zieht auf demselben LXC ein: zuerst parallel auf `127.0.0.1:8081`, nach dem Tausch auf Port 80.
+`admin.rxf-sys.de` zeigt bis dahin auf v1. cloudflared läuft auf CT 110 (192.168.2.213); Betrieb siehe
+`docs/OPERATIONS.md`.
 
 ```bash
 # Einmalig: LXC aufsetzen (vom Proxmox Host)

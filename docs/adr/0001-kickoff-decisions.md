@@ -133,6 +133,10 @@ Plugin dokumentiert werden.
 ## Nachtrag: Hosts und Umfang (23.12.2026)
 
 - **Hosts:** Die Angabe „CT 110“ für die alte App war falsch, `admin-next.rxf-sys.de` gibt es nicht. v1 läuft auf
-  CT 101, v2 auf CT 113 direkt unter `admin.rxf-sys.de`, cloudflared auf CT 110 (ADR 0009, Nachtrag „Hosts und
-  Hostname“).
+  CT 101, cloudflared auf CT 110. v2 bekommt keinen eigenen LXC, sondern ersetzt v1 auf CT 101
+  (Owner-Entscheidung 23.12.2026, ADR 0009, Nachtrag „v2 zieht auf CT 101 ein“).
+- **Keine Übernahme der v1-Konfiguration (§6):** Der Owner legt die fünf Integrationen einmal von Hand an
+  (Entscheidung 23.12.2026). v2 braucht neue Token-Rechte und bestätigte Zertifikate, die v1 nicht kennt; ein
+  Importkommando für ENV und `app_settings` würde kaum Arbeit sparen. Die Probe-Historie übernimmt weiterhin
+  `rxf import v1-uptime`.
 - **Pi-hole/AdGuard Home** entfallen (Owner-Entscheidung 17.12.2026, `docs/integrations/pihole-adguard.md`).

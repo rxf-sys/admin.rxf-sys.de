@@ -174,3 +174,18 @@ Owner-Entscheidung 19.11.2026:
   veröffentlicht damit genau das, was Trivy geprüft hat. Die Build-Stages bleiben im Cache.
 - **Gates auf `main`:** `ci-v2.yml` läuft seit dem 25.11.2026 auch auf `main`, weil der v2-Code dort ebenfalls
   liegt. Images veröffentlicht nur ein Push auf `v2`.
+
+## Nachtrag: v2 zieht auf CT 101 ein (23.12.2026)
+
+Owner-Entscheidung 23.12.2026. Sie ersetzt den Nachtrag „Hosts und Hostname“ vom 19.11.2026, soweit er CT 113
+nennt:
+
+- **Host:** v2 läuft auf CT 101 (192.168.2.202) und ersetzt dort v1. Ein eigener LXC entfällt.
+- **Parallelbetrieb:** Beide Stacks laufen eine Zeit lang nebeneinander. v1 behält Port 80 und den öffentlichen
+  Hostnamen, v2 lauscht auf `127.0.0.1:8081` (`RXF_WEB_LISTEN`) und ist nur per SSH-Tunnel erreichbar.
+- **Tausch:** v1 stoppen, v2 auf Port 80 legen. Der Cloudflare-Tunnel bleibt unverändert; der Weg zurück sind
+  dieselben Schritte rückwärts (`docs/OPERATIONS.md`, Schritt 6).
+- **Folgen:**
+  - v1 und v2 teilen sich RAM, Platte und Docker-Daemon. Die Trennung per eigenem LXC (ADR 0001 §6) entfällt.
+  - Der CD-Workflow für v1 muss vor dem Tausch aus, sonst startet er v1 wieder.
+  - Passkeys gibt es erst nach dem Tausch, weil die RP-ID `admin.rxf-sys.de` bis dahin zu v1 führt.

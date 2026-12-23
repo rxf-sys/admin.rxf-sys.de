@@ -1,20 +1,24 @@
 # Betrieb v2 (Staging und später Produktion)
 
-Gilt für den v2-Neubau auf eigenem LXC (ADR 0001, 0009).
+v2 ersetzt v1 auf demselben LXC, CT 101 (Owner-Entscheidung 23.12.2026, ADR 0009).
 
-| Rolle | CT | IP |
-|---|---|---|
-| v2 (dieser Stack) | 113 | 192.168.2.216 |
-| v1 (Altcode, `infrastructure/`) | 101 | 192.168.2.202 |
-| cloudflared | 110 | 192.168.2.213 |
+| Rolle | CT | IP | Port |
+|---|---|---|---|
+| v1 (Altcode, `infrastructure/`) | 101 | 192.168.2.202 | 80, bis zum Tausch |
+| v2 (dieser Stack) | 101 | 192.168.2.202 | 127.0.0.1:8081, nach dem Tausch 80 |
+| cloudflared | 110 | 192.168.2.213 | – |
 
-Öffentlicher Hostname von v2: `admin.rxf-sys.de` (Owner-Entscheidung 19.11.2026). v1 bleibt im LAN unter
-`http://192.168.2.202` erreichbar, bis es abgebaut wird.
+Der Weg dorthin hat zwei Abschnitte:
+
+1. **Parallelbetrieb:** `admin.rxf-sys.de` zeigt weiter auf v1. v2 läuft daneben und ist nur per SSH-Tunnel
+   erreichbar.
+2. **Tausch (Schritt 6):** v1 wird gestoppt, v2 übernimmt Port 80. Am Cloudflare-Tunnel ändert sich nichts,
+   weil IP und Port gleich bleiben.
 
 ## Überblick
 
 ```text
-Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ v2-LXC (CT 113) :80 ─▶ web (Caddy, :8080) ─▶ server (Node, :3000)
+Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ CT 101 :80 (nach dem Tausch) ─▶ web (Caddy, :8080) ─▶ server (Node, :3000)
                                                                      │                        │
                                                         Frontend, Header, /api              /data (Volume)
 ```
@@ -42,14 +46,19 @@ Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ v2-LXC (CT 113) :80
 
 ### 1. LXC und Werkzeuge
 
-CT 113 nach ADR 0009 anlegen (IP 192.168.2.216):
+CT 101 gibt es schon, Docker läuft dort für v1. Vorher auf dem Proxmox-Host einen Snapshot oder ein Backup
+anlegen und im LXC den Platz prüfen:
 
-- Debian 13, unprivilegiert, `nesting=1,keyctl=1`, `firewall=1`
-- 2 Kerne, 1 GB RAM, 16 GB Disk
+```bash
+free -m && df -h / && docker version --format '{{.Server.Version}}' && docker compose version
+```
 
-Darin installieren:
+v2 braucht neben v1 bis zu 448 MB RAM (Limits in `compose.yaml`) und Platz für Images, Datenbank und
+Sicherungen. `setup-lxc.sh` hat den LXC mit 1 GB RAM und 8 GB Disk angelegt. Für den Parallelbetrieb sind 2 GB
+RAM und 16 GB Disk eine sichere Wahl (Annahme, nicht gemessen).
 
-- **Docker CE mit Compose-Plugin** nach <https://docs.docker.com/engine/install/debian/>.
+Zusätzlich installieren:
+
 - **cosign:** das Binary aus den Releases von <https://github.com/sigstore/cosign/releases> (z. B.
   `cosign-linux-amd64`), geprüft gegen die `cosign_checksums.txt` desselben Releases:
 
@@ -68,11 +77,15 @@ Darin installieren:
 git clone --branch v2 https://github.com/rxf-sys/admin.rxf-sys.de.git /opt/rxf-admin-v2
 cd /opt/rxf-admin-v2/infrastructure-v2
 ./install.sh               # legt .env an, installiert und startet den Timer
-nano .env                  # prüfen: RXF_CLOUDFLARED_IP=192.168.2.213 (CT 110)
+nano .env                  # prüfen: RXF_CLOUDFLARED_IP=192.168.2.213 (CT 110), RXF_WEB_LISTEN=127.0.0.1:8081
 ```
 
 `RXF_CLOUDFLARED_IP` ist wichtig: Nur von dieser Adresse glaubt Caddy den Header `CF-Connecting-IP`
 (Client-IP für Drossel und Audit, ADR 0005). Anfragen anderer Hosts zählen mit ihrer Socket-Adresse.
+
+`RXF_WEB_LISTEN` hält v2 von Port 80 fern, solange v1 ihn belegt. Beide Stacks sind sonst getrennt: eigene
+Container, Netze, Volumes (`rxf-admin-data` und `rxf-admin-v2-data`) und Verzeichnisse (`/opt/rxf-admin` und
+`/opt/rxf-admin-v2`).
 
 ### 3. Zugriff auf GHCR
 
@@ -101,25 +114,43 @@ Danach steht der Setup-Code im Log des Servers:
 docker compose logs server | grep "Setup code"
 ```
 
-Unter `https://admin.rxf-sys.de` (nach Schritt 5) oder vorher per SSH-Tunnel unter `http://localhost:8080` (siehe Schritt 5) den Code eingeben, das Admin-Konto anlegen und den zweiten Faktor
+Per SSH-Tunnel (Schritt 5) unter `http://localhost:8080` den Code eingeben, das Admin-Konto anlegen und den zweiten Faktor
 einrichten. Jeder Neustart ohne Admin erzeugt einen neuen Code.
 
-### 5. Tunnel
+### 5. Zugriff im Parallelbetrieb
 
-In Cloudflare Zero Trust beim Tunnel von CT 110 den Public Hostname `admin.rxf-sys.de` von v1
-(`http://192.168.2.202:80`) auf v2 umstellen: `http://192.168.2.216:80`. Einen Port nach außen gibt es
-nicht.
+Auf dem eigenen Rechner einen SSH-Tunnel öffnen und offen lassen, dann `http://localhost:8080` aufrufen:
 
-Ab diesem Moment ist v1 nur noch im LAN erreichbar. Vor dem Umstellen prüfen, ob v2 im LAN läuft
-(`curl -s http://192.168.2.216/api/healthz`) und das Admin-Konto eingerichtet ist. Zurück geht es, indem
-man den Hostname wieder auf `http://192.168.2.202:80` setzt.
+```bash
+ssh -L 8080:127.0.0.1:8081 root@192.168.2.202
+```
 
-Hinweis zum LAN-Zugriff: Über `http://192.168.2.216` setzt der Browser das Sitzungs-Cookie
-(`__Host-`, `Secure`) nicht, weil die Verbindung nicht HTTPS ist. Die Ersteinrichtung geht deshalb nur
-über `https://admin.rxf-sys.de` oder über `http://localhost` per SSH-Tunnel
-(`ssh -L 8080:127.0.0.1:80 root@192.168.2.216`, dann `http://localhost:8080`). Passkeys lassen sich
-nur unter `https://admin.rxf-sys.de` einrichten und nutzen (`RXF_PUBLIC_ORIGIN`), über den Tunnel geht
-die Einrichtung mit TOTP.
+- Direkt über die LAN-Adresse geht es nicht: v2 lauscht nur auf Loopback, und ohne HTTPS würde der Browser das
+  Sitzungs-Cookie (`__Host-`, `Secure`) ablehnen.
+- Passkeys gehen erst nach dem Tausch, weil sie an `admin.rxf-sys.de` gebunden sind (`RXF_PUBLIC_ORIGIN`). Bis
+  dahin den zweiten Faktor mit TOTP einrichten.
+
+### 6. Tausch: v2 ersetzt v1
+
+Erst wenn Block B im Übergabeplan fertig ist, v2 an den echten Geräten geprüft und die Probe-Historie übernommen
+ist (Abschnitt unten).
+
+1. Auf GitHub unter Actions den Workflow **CD** deaktivieren. Sonst startet der nächste grüne CI-Lauf auf
+   `main` v1 wieder.
+2. Auf dem Proxmox-Host CT 101 sichern (vzdump).
+3. v1 stoppen. Volume und Images bleiben für den Rückweg erhalten:
+   ```bash
+   cd /opt/rxf-admin/infrastructure && docker compose stop
+   ```
+4. In `/opt/rxf-admin-v2/infrastructure-v2/.env` `RXF_WEB_LISTEN=80` setzen und v2 neu starten:
+   ```bash
+   cd /opt/rxf-admin-v2/infrastructure-v2 && docker compose up -d --wait
+   ```
+5. `curl -s http://192.168.2.202/api/healthz` prüfen, dann `https://admin.rxf-sys.de` öffnen und anmelden. Der
+   Public Hostname im Tunnel zeigt schon auf `http://192.168.2.202:80`. Jetzt lassen sich Passkeys einrichten.
+
+**Zurück zu v1:** `RXF_WEB_LISTEN=127.0.0.1:8081` setzen, v2 mit `docker compose up -d --wait` neu starten, dann
+in `/opt/rxf-admin/infrastructure` `docker compose start`.
 
 ## Laufender Betrieb
 
@@ -147,9 +178,13 @@ dessen URL der internen URL des v1-Dienstes entspricht (Owner-Entscheidung 19.11
 nicht mehr kennt, und die v1-Störungen werden verworfen.
 
 1. In v2 die Uptime-Instanz mit den HTTP-Checks anlegen, aktivieren und den ersten Lauf abwarten.
-2. Auf CT 101 eine konsistente Kopie der v1-Datenbank ziehen:
-   `docker exec rxf-admin-backend python -c "import sqlite3; sqlite3.connect('/data/rxf-admin.db').backup(sqlite3.connect('/data/v1-export.db'))"`
-3. Die Kopie nach CT 113 bringen und in den Container legen:
+2. Eine konsistente Kopie der v1-Datenbank ziehen und aus dem Container holen (alles auf CT 101):
+   ```bash
+   docker exec rxf-admin-backend python -c "import sqlite3; sqlite3.connect('/data/rxf-admin.db').backup(sqlite3.connect('/data/v1-export.db'))"
+   cd /opt/rxf-admin-v2/infrastructure-v2
+   docker cp rxf-admin-backend:/data/v1-export.db ./v1-export.db
+   ```
+3. Die Kopie in den v2-Container legen:
    `docker compose cp v1-export.db server:/data/v1-export.db`
 4. Probelauf, dann Import (in `/opt/rxf-admin-v2/infrastructure-v2`):
    ```bash
@@ -158,7 +193,7 @@ nicht mehr kennt, und die v1-Störungen werden verworfen.
    ```
    Bei mehreren Uptime-Instanzen `--instance <id>` angeben. Übernommen werden nur Werte vor dem ersten
    v2-Wert eines Checks; ein zweiter Lauf ändert nichts.
-5. Die Kopie auf beiden Hosts löschen: Sie enthält auch v1-Konten und deren TOTP-Secrets. Der Import liest
+5. Alle drei Kopien löschen (v1-Container, `infrastructure-v2/`, v2-Container): Sie enthält auch v1-Konten und deren TOTP-Secrets. Der Import liest
    davon nichts, er öffnet die Datei nur lesend und liest nur `custom_services` und `probe_history`.
 
 v1 hebt die Historie standardmäßig nur 7 Tage auf. Wer mehr übernehmen will, setzt in v1 vorher
