@@ -163,3 +163,14 @@ Owner-Entscheidung 19.11.2026:
   Schritt 5). Der Weg zurück auf v1 ist dieselbe Einstellung in umgekehrter Richtung.
 - **Folge für Passkeys (ADR 0005):** Die RP-ID ist von Anfang an `admin.rxf-sys.de`. Die geplante
   Neuregistrierung nach einem Domainwechsel entfällt.
+
+## Nachtrag: Sicherheitsupdates und Layer-Cache (23.12.2026)
+
+- **Befund:** `apk upgrade` und `apt-get upgrade` in den Images kamen aus dem GitHub-Actions-Cache. Neue
+  Sicherheitsupdates der Distribution landeten deshalb nie im Image, bis Trivy den Job rot färbte
+  (CVE-2026-124747 in busybox, 22.12.2026).
+- **Lösung:** Die letzte Stage beider Dockerfiles heißt `runtime`, der Job `image` baut sie mit
+  `no-cache-filters: runtime` immer neu. `publish` nimmt die frischen Schichten aus dem Cache desselben Laufs und
+  veröffentlicht damit genau das, was Trivy geprüft hat. Die Build-Stages bleiben im Cache.
+- **Gates auf `main`:** `ci-v2.yml` läuft seit dem 25.11.2026 auch auf `main`, weil der v2-Code dort ebenfalls
+  liegt. Images veröffentlicht nur ein Push auf `v2`.

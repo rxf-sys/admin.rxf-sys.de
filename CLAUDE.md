@@ -130,8 +130,7 @@ und reaktiviert nebenbei einen ggf. deaktivierten Account.
 
 Die frühere v1-Roadmap (i18n, Onboarding-Wizard) ist im v2-Neubau aufgegangen:
 v2 hat ein typisiertes i18n-Paket (`packages/i18n`) und einen Onboarding-Wizard.
-Offene v2-Phasen: 5 Integrationen (PVE, PBS, Cloudflare, UniFi, danach neue),
-6 Board-Import/-Export, 7 Alarme, 8 ASVS-Nachweis und Lasttest, 9 Umstieg.
+Offener Plan mit Reihenfolge: `docs/2026-12-23-handover.md`, Abschnitt 5.
 
 ## CI/CD
 
