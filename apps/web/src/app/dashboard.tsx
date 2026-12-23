@@ -1,4 +1,4 @@
-import { type InstanceResponse, instanceListResponse, queryKeys } from '@rxf/contracts';
+import { type InstanceResponse, instanceListResponse, queryKeys, type Role } from '@rxf/contracts';
 import type { WidgetDefinition, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -19,6 +19,7 @@ import { useWatch } from '../live.ts';
 import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { ManageActions, useActionAccess } from './actions.tsx';
+import { AlertsWidget } from './alerts.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
 import { ReviewCertificate } from './trust.tsx';
@@ -119,7 +120,8 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
 }
 
 /** Fixed board template (owner decision 18.11.2026): the widgets of every active or paused instance. */
-export function DashboardPage({ isAdmin }: { isAdmin: boolean }) {
+export function DashboardPage({ role }: { role: Role }) {
+  const isAdmin = role === 'admin';
   const instances = useQuery({
     queryKey: queryKeys.instances,
     queryFn: () => getJson('/api/instances', instanceListResponse),
@@ -150,6 +152,7 @@ export function DashboardPage({ isAdmin }: { isAdmin: boolean }) {
         </section>
       ) : null}
       <div className={styles.board}>
+        {shown.length > 0 ? <AlertsWidget role={role} /> : null}
         {shown.map((instance) => (
           <InstanceWidgets key={instance.id} instance={instance} isAdmin={isAdmin} />
         ))}

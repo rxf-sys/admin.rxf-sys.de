@@ -192,3 +192,25 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Zeitzone:** gilt für die Zeitangaben der Oberfläche; ohne Angabe die des Geräts. Der CSV-Export bleibt in UTC,
   Plugin-Widgets zeigen Datumsangaben weiter in der Zone des Geräts.
 - **Anmeldeseite:** zeigt den Namen der Instanz nicht, er geht erst nach dem Passwort an den Browser.
+
+## Nachtrag: Alarm-Kern, Umsetzung in Schritt B7 (23.12.2026)
+
+- **Tabellen** (`0008_alerts`): Bedingung und Dauer einer Regel stehen als JSON in `alert_rules.config_json`.
+  Ruhezeiten, Wiederholung und Kanäle (B8) passen dort ohne weitere Migration hinein. `alert_state` hat nur Zeilen,
+  solange eine Bedingung gilt (`pending` oder `firing`); `ok` heißt: keine Zeile. `last_notified_at` folgt mit den
+  Kanälen. Ohne `entity_id` gilt ein Alarm der Instanz selbst (für B9).
+- **Auswertung** nach jedem Schnappschuss einer Instanz und nach jeder Regeländerung, ohne eigenen Zeitgeber. Ein
+  Alarm löst aus, wenn die Bedingung über die ganze Dauer **beobachtet** wurde: Bei „> 180 s“ und einem Takt von 60 s
+  (±10 %) ist das die vierte oder fünfte Abfrage in Folge. Er endet mit der ersten Abfrage, die die Bedingung nicht mehr zeigt.
+- **Regelarten:**
+  - *Ausfall:* Entitäten der gewählten Arten sind `crit`. `unknown` lässt den Alarm, wie er ist. Fehlende
+    (`MISSING`), pausierte und entfernte Ziele beenden ihn. Gründe auf `_EXPIRING` und `_EXPIRED` zählen nicht mit,
+    die meldet die Ablaufregel.
+  - *Schwellwert:* neuester Wert einer Metrik. Meldet das Gerät sie nicht mehr, endet der Alarm.
+  - *Ablauf:* Metriken, deren Name auf `days_left` endet. Der Alarm bleibt, wenn das Ziel nicht erreichbar ist.
+- **Mitgelieferte Regeln** mit den Werten aus v1: Ausfall > 180 s (kritisch), Ablauf < 14 Tage (Warnung). Admins
+  können sie ändern und abschalten, nicht entfernen. Vorlagen je Plugin folgen in B9.
+- **Rechte:** Alarme und Verlauf lesen alle, übernehmen ab `operator`, Regeln nur `admin` (im Audit-Log). Wer einen
+  Alarm übernommen hat, steht im Verlauf (`alert_events`, 365 Tage).
+- **Grenze:** Ist ein Gerät nicht erreichbar, bleiben seine Alarme stehen, und es entsteht kein neuer. Den Alarm
+  „Instanz nicht erreichbar“ bringt B9. Wird eine Integration entfernt, enden ihre Alarme ohne Eintrag im Verlauf.

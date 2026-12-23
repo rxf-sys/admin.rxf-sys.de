@@ -1,5 +1,6 @@
 import type { MetricPointsResponse } from '@rxf/contracts';
 import type Database from 'better-sqlite3';
+import { pruneAlertEvents } from '../alerts/engine.ts';
 import { pruneAudit } from '../audit.ts';
 import type { DatabaseHandle, Db } from '../db/database.ts';
 import { readSettings } from '../settings.ts';
@@ -193,7 +194,7 @@ export function queryPoints(
   return { resolution, stepMs, points };
 }
 
-/** Rolls up and prunes metrics and expired audit rows every five minutes; returns a stop function. */
+/** Rolls up and prunes metrics, and removes expired audit rows and alert events every five minutes; returns a stop function. */
 export function startMaintenance(
   { db, sqlite }: DatabaseHandle,
   now: () => number,
@@ -204,9 +205,10 @@ export function startMaintenance(
     pruneMetrics(sqlite, now(), readRetention(db));
   };
   const audit = () => pruneAudit(db, now());
+  const alerts = () => pruneAlertEvents(db, now());
   const timer = setInterval(() => {
-    // One failing job must not keep the other from running.
-    for (const job of [metrics, audit]) {
+    // One failing job must not keep the others from running.
+    for (const job of [metrics, audit, alerts]) {
       try {
         job();
       } catch (error) {

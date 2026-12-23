@@ -1,7 +1,17 @@
 import * as z from 'zod/mini';
 
 /** First part of the event names (`auth.login` → `auth`), offered as a filter. */
-export const auditAreas = ['auth', 'user', 'instance', 'action', 'settings', 'setup', 'audit', 'uptime'] as const;
+export const auditAreas = [
+  'auth',
+  'user',
+  'instance',
+  'action',
+  'alert',
+  'settings',
+  'setup',
+  'audit',
+  'uptime',
+] as const;
 export const auditResults = ['success', 'failure', 'denied'] as const;
 
 const integerString = z.string().check(z.regex(/^\d{1,15}$/));

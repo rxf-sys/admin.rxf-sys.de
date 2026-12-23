@@ -28,6 +28,43 @@ export function Field({ label, hint, variant, className, ...input }: FieldProps)
   );
 }
 
+/** Label, select and optional hint, wired like `Field`. */
+export function SelectField(props: {
+  label: string;
+  hint?: string;
+  value: string;
+  options: readonly (readonly [value: string, label: string])[];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div className={styles.field}>
+      <label className={styles.label} htmlFor={id}>
+        {props.label}
+      </label>
+      <select
+        id={id}
+        className={styles.input}
+        aria-describedby={props.hint ? hintId : undefined}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      >
+        {props.options.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {props.hint ? (
+        <span id={hintId} className={styles.hint}>
+          {props.hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /** Password input with a show/hide toggle. */
 export function PasswordField({ label, hint, ...input }: Omit<FieldProps, 'variant' | 'type'>) {
   const id = useId();

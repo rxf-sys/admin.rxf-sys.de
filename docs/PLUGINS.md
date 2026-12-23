@@ -149,6 +149,8 @@ export default defineServerPlugin({
   - `entities` mit `kind`, `externalId`, `name`, `status` (`ok`, `warn`, `crit` oder `unknown`; `paused`
     setzt der Kern), `statusReason` als Code (`[A-Z0-9_]`) und `attrs` (höchstens 16 KB)
   - `metrics` mit Entität, Name (`plugin.wert`), Einheit und Wert
+  - Zwei Namen wertet der Alarm-Kern aus (ADR 0004): Metriken auf `days_left` (Tage bis zum Ablauf) prüft die
+    Ablaufregel. Gründe auf `_EXPIRING` oder `_EXPIRED` zählen deshalb nicht als Ausfall.
 
   Entitäten, die fehlen, werden nach zwei Hintergrundintervallen `unknown`. Mit `onMissing: 'delete'`
   löscht der Kern sie sofort samt Messreihen. Das passt nur, wenn der Schnappschuss allein aus der

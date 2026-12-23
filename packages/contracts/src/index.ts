@@ -13,6 +13,22 @@ export {
   runActionRequest,
 } from './actions.ts';
 export {
+  type AlertCondition,
+  type AlertEventResponse,
+  type AlertResponse,
+  type AlertRuleRequest,
+  type AlertRuleResponse,
+  type AlertRuleType,
+  alertEventListResponse,
+  alertEventTypes,
+  alertListResponse,
+  alertRuleListResponse,
+  alertRuleRequest,
+  alertRuleResponse,
+  alertRuleTypes,
+  alertSeverities,
+} from './alerts.ts';
+export {
   type AuditEntryResponse,
   type AuditFilter,
   auditAreas,
