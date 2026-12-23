@@ -133,3 +133,37 @@
   font-size: var(--fs-1);
   font-weight: var(--fw-bold);
 }
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-3);
+}
+
+.details {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.details summary {
+  cursor: pointer;
+}
+
+.details dl {
+  display: grid;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+}
+
+.details dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  color: var(--body);
+}

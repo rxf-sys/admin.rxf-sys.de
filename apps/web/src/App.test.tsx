@@ -868,6 +868,85 @@ describe('managing accounts', () => {
   });
 });
 
+describe('audit log', () => {
+  const entry = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    ts: 0,
+    event: 'auth.login',
+    result: 'success',
+    actorId: 1,
+    actorName: 'robin',
+    actorIp: '10.0.0.2',
+    targetType: null,
+    targetId: null,
+    targetName: null,
+    details: {},
+    ...over,
+  });
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/instances', { instances: [] });
+    on('GET', '/api/users', {
+      users: [{ id: 1, username: 'robin', role: 'admin', status: 'active', mfa: true, createdAt: 0 }],
+    });
+    on('GET', '/api/audit?', { entries: [entry(9)], nextBefore: null });
+  });
+
+  it('shows entries in words with their details, and loads older ones', async () => {
+    on('GET', '/api/audit?', {
+      entries: [
+        entry(9, { event: 'user.updated', targetName: 'mara', details: { role: { from: 'viewer', to: 'admin' } } }),
+        entry(8, { result: 'failure', actorId: null, actorName: null, details: { unknownUser: true } }),
+        entry(7, { event: 'plugin.brand_new', actorId: 4, actorName: null }),
+      ],
+      nextBefore: 7,
+    });
+    on('GET', '/api/audit?before=7', { entries: [entry(6, { event: 'setup.completed' })], nextBefore: null });
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Protokoll' }));
+    const list = await screen.findByRole('list', { name: 'Protokoll' });
+    const text = () =>
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    expect(text()[0]).toMatch(/^Konto geändert.*robin · 10\.0\.0\.2 · → mara.*\{"from":"viewer","to":"admin"\}/);
+    expect(text()[1]).toMatch(/^AnmeldungFehlgeschlagen.*Nicht angemeldet.*unknownUser/);
+    expect(text()[2]).toMatch(/^plugin\.brand_new.*#4/);
+    submit('Ältere laden');
+    await waitFor(() => expect(text()).toHaveLength(4));
+    expect(screen.queryByRole('button', { name: 'Ältere laden' })).toBeNull();
+  });
+
+  it('filters the list and the download alike', async () => {
+    on('GET', '/api/audit?area=action&result=denied&actor=1', { entries: [], nextBefore: null });
+    renderAt('/settings/audit');
+    await screen.findByRole('option', { name: 'robin' });
+    fireEvent.change(screen.getByLabelText('Bereich'), { target: { value: 'action' } });
+    fireEvent.change(screen.getByLabelText('Ergebnis'), { target: { value: 'denied' } });
+    fireEvent.change(screen.getByLabelText('Konto'), { target: { value: '1' } });
+    expect(await screen.findByText('Keine Einträge für diese Auswahl.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Als CSV laden' }).getAttribute('href')).toBe(
+      '/api/audit/export?area=action&result=denied&actor=1&format=csv',
+    );
+    for (const label of ['Bereich', 'Ergebnis', 'Konto']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '' } });
+    }
+    expect(await screen.findByRole('list', { name: 'Protokoll' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Zeitraum'), { target: { value: '7' } });
+    const href = screen.getByRole('link', { name: 'Als JSON laden' }).getAttribute('href') ?? '';
+    const from = Number(new URL(href, 'http://x').searchParams.get('from'));
+    expect(Math.abs(Date.now() - 7 * 86_400_000 - from)).toBeLessThan(10_000);
+  });
+
+  it('keeps everyone but admins out', async () => {
+    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    renderAt('/settings/audit');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(screen.queryByRole('link', { name: 'Protokoll' })).toBeNull();
+  });
+});
+
 describe('passkeys', () => {
   beforeEach(() => {
     webauthn.supported = true;

@@ -13,6 +13,15 @@ export {
   runActionRequest,
 } from './actions.ts';
 export {
+  type AuditEntryResponse,
+  type AuditFilter,
+  auditAreas,
+  auditExportQuery,
+  auditListResponse,
+  auditQuery,
+  auditResults,
+} from './audit.ts';
+export {
   type AccountResponse,
   accountCredentialsResponse,
   accountListResponse,

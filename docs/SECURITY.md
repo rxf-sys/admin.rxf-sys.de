@@ -67,7 +67,7 @@ Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 | V5 File Handling | nicht anwendbar | keine Uploads; der Import/Export von Boards (Phase 6) wird hier nachgetragen |
 | V6 Authentication | umgesetzt | Argon2id, Längen- und Listenprüfung, Backoff, TOTP mit Replay-Schutz, Backup-Codes, Passkeys mit Nutzerverifikation (WebAuthn, RP-ID = Hostname) |
 | V7 Session Management | umgesetzt | 256-Bit-Token, Hash in DB, Rotation, Timeouts, Widerruf, Re-Auth-Fenster |
-| V8 Authorization | umgesetzt | Default deny je Route, Rollen nur serverseitig, Aktionen je Instanz freischaltbar mit Mindestrolle (5.2a); Kontenverwaltung nur für Admins, letzter aktiver Admin geschützt (B4) |
+| V8 Authorization | umgesetzt | Default deny je Route, Rollen nur serverseitig, Aktionen je Instanz freischaltbar mit Mindestrolle (5.2a); Kontenverwaltung und Audit-Log nur für Admins, letzter aktiver Admin geschützt (B4, B5) |
 | V9 Self-contained Tokens | nicht anwendbar | keine JWTs |
 | V10 OAuth and OIDC | später | Tailscale-Plugin als OAuth-Client (Phase 5) |
 | V11 Cryptography | umgesetzt | AES-256-GCM (`node:crypto`), zufällige IVs, Schlüssel-ID; Rotation folgt |
@@ -75,7 +75,7 @@ Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 | V13 Configuration | umgesetzt | Secrets nie in ENV (Produktion), Header zentral, keine Debug-Endpunkte, Images gehärtet |
 | V14 Data Protection | teilweise | Secrets verschlüsselt, Backups ohne Schlüssel wertlos; Aufbewahrung personenbezogener Daten folgt mit den Plugins |
 | V15 Secure Coding and Architecture | umgesetzt | Abhängigkeiten nur mit Freigabe, Lieferkette (T12), Plugins nur aus dem Repo mit Review |
-| V16 Security Logging and Error Handling | umgesetzt | persistentes Audit-Log ohne Secrets, strukturierte Logs mit Redaction, generische 500er |
+| V16 Security Logging and Error Handling | umgesetzt | persistentes Audit-Log ohne Secrets, 365 Tage, Ansicht und Export nur für Admins (B5); strukturierte Logs mit Redaction, generische 500er |
 | V17 WebRTC | nicht anwendbar | – |
 
 Die Prüfung je Einzelanforderung mit Nachweis folgt in Phase 8.

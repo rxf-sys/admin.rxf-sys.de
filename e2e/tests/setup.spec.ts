@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import {
   credentials,
@@ -182,4 +183,20 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await guest.reload();
   await expect(guest).toHaveURL(/\/login$/);
   await other.close();
+
+  await page.getByRole('link', { name: 'Protokoll' }).click();
+  const log = page.getByRole('list', { name: 'Protokoll' });
+  await expect(log.getByRole('listitem').first()).toContainText('Konto geändert');
+  await log.getByRole('listitem').first().getByText('Details').click();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'audit');
+  await page.getByLabel('Bereich').selectOption('user');
+  await expect(log.getByRole('listitem')).toHaveCount(2);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Als CSV laden' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^audit-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await file.path(), 'utf8');
+  expect(csv).toContain('"user.created","success"');
+  expect(csv).not.toContain(password);
 });

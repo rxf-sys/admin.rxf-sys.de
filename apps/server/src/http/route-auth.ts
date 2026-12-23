@@ -39,7 +39,7 @@ function originHost(origin: string): string | null {
 }
 
 /** Browsers send Sec-Fetch-Site and Origin with every state-changing request; both must point at us. */
-function assertSameOrigin(request: FastifyRequest): void {
+export function assertSameOrigin(request: FastifyRequest): void {
   const site = request.headers['sec-fetch-site'];
   if (site !== undefined && site !== 'same-origin') {
     throw new AppError(403, 'CROSS_SITE_REQUEST', 'Cross-site requests are not allowed');

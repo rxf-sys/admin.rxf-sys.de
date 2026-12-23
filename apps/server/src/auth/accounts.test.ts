@@ -265,7 +265,10 @@ describe('account management', () => {
     const { password } = await create();
     const guesses = [...Array.from({ length: 11 }, (_, i) => `wrong guess ${i}`), password];
     const answers = await Promise.all(guesses.map((guess) => login('mara', guess)));
-    expect(answers.map((res) => res.statusCode)).toEqual([...Array(5).fill(401), ...Array(7).fill(429)]);
+    // Two checks run at once and may finish in either order, so only the numbers are fixed.
+    const codes = answers.map((res) => res.statusCode);
+    expect(codes.toSorted()).toEqual([...Array(5).fill(401), ...Array(7).fill(429)]);
+    expect(codes.at(-1)).toBe(429);
   });
 
   it('answers 404 for accounts that do not exist', async () => {
