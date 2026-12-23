@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import * as OTPAuth from 'otpauth';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { auditEvents, sessions, userPasswords, users } from '../db/schema.ts';
+import { auditEvents, sessions, userPasswords, users, userTotp } from '../db/schema.ts';
 import { sessionTokenFrom, type TestApp, testApp } from '../test-support.ts';
 import { hashPassword } from './passwords.ts';
 import { IDLE_TIMEOUT_MS } from './sessions.ts';
@@ -250,6 +250,19 @@ describe('auth', () => {
         });
         expect(res.statusCode).toBe(expected);
       }
+    });
+
+    it('accepts a backup code when the TOTP secret was sealed with a lost master key', async () => {
+      const { backupCodes } = await bootstrapAdmin();
+      t.database.db.update(userTotp).set({ keyId: 'deadbeef' }).run();
+      const login = await call({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'robin', password: PASSWORD },
+      });
+      const pending = await clientFor(sessionTokenFrom(login) as string);
+      const payload = { code: backupCodes[0] as string };
+      expect((await call({ method: 'POST', url: '/api/auth/2fa', client: pending, payload })).statusCode).toBe(200);
     });
 
     it('needs a fresh re-authentication to replace an enrolled factor', async () => {

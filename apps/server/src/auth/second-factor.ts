@@ -1,18 +1,29 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import * as OTPAuth from 'otpauth';
 import type { MasterKey } from '../crypto/master-key.ts';
-import { openSecret, type SecretLocation, sealSecret } from '../crypto/secret-box.ts';
+import { openSecret, type SealedSecret, type SecretLocation, sealSecret } from '../crypto/secret-box.ts';
 import type { Db } from '../db/database.ts';
 import { userBackupCodes, userTotp, userWebauthnCredentials } from '../db/schema.ts';
 import { groupCode, normalizeCode, randomBase32, sha256 } from './tokens.ts';
 
 const ISSUER = 'rxf-sys Control';
 const PERIOD_S = 30;
+const TOTP_CODE = /^\d{6}$/;
 const BACKUP_CODE_COUNT = 10;
 const BACKUP_CODE_LENGTH = 10;
 
-function totpLocation(userId: number): SecretLocation {
+export function totpLocation(userId: number): SecretLocation {
   return { instanceId: `user-${userId}`, slot: 'auth', field: 'totp' };
+}
+
+/** A sealed secret in the columns of the pending enrolment. */
+export function pendingColumns(sealed: SealedSecret) {
+  return {
+    pendingCiphertext: sealed.ciphertext,
+    pendingIv: sealed.iv,
+    pendingTag: sealed.tag,
+    pendingKeyId: sealed.keyId,
+  };
 }
 
 function totpFor(secret: string, username: string): OTPAuth.TOTP {
@@ -34,12 +45,7 @@ function totpFor(secret: string, username: string): OTPAuth.TOTP {
 export function beginTotpEnrolment(db: Db, key: MasterKey, userId: number, username: string) {
   const secret = new OTPAuth.Secret({ size: 20 }).base32;
   const sealed = sealSecret(key, totpLocation(userId), secret);
-  const pending = {
-    pendingCiphertext: sealed.ciphertext,
-    pendingIv: sealed.iv,
-    pendingTag: sealed.tag,
-    pendingKeyId: sealed.keyId,
-  };
+  const pending = pendingColumns(sealed);
   db.insert(userTotp)
     .values({ userId, ...pending })
     .onConflictDoUpdate({ target: userTotp.userId, set: pending })
@@ -58,7 +64,7 @@ function matchTotp(
   now: number,
   lastStep: number | null,
 ): number | null {
-  if (!/^\d{6}$/.test(code)) return null;
+  if (!TOTP_CODE.test(code)) return null;
   const delta = totpFor(secret, username).validate({ token: code, timestamp: now, window: 1 });
   if (delta === null) return null;
   const step = Math.floor(now / 1000 / PERIOD_S) + delta;
@@ -76,6 +82,8 @@ interface TotpCheck {
 
 /** Sign-in and re-authentication: only the confirmed secret counts. */
 export function verifyTotp(check: TotpCheck): boolean {
+  // Checked before the secret is opened: a backup code must still work when the master key was lost (ADR 0006).
+  if (!TOTP_CODE.test(check.code)) return false;
   const row = check.db.select().from(userTotp).where(eq(userTotp.userId, check.userId)).get();
   if (!row?.confirmedAt || !row.ciphertext || !row.iv || !row.tag || !row.keyId) return false;
   const secret = openSecret(check.keys, totpLocation(check.userId), {

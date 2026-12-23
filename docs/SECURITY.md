@@ -29,7 +29,7 @@ Altcode (`backend/`, `frontend/`) wird bis zum Abbau nur noch bei kritischen Lü
 | T8 | SSRF ins LAN | Ziel-Allowlist je Instanz, Prüfung der aufgelösten IP gegen Loopback/Link-Local/eigene Adressen (auch gegen DNS-Rebinding), keine Redirects, Ziele nur für Admins mit Re-Auth | umgesetzt (4.4a) |
 | T9 | Zu weite Geräte-Rechte | Request-Allowlist (Methode + Pfad) für Collectors, kodierte Separatoren abgelehnt | umgesetzt (5.2a: eigene Allowlist je Aktion, abgelehnte Läufe im Audit-Log) |
 | T10 | MITM zu selbstsignierten Geräten | TLS-Modi `system`, `pin-leaf`, `pin-spki`, `ca`; der Pin wird vor dem ersten Byte geprüft; TOFU-Dialog im Onboarding | umgesetzt (5.2b: Pins für `tofu`-Ziele im Kern, Vertrauen nur mit Re-Auth und erneuter Prüfung, Collectors stoppen bei Abweichung, Audit alt/neu); Alarm „Zertifikat geändert“ folgt mit Phase 7 |
-| T11 | Secret-Leck über Backup, Logs, Fehler | AES-256-GCM mit Bindung an Instanz/Feld/Schlüssel, Master-Schlüssel getrennt (Docker-Secret), Redaction in Logs und Audit, Tests auf Lecks | umgesetzt; `rxf rotate-key` folgt |
+| T11 | Secret-Leck über Backup, Logs, Fehler | AES-256-GCM mit Bindung an Instanz/Feld/Schlüssel, Master-Schlüssel getrennt (Docker-Secret), Redaction in Logs und Audit, Tests auf Lecks | umgesetzt; Schlüsseltausch mit `rxf rotate-key` (D9). **Restrisiko:** Alte Sicherungen bleiben mit dem alten Schlüssel lesbar (`docs/OPERATIONS.md`) |
 | T12 | Kompromittierte Abhängigkeit | Lockfile + `--frozen-lockfile`, Install-Skripte nur per Allowlist, osv-scanner, Trivy, Actions auf SHA gepinnt, signierte Images (cosign) | umgesetzt; Dependabot deckt bisher nur den Altcode ab, v2 folgt (Plan D10) |
 | T13 | Container-Ausbruch | non-root (UID 10001), read-only, `cap_drop: ALL`, `no-new-privileges`, kein Docker-Socket, Speicherlimits | umgesetzt (4.6) |
 | T14 | Docker-API als root-Äquivalent | nur über socket-proxy, LAN + Proxmox-Firewall | umgesetzt (5.7: Plugin verlangt den Proxy, `PROXY_TOO_PERMISSIVE` im Test und bei jedem Lauf, Neustart geschützter Container nur als `high`). **Restrisiko:** `CONTAINERS=1` gibt jedem, der Port 2375 erreicht, auch die Umgebungsvariablen der Container; davor schützt nur die Firewall-Regel (nur CT 101) |
@@ -70,7 +70,7 @@ Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 | V8 Authorization | umgesetzt | Default deny je Route, Rollen nur serverseitig, Aktionen je Instanz freischaltbar mit Mindestrolle (5.2a); Kontenverwaltung und Audit-Log nur für Admins, letzter aktiver Admin geschützt (B4, B5) |
 | V9 Self-contained Tokens | nicht anwendbar | keine JWTs |
 | V10 OAuth and OIDC | später | Tailscale-Plugin als OAuth-Client (Phase 5) |
-| V11 Cryptography | umgesetzt | AES-256-GCM (`node:crypto`), zufällige IVs, Schlüssel-ID; Rotation folgt |
+| V11 Cryptography | umgesetzt | AES-256-GCM (`node:crypto`), zufällige IVs, Schlüssel-ID; Rotation mit `rxf rotate-key` |
 | V12 Secure Communication | umgesetzt | TLS endet bei Cloudflare; zu Geräten TLS mit Pinning; kein globales Abschalten der Prüfung |
 | V13 Configuration | umgesetzt | Secrets nie in ENV (Produktion), Header zentral, keine Debug-Endpunkte, Images gehärtet |
 | V14 Data Protection | teilweise | Secrets verschlüsselt, Backups ohne Schlüssel wertlos; Aufbewahrung personenbezogener Daten folgt mit den Plugins |

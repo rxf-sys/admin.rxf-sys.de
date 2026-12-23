@@ -161,6 +161,7 @@ in `/opt/rxf-admin/infrastructure` `docker compose start`.
 | Deploy sofort | `systemctl start rxf-admin-v2-deploy` |
 | Deploys anhalten | `systemctl stop rxf-admin-v2-deploy.timer` |
 | 2FA eines Kontos zurücksetzen | `docker compose exec server node dist/cli.js admin reset-2fa <user>` |
+| Master-Schlüssel tauschen | `./rotate-key.sh` (Abschnitt „Master-Schlüssel tauschen“) |
 | Konfiguration aus dem Repo aktualisieren | `git -C /opt/rxf-admin-v2 pull` (Compose, Caddy, Deploy-Skript kommen aus dem Checkout) |
 
 Ein Image, dessen Healthchecks fehlschlagen, merkt sich `deploy.sh` in `.deploy-failed` und versucht es
@@ -206,6 +207,7 @@ v1 hebt die Historie standardmäßig nur 7 Tage auf. Wer mehr übernehmen will, 
 | tägliche Kopie (`VACUUM INTO`) | `/data/backups/daily-JJJJ-MM-TT.db` | 14 Tage |
 | vor jedem Deploy | `/data/backups/pre-deploy-<ms>.db` | die letzten 10 |
 | vor jeder Migration | `/data/backups/pre-migration-<tag>-<ms>.db` | unbegrenzt |
+| vor jedem Schlüsseltausch | `/data/backups/pre-rotation-<ms>.db` | unbegrenzt, von Hand löschen |
 | ganzer LXC | vzdump auf PBS | laut PBS-Plan |
 | Master-Schlüssel | getrennt, z. B. Passwortmanager | dauerhaft |
 
@@ -216,13 +218,50 @@ cd /opt/rxf-admin-v2/infrastructure-v2
 systemctl stop rxf-admin-v2-deploy.timer
 docker compose stop server
 docker run --rm -v rxf-admin-v2-data:/data --user 10001:10001 --entrypoint sh "$(sed -n 's/^RXF_SERVER_IMAGE=//p' .env)" -c \
-  'cp /data/backups/<datei>.db /data/rxf-admin-v2.db && rm -f /data/rxf-admin-v2.db-wal /data/rxf-admin-v2.db-shm'
+  'rm -f /data/rxf-admin-v2.db-wal /data/rxf-admin-v2.db-shm /data/rxf-admin-v2.db-journal && cp /data/backups/<datei>.db /data/rxf-admin-v2.db'
 docker compose start server
 systemctl start rxf-admin-v2-deploy.timer
 ```
 
 Nach einem Rollback auf eine ältere Version gilt: Hat die neuere Version die Datenbank migriert, gehört
 die passende `pre-migration-…`-Sicherung zurück. Ältere Versionen kennen das neue Schema nicht.
+
+### Master-Schlüssel tauschen
+
+Nötig, wenn jemand den Schlüssel gesehen haben könnte. Sonst freiwillig.
+
+```bash
+cd /opt/rxf-admin-v2/infrastructure-v2 && ./rotate-key.sh
+```
+
+Das Skript stoppt den Server kurz, verschlüsselt alle Plugin- und TOTP-Secrets mit einem neuen Schlüssel, tauscht
+die Schlüsseldatei und startet den Server wieder. Entweder wechseln alle Werte oder keiner. Meldet es „not
+finished“, die Ursache beheben und es noch einmal aufrufen: Es verwendet den schon erzeugten neuen Schlüssel
+(`secrets/rxf_master_key.new`) weiter. **Diese Datei nicht löschen:** Sie kann der einzige Schlüssel zur Datenbank
+sein. Solange sie existiert, ruht der Deploy.
+
+Startet der LXC mitten im Tausch neu, bleibt der Server aus, bis `./rotate-key.sh` durchgelaufen ist. Nur wenn das
+Skript `rxf_master_key.new` als ungültig ablehnt **und** der Server keine fremden Secrets meldet, darf sie weg.
+
+Danach:
+
+1. Den neuen Schlüssel `secrets/rxf_master_key` getrennt sichern. Den alten im Passwortmanager nicht
+   überschreiben, sondern daneben behalten: **Ältere Sicherungen lassen sich nur mit ihm lesen.** Auf dem LXC
+   liegt er als `secrets/rxf_master_key.retired-<Datum>`.
+2. Sind die älteren Sicherungen abgelaufen (täglich nach 14 Tagen, vzdump laut PBS-Plan) und die Dateien
+   `pre-rotation-…`, `pre-migration-…` und `pre-deploy-…` von davor gelöscht, den alten Schlüssel ebenfalls löschen.
+   vzdump sichert den ganzen LXC und damit auch `secrets/`: Diese Sicherungen enthalten Datenbank **und** Schlüssel
+   und gehören auf einen verschlüsselten oder gut geschützten Speicher.
+3. **War der alte Schlüssel bekannt geworden**, reicht der Tausch nicht: Mit ihm und einer alten Sicherung lassen
+   sich die Secrets weiter lesen. Dann zusätzlich die Tokens an den Geräten und Diensten neu ausstellen, den
+   zweiten Faktor aller Konten neu einrichten und die alten Sicherungen löschen.
+
+Meldet der Server beim Start „stored secrets were sealed with another master key“, passt die Schlüsseldatei nicht
+zur Datenbank, etwa nach einem abgebrochenen Tausch. Liegt `secrets/rxf_master_key.new` noch da, `./rotate-key.sh`
+erneut aufrufen. Nach dem Einspielen einer alten Sicherung gehört der Schlüssel von damals dazu.
+
+Ist ein Schlüssel endgültig verloren, bleiben Konten und Daten erhalten. Anmelden geht dann mit einem Backup-Code,
+einem Passkey oder nach `admin reset-2fa`; die Secrets jeder Integration sind neu einzutragen.
 
 ### Restore-Test
 

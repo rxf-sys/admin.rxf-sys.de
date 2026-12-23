@@ -3,7 +3,7 @@ import type { InstanceHealth, InstanceResponse } from '@rxf/contracts';
 import { adminOnlyFieldNames, originOf, type ServerPlugin, secretFieldNames, type Target } from '@rxf/sdk';
 import { and, eq } from 'drizzle-orm';
 import type { MasterKey } from '../crypto/master-key.ts';
-import { openSecret, sealSecret } from '../crypto/secret-box.ts';
+import { openSecret, SecretDecryptError, sealSecret } from '../crypto/secret-box.ts';
 import type { Db } from '../db/database.ts';
 import { pluginInstances, secrets } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
@@ -84,14 +84,18 @@ export class InstanceStore {
     return this.#db.select().from(pluginInstances).where(eq(pluginInstances.pluginId, pluginId)).all().length;
   }
 
-  #storedSecrets(instanceId: string): Record<string, string> {
+  #storedSecrets(instanceId: string, wanted: (field: string) => boolean = () => true): Record<string, string> {
     const out: Record<string, string> = {};
     const rows = this.#db
       .select()
       .from(secrets)
       .where(and(eq(secrets.instanceId, instanceId), eq(secrets.slot, SLOT)))
       .all();
-    for (const row of rows) out[row.field] = openSecret([this.#key], { instanceId, slot: SLOT, field: row.field }, row);
+    for (const row of rows) {
+      if (wanted(row.field)) {
+        out[row.field] = openSecret([this.#key], { instanceId, slot: SLOT, field: row.field }, row);
+      }
+    }
     return out;
   }
 
@@ -155,6 +159,19 @@ export class InstanceStore {
     return this.get(id);
   }
 
+  /**
+   * Stored secrets an update leaves alone. The ones it replaces are not opened, so a secret whose master key
+   * was lost can be set again (ADR 0006); any other unreadable one is reported by name.
+   */
+  #keptSecrets(instanceId: string, replaced: Record<string, string>): Record<string, string> {
+    try {
+      return this.#storedSecrets(instanceId, (field) => !Object.hasOwn(replaced, field));
+    } catch (error) {
+      if (!(error instanceof SecretDecryptError)) throw error;
+      throw invalidConfig([{ path: [error.field], message: 'The stored secret cannot be read; set it again' }]);
+    }
+  }
+
   /** What an update would really change; `sensitive` (targets, secrets) needs a re-authentication (ADR 0008). */
   changedFields(
     plugin: ServerPlugin,
@@ -186,7 +203,7 @@ export class InstanceStore {
       const split = splitConfig(plugin, input.config);
       const plain = mergePlain(JSON.parse(row.configJson) as Record<string, unknown>, split.plain);
       secretValues = split.secretValues;
-      this.#validate(plugin, input.config, { ...plain, ...this.#storedSecrets(row.id), ...secretValues });
+      this.#validate(plugin, input.config, { ...plain, ...this.#keptSecrets(row.id, secretValues), ...secretValues });
       configJson = JSON.stringify(plain);
     }
     this.#db.transaction(() => {

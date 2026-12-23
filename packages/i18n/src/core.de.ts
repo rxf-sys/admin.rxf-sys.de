@@ -280,6 +280,7 @@ export const coreDe = {
   'audit.event.alert.rule_created': 'Alarmregel angelegt',
   'audit.event.alert.rule_updated': 'Alarmregel geändert',
   'audit.event.alert.rule_deleted': 'Alarmregel entfernt',
+  'audit.event.key.rotated': 'Master-Schlüssel getauscht',
   'audit.event.settings.updated': 'Einstellungen der Instanz geändert',
   'audit.event.audit.exported': 'Protokoll exportiert',
   'audit.event.uptime.legacy_import': 'Probe-Historie aus v1 übernommen',

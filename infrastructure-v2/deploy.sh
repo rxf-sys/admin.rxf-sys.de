@@ -23,6 +23,8 @@ exec 9>"${RXF_LOCK_FILE:-/run/lock/rxf-admin-v2-deploy.lock}"
 flock -n 9 || exit 0
 
 [[ -f "$ENV_FILE" ]] || { log "missing $PWD/$ENV_FILE (copy .env.example)"; exit 1; }
+# The database may already need the new key, and a deploy would start the server with the old one.
+[[ ! -e "$KEY_FILE.new" ]] || { log "a key rotation is unfinished: run $PWD/rotate-key.sh"; exit 1; }
 
 # Prints the digest the tag points to, after cosign has checked its signature against the workflow identity.
 verified_digest() {
@@ -56,7 +58,8 @@ if [[ ! -s "$KEY_FILE" ]]; then
   # Written to a private temp file and moved into place, so a failed run leaves no empty key behind.
   mkdir -p "$(dirname "$KEY_FILE")"
   tmp_key="$(umask 077 && mktemp "$KEY_FILE.XXXXXX")"
-  if ! docker run --rm --entrypoint node "$new_server" dist/cli.js keygen >"$tmp_key" || [[ ! -s "$tmp_key" ]]; then
+  # No log driver: the key must not end up in the container log.
+  if ! docker run --rm --log-driver none --entrypoint node "$new_server" dist/cli.js keygen >"$tmp_key" || [[ ! -s "$tmp_key" ]]; then
     rm -f -- "$tmp_key"
     log "could not generate the master key"
     exit 1

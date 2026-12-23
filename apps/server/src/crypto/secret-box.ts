@@ -20,9 +20,13 @@ export interface SealedSecret {
 }
 
 export class SecretDecryptError extends Error {
-  constructor(message: string) {
+  /** Config field or `totp`; never a value. */
+  readonly field: string;
+
+  constructor(message: string, field: string) {
     super(message);
     this.name = 'SecretDecryptError';
+    this.field = field;
   }
 }
 
@@ -44,8 +48,9 @@ export function sealSecret(key: MasterKey, location: SecretLocation, plaintext: 
 /** Decrypts with the key that sealed the value. Any tampering, wrong key or wrong location fails. */
 export function openSecret(keys: readonly MasterKey[], location: SecretLocation, sealed: SealedSecret): string {
   const key = keys.find((k) => k.id === sealed.keyId);
-  if (!key) throw new SecretDecryptError(`no master key with id ${sealed.keyId} is loaded`);
-  if (sealed.tag.length !== TAG_BYTES) throw new SecretDecryptError('authentication tag has the wrong length');
+  if (!key) throw new SecretDecryptError(`no master key with id ${sealed.keyId} is loaded`, location.field);
+  if (sealed.tag.length !== TAG_BYTES)
+    throw new SecretDecryptError('authentication tag has the wrong length', location.field);
   const decipher = createDecipheriv(ALGORITHM, key.key, sealed.iv, { authTagLength: TAG_BYTES });
   decipher.setAAD(associatedData(location, sealed.keyId));
   decipher.setAuthTag(sealed.tag);
@@ -55,6 +60,7 @@ export function openSecret(keys: readonly MasterKey[], location: SecretLocation,
     // The cipher error carries no detail beyond "unable to authenticate"; it never contains the plaintext.
     throw new SecretDecryptError(
       `secret ${location.instanceId}/${location.slot}/${location.field} failed authentication`,
+      location.field,
     );
   }
 }
