@@ -106,6 +106,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     log: app.log,
     now,
     enabled: collectors,
+    onCheck: (instanceId) => alerts.refresh(instanceId),
   });
   const dispatcher = new AlertDispatcher({
     db,
@@ -134,6 +135,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     bus,
     log: app.log,
     now,
+    manifests: host.catalog(),
+    check: (instanceId) => scheduler.check(instanceId),
     onEvent: (eventId) => dispatcher.enqueue(eventId),
   });
   registerAlertRoutes(app, { db, alerts, now });

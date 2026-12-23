@@ -1,6 +1,8 @@
-import type { AlertCondition, AlertEventResponse, AlertResponse } from '@rxf/contracts';
+import type { AlertCondition, AlertEventResponse, AlertResponse, InstanceProblem } from '@rxf/contracts';
+import type { PluginManifest } from '@rxf/sdk';
 import { and, desc, eq, isNull, lt, ne, or } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
+import type { InstanceCheck } from '../collect/scheduler.ts';
 import type { DatabaseHandle, Db } from '../db/database.ts';
 import { alertEvents, alertRules, alertState, entities, pluginInstances, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
@@ -16,14 +18,25 @@ const EXPIRY_REASON = /_EXPIR(?:ED|ING)$/;
 
 type RuleRow = typeof alertRules.$inferSelect;
 type EntityRow = typeof entities.$inferSelect;
+type InstanceRow = typeof pluginInstances.$inferSelect;
 
 export interface RuleConfig {
   condition: AlertCondition;
   forSeconds: number;
 }
 
-/** Shipped rules with the limits of v1 (docs/analysis/legacy-core.md): admins may change or switch them off. */
-const CORE_RULES: readonly (Pick<RuleRow, 'id' | 'origin' | 'severity'> & { config: RuleConfig })[] = [
+type ShippedRule = Pick<RuleRow, 'id' | 'origin' | 'severity'> & { config: RuleConfig };
+
+/** A problem of an integration itself; all but `failing` need an admin, so they do not wait. */
+const instanceRule = (problem: InstanceProblem, forSeconds: number): ShippedRule => ({
+  id: `core-${problem}`,
+  origin: `core/${problem}`,
+  severity: 'crit',
+  config: { condition: { type: 'instance', problem }, forSeconds },
+});
+
+/** Shipped rules, limits as in v1 (docs/analysis/legacy-core.md): admins may change or switch them off. */
+const CORE_RULES: readonly ShippedRule[] = [
   {
     id: 'core-outage',
     origin: 'core/outage',
@@ -39,7 +52,19 @@ const CORE_RULES: readonly (Pick<RuleRow, 'id' | 'origin' | 'severity'> & { conf
     severity: 'warn',
     config: { condition: { type: 'expiry', days: 14 }, forSeconds: 0 },
   },
+  instanceRule('failing', 300),
+  instanceRule('stopped', 0),
+  instanceRule('certificate-changed', 0),
+  instanceRule('insecure', 0),
 ];
+
+const templateOrigin = (pluginId: string, id: string) => `${pluginId}/${id}`;
+
+/** The plugin whose instances a shipped rule is for; null for rules that apply to all. */
+export function pluginOfRule(origin: string): string | null {
+  const [owner] = origin.split('/');
+  return origin === 'user' || owner === 'core' || !owner ? null : owner;
+}
 
 export function ruleConfig(row: RuleRow): RuleConfig {
   return JSON.parse(row.configJson) as RuleConfig;
@@ -63,20 +88,29 @@ const NOT_HOLDING: Observation = { holds: false, at: 0 };
 
 /** The value a metric rule looks at: for expiry the one that runs out first. */
 function valueFor(condition: AlertCondition, values: readonly Value[]): Value | null {
-  if (condition.type === 'outage') return null;
+  if (condition.type === 'outage' || condition.type === 'instance') return null;
   if (condition.type === 'threshold') return values.find((v) => v.name === condition.metric) ?? null;
   const days = values.filter((v) => v.name.endsWith('days_left'));
   return days.reduce<Value | null>((min, v) => (min && min.value <= v.value ? min : v), null);
 }
 
+function observeInstance(condition: AlertCondition, instance: InstanceRow, check: InstanceCheck | null): Observation {
+  if (condition.type !== 'instance' || instance.status !== 'active') return NOT_HOLDING;
+  return check ? { holds: check.problem === condition.problem, at: check.at } : { holds: null, at: 0 };
+}
+
 function observe(condition: AlertCondition, entity: EntityRow, values: readonly Value[]): Observation {
+  if (condition.type === 'instance') return NOT_HOLDING;
   const seen = entity.lastSeen;
   if (entity.status === 'paused' || seen === null) return NOT_HOLDING;
   if (condition.type === 'outage') {
     if (!condition.kinds.includes(entity.kind)) return NOT_HOLDING;
     // Gone from the device is not down; any other "unknown" neither confirms nor clears an outage.
     if (entity.status === 'unknown') return entity.statusReason === 'MISSING' ? NOT_HOLDING : { holds: null, at: seen };
-    return { holds: entity.status === 'crit' && !EXPIRY_REASON.test(entity.statusReason ?? ''), at: seen };
+    if (EXPIRY_REASON.test(entity.statusReason ?? '')) return NOT_HOLDING;
+    // Getting worse is no recovery: the warning stays until the target is fine again, but does not start here.
+    if (condition.status === 'warn' && entity.status === 'crit') return { holds: null, at: seen };
+    return { holds: entity.status === (condition.status ?? 'crit'), at: seen };
   }
   const newest = valueFor(condition, values);
   if (!newest) return NOT_HOLDING;
@@ -93,23 +127,37 @@ interface AlertEngineDeps {
   bus: EventBus;
   log: FastifyBaseLogger;
   now: () => number;
+  /** Their `alerts` become rules. */
+  manifests: readonly PluginManifest[];
+  /** State of the integration itself. */
+  check: (instanceId: string) => InstanceCheck | null;
   /** Called within the transaction for every alert that fired or was resolved. */
   onEvent?: (eventId: number) => void;
 }
 
 /**
- * Evaluates the alert rules (ADR 0004) after every snapshot of an instance. A condition has to be observed
+ * Evaluates the alert rules (ADR 0004) after every snapshot of an instance and when its runs fail. A condition has to be observed
  * over the whole duration before it fires, so one failed run never does, and a device that is not reached
  * leaves its alerts as they are. The state is stored: a restart neither repeats nor forgets an alert.
  */
 export class AlertEngine {
   readonly #deps: AlertEngineDeps;
   readonly #db: Db;
+  /** German is the only language until the language setting arrives, like in `message.ts`. */
+  readonly #templateNames: ReadonlyMap<string, string>;
 
   constructor(deps: AlertEngineDeps) {
     this.#deps = deps;
     this.#db = deps.database.db;
-    for (const { config, ...rule } of CORE_RULES) {
+    const templates = deps.manifests.flatMap(({ id: pluginId, alerts = [] }) =>
+      alerts.map(({ id, name, severity, ...config }) => ({
+        name: name.de,
+        // Two hyphens, which no id contains, so different plugins never share one.
+        rule: { id: `${pluginId}--${id}`, origin: templateOrigin(pluginId, id), severity, config },
+      })),
+    );
+    this.#templateNames = new Map(templates.map(({ name, rule }) => [rule.origin, name]));
+    for (const { config, ...rule } of [...CORE_RULES, ...templates.map(({ rule }) => rule)]) {
       this.#db
         .insert(alertRules)
         .values({ ...rule, enabled: true, configJson: JSON.stringify(config) })
@@ -117,16 +165,25 @@ export class AlertEngine {
         .run();
     }
     deps.bus.subscribe((event) => {
-      if (event.type !== 'entities') return;
-      const { instanceId } = event.data as { instanceId: string };
-      // After the event has reached everyone, so an `alerts` event never overtakes the one that caused it.
-      queueMicrotask(() => {
-        try {
-          this.evaluate(instanceId);
-        } catch (error) {
-          deps.log.error({ err: error, instanceId }, 'alert rules could not be evaluated');
-        }
-      });
+      // `instance`: pausing one that never delivered anything changes no entities.
+      if (event.type !== 'entities' && event.type !== 'instance') return;
+      this.refresh((event.data as { instanceId: string }).instanceId);
+    });
+  }
+
+  /** Name of a rule; null for those of the core, which the UI names itself. */
+  nameOf(rule: Pick<RuleRow, 'name' | 'origin'>): string | null {
+    return rule.name ?? this.#templateNames.get(rule.origin) ?? null;
+  }
+
+  /** Evaluates soon: after the current event has reached everyone, so an `alerts` event never overtakes it. */
+  refresh(instanceId: string): void {
+    queueMicrotask(() => {
+      try {
+        this.evaluate(instanceId);
+      } catch (error) {
+        this.#deps.log.error({ err: error, instanceId }, 'alert rules could not be evaluated');
+      }
     });
   }
 
@@ -141,7 +198,8 @@ export class AlertEngine {
         .where(
           and(eq(alertRules.enabled, true), or(isNull(alertRules.instanceId), eq(alertRules.instanceId, instanceId))),
         )
-        .all();
+        .all()
+        .filter(({ origin }) => [null, instance.pluginId].includes(pluginOfRule(origin)));
       const states = new Map(
         tx
           .select()
@@ -151,14 +209,31 @@ export class AlertEngine {
           .map((state) => [`${state.ruleId}\u0000${state.entityId}`, state]),
       );
       const values = Map.groupBy(this.#newestValues(instanceId), (value) => value.entityId);
-      const targets = tx.select().from(entities).where(eq(entities.instanceId, instanceId)).all();
+      const check = this.#deps.check(instanceId);
+      const targets = [
+        {
+          id: null,
+          name: instance.name,
+          observe: (condition: AlertCondition) => observeInstance(condition, instance, check),
+        },
+        ...tx
+          .select()
+          .from(entities)
+          .where(eq(entities.instanceId, instanceId))
+          .all()
+          .map((entity) => ({
+            id: entity.id,
+            name: entity.name,
+            observe: (condition: AlertCondition) => observe(condition, entity, values.get(entity.id) ?? []),
+          })),
+      ];
       let visible = false;
       for (const rule of rules) {
         const { condition, forSeconds } = ruleConfig(rule);
-        for (const entity of targets) {
-          const key = `${rule.id}\u0000${entity.id}`;
+        for (const target of targets) {
+          const key = `${rule.id}\u0000${target.id}`;
           const state = states.get(key);
-          const { holds, at } = observe(condition, entity, values.get(entity.id) ?? []);
+          const { holds, at } = target.observe(condition);
           if (holds === false) continue;
           states.delete(key);
           if (holds === null || state?.state === 'firing') continue;
@@ -167,7 +242,7 @@ export class AlertEngine {
           const firing = at - since >= forSeconds * 1000;
           if (state)
             tx.update(alertState)
-              .set({ since, targetName: entity.name, state: firing ? 'firing' : 'pending' })
+              .set({ since, targetName: target.name, state: firing ? 'firing' : 'pending' })
               .where(eq(alertState.id, state.id))
               .run();
           else {
@@ -175,15 +250,15 @@ export class AlertEngine {
               .values({
                 ruleId: rule.id,
                 instanceId,
-                entityId: entity.id,
-                targetName: entity.name,
+                entityId: target.id,
+                targetName: target.name,
                 since,
                 state: firing ? 'firing' : 'pending',
               })
               .run();
           }
           if (firing) {
-            this.#record('fired', rule, instance.name, entity.name);
+            this.#record('fired', rule, instance.name, target.name);
             visible = true;
           }
         }
@@ -240,7 +315,7 @@ export class AlertEngine {
       return {
         id: state.id,
         ruleId: rule.id,
-        ruleName: rule.name,
+        ruleName: this.nameOf(rule),
         ruleOrigin: rule.origin,
         severity: rule.severity,
         condition,
@@ -309,7 +384,8 @@ export class AlertEngine {
     targetName: string,
     userId: number | null = null,
   ): void {
-    const { id: ruleId, name: ruleName, origin: ruleOrigin, severity } = rule;
+    const { id: ruleId, origin: ruleOrigin, severity } = rule;
+    const ruleName = this.nameOf(rule);
     const { lastInsertRowid } = this.#db
       .insert(alertEvents)
       .values({ ts: this.#deps.now(), type, ruleId, ruleName, ruleOrigin, severity, instanceName, targetName, userId })

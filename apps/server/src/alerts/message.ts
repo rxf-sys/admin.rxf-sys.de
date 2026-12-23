@@ -56,7 +56,8 @@ export function alertMessage(events: readonly Event[], { name, timeZone, publicO
     ...(timeZone ? { timeZone } : {}),
   });
   const lines = events.slice(0, MAX_LINES).map((event) =>
-    t('notify.line', {
+    // An alert about the integration itself would name it twice.
+    t(event.targetName === event.instanceName ? 'notify.lineInstance' : 'notify.line', {
       time: time.format(event.ts),
       state: stateLabel(event),
       target: clean(event.targetName),

@@ -255,3 +255,8 @@ Was umgesetzt ist:
   CPU/RAM als Meter, Clients und Firmware-Hinweis. Den Neustart-Button sieht nur, wer ihn ausführen darf.
 - **Offen:** WAN/ISP-Daten, Clients-Seite, VLANs und Ports folgen mit den Detailseiten; offene Punkte 1–5
   brauchen einen Test an der UCG Ultra.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Netzwerkgerät eingeschränkt** (Warnung, 15 min): Verbindung unterbrochen, oder ein Update dauert zu lange.
+- Offline meldet die Kernregel „Ausfall“. Weitere Vorschläge aus der Tabelle sind nicht umgesetzt.

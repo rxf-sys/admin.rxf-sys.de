@@ -1,6 +1,9 @@
 {
   "id": "uptime",
-  "name": { "de": "Uptime", "en": "Uptime" },
+  "name": {
+    "de": "Uptime",
+    "en": "Uptime"
+  },
   "description": {
     "de": "Eigene Prüfungen per HTTP(S): Erreichbarkeit, Antwortzeit und Zertifikat.",
     "en": "Own HTTP(S) checks: reachability, response time and certificate."
@@ -10,5 +13,21 @@
   "icon": "activity",
   "category": "monitoring",
   "multiInstance": false,
-  "docs": "docs/integrations/uptime.md"
+  "docs": "docs/integrations/uptime.md",
+  "alerts": [
+    {
+      "id": "service-warning",
+      "name": {
+        "de": "Dienst eingeschränkt",
+        "en": "Service degraded"
+      },
+      "severity": "warn",
+      "forSeconds": 900,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Service"],
+        "status": "warn"
+      }
+    }
+  ]
 }

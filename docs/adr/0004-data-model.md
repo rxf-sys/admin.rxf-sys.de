@@ -232,3 +232,27 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Zustand:** Solange Nachrichten nach einem Fehlversuch warten, meldet die Instanz `failing`.
 - **Entfallen gegenüber dem Entwurf:** `last_notified_at`. Ruhezeiten, Erinnerungen an offene Alarme und Kanäle je
   Regel gibt es nicht; v1 hat sie auch nicht.
+
+## Nachtrag: Alarmvorlagen, Umsetzung in Schritt B9 (23.12.2026)
+
+- **Regelart `instance`:** meldet Probleme der Integration selbst. `alert_state.entity_id` ist dann leer. Mitgeliefert
+  sind vier Regeln, alle kritisch:
+
+  | Regel | Bedingung | Dauer |
+  |---|---|---|
+  | `core/failing` | der letzte Lauf eines Collectors ist fehlgeschlagen (auch bei offenem Circuit Breaker) | 5 min |
+  | `core/stopped` | die Integration startet nicht, z. B. wegen ungültiger Konfiguration | sofort |
+  | `core/certificate-changed` | gepinntes Zertifikat passt nicht mehr | sofort |
+  | `core/insecure` | der Zugang erlaubt mehr als nötig (`ExcessiveAccessError`), z. B. `PROXY_TOO_PERMISSIVE` | sofort |
+
+- **Beobachtet** heißt auch hier: Es zählen nur fehlgeschlagene Läufe, nicht die verstrichene Zeit. Ein guter Lauf
+  eines anderen Collectors verdeckt den Fehler nicht, das gilt jetzt auch für `health`. Direkt nach einem Neustart
+  ist nichts bekannt, laufende Alarme bleiben dann stehen.
+- **Ausfallregeln** können statt `crit` auch `warn` prüfen (`status: 'warn'`). Wird es schlimmer, bleibt die Warnung
+  stehen, und die kritische Regel meldet zusätzlich. Direkt bei `crit` beginnt keine Warnung.
+- **Vorlagen je Plugin** stehen als Daten in `manifest.json` (`alerts`), nicht wie im Entwurf im Server-Vertrag: So
+  braucht der Kern dafür keinen Plugin-Code zu laden. Beim Start legt er daraus Regeln an (`<plugin>/<id>`), die nur
+  für Instanzen dieses Plugins gelten. Bestehende Zeilen ändert er nicht, Anpassungen des Admins bleiben also.
+  Regeln unbenutzter Plugins zeigt die Oberfläche nicht.
+- **Fest** an mitgelieferten Regeln sind Name und Gegenstand (Art, Messwert, Zustand, Problem). Der Rest ist änderbar.
+- **Keine Migration:** Alles steht in den Spalten aus `0008_alerts`.

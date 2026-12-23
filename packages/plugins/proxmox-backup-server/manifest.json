@@ -1,6 +1,9 @@
 {
   "id": "proxmox-backup-server",
-  "name": { "de": "Proxmox Backup Server", "en": "Proxmox Backup Server" },
+  "name": {
+    "de": "Proxmox Backup Server",
+    "en": "Proxmox Backup Server"
+  },
   "description": {
     "de": "Datastores, letzte Sicherung je Gast und was überfällig ist.",
     "en": "Datastores, the last backup per guest and what is overdue."
@@ -10,5 +13,61 @@
   "icon": "archive",
   "category": "backup",
   "multiInstance": true,
-  "docs": "docs/integrations/proxmox-backup-server.md"
+  "docs": "docs/integrations/proxmox-backup-server.md",
+  "alerts": [
+    {
+      "id": "backup",
+      "name": {
+        "de": "Backup lange überfällig",
+        "en": "Backup long overdue"
+      },
+      "severity": "crit",
+      "forSeconds": 0,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Backup"]
+      }
+    },
+    {
+      "id": "backup-warning",
+      "name": {
+        "de": "Backup überfällig oder fehlt",
+        "en": "Backup overdue or missing"
+      },
+      "severity": "warn",
+      "forSeconds": 0,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Backup"],
+        "status": "warn"
+      }
+    },
+    {
+      "id": "storage",
+      "name": {
+        "de": "Datastore voll oder gestört",
+        "en": "Datastore full or broken"
+      },
+      "severity": "crit",
+      "forSeconds": 300,
+      "condition": {
+        "type": "outage",
+        "kinds": ["StoragePool"]
+      }
+    },
+    {
+      "id": "storage-warning",
+      "name": {
+        "de": "Datastore fast voll",
+        "en": "Datastore almost full"
+      },
+      "severity": "warn",
+      "forSeconds": 300,
+      "condition": {
+        "type": "outage",
+        "kinds": ["StoragePool"],
+        "status": "warn"
+      }
+    }
+  ]
 }

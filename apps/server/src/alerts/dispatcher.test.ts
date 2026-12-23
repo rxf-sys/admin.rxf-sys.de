@@ -329,6 +329,11 @@ describe('alertMessage', () => {
     });
   });
 
+  it('names the integration once when the alert is about itself', () => {
+    const own = event({ ruleName: null, ruleOrigin: 'core/failing', severity: 'crit', targetName: 'PVE' });
+    expect(alertMessage([own], frame).text).toContain('Kritisch: PVE (Abfragen schlagen fehl)\n');
+  });
+
   it('keeps device names on one line and out of the way', () => {
     const { title, text } = alertMessage([event({ targetName: 'a\r\nBcc: x\u202e{rule}' })], frame);
     expect(title).toBe('[Zuhause] Warnung: a Bcc: x {rule} (CPU hoch)');

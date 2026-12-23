@@ -386,3 +386,8 @@ CREATE TABLE IF NOT EXISTS custom_services (
   übernommenen Werte fest.
 - **Sicherheit:** Die v1-Datei wird nur lesend geöffnet. Gelesen werden nur `custom_services` und
   `probe_history`, nicht die Konten und Secrets in derselben Datei.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Dienst eingeschränkt** (Warnung, 15 min): langsam oder Paketverlust. Ausfall und Zertifikate melden die Kernregeln.
+- **Nicht umgesetzt:** Teilausfall aus Paaren.

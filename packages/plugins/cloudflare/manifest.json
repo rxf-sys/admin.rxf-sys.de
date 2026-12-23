@@ -1,6 +1,9 @@
 {
   "id": "cloudflare",
-  "name": { "de": "Cloudflare", "en": "Cloudflare" },
+  "name": {
+    "de": "Cloudflare",
+    "en": "Cloudflare"
+  },
   "description": {
     "de": "Tunnel und Connectors, Edge-Zertifikate und Traffic deiner Zonen.",
     "en": "Tunnels and connectors, edge certificates and traffic of your zones."
@@ -10,5 +13,35 @@
   "icon": "cloud",
   "category": "dns-edge",
   "multiInstance": true,
-  "docs": "docs/integrations/cloudflare.md"
+  "docs": "docs/integrations/cloudflare.md",
+  "alerts": [
+    {
+      "id": "service-warning",
+      "name": {
+        "de": "Tunnel oder Zone eingeschränkt",
+        "en": "Tunnel or zone degraded"
+      },
+      "severity": "warn",
+      "forSeconds": 300,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Service"],
+        "status": "warn"
+      }
+    },
+    {
+      "id": "certificate-warning",
+      "name": {
+        "de": "Edge-Zertifikat gestört",
+        "en": "Edge certificate has a problem"
+      },
+      "severity": "warn",
+      "forSeconds": 3600,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Certificate"],
+        "status": "warn"
+      }
+    }
+  ]
 }

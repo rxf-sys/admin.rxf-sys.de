@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  type AlertCondition,
   type AlertRuleRequest,
   type AlertRuleResponse,
   alertEventListResponse,
@@ -16,7 +17,7 @@ import { recordAudit } from '../audit.ts';
 import type { Db } from '../db/database.ts';
 import { alertRules, metricSeries, pluginInstances } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { type AlertEngine, type RuleConfig, ruleConfig } from './engine.ts';
+import { type AlertEngine, pluginOfRule, type RuleConfig, ruleConfig } from './engine.ts';
 
 const MAX_RULES = 100;
 const ok = z.object({ ok: z.literal(true) });
@@ -25,9 +26,11 @@ const ruleParams = z.object({ id: z.string().check(z.regex(/^[a-z0-9-]{1,64}$/))
 
 type RuleRow = typeof alertRules.$inferSelect;
 
-function ruleView(row: RuleRow): AlertRuleResponse {
-  const { id, origin, name, enabled, severity, instanceId } = row;
-  return { id, origin, name, enabled, severity, instanceId, ...ruleConfig(row) };
+/** What a shipped rule is about; the rest of its condition may be changed. */
+function subject(condition: AlertCondition): string {
+  if (condition.type === 'threshold') return `threshold ${condition.metric}`;
+  if (condition.type === 'instance') return `instance ${condition.problem}`;
+  return condition.type === 'outage' ? `outage ${condition.status ?? 'crit'}` : condition.type;
 }
 
 function columns(rule: AlertRuleRequest) {
@@ -41,6 +44,11 @@ export function registerAlertRoutes(
 ): void {
   const { db, alerts, now } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
+
+  const ruleView = (row: RuleRow): AlertRuleResponse => {
+    const { id, origin, enabled, severity, instanceId } = row;
+    return { id, origin, name: alerts.nameOf(row), enabled, severity, instanceId, ...ruleConfig(row) };
+  };
 
   const audit = (request: FastifyRequest, event: string, targetId: string, details: Record<string, unknown>) =>
     recordAudit(
@@ -63,10 +71,11 @@ export function registerAlertRoutes(
     return row;
   };
 
-  const checkInstance = (id: string | null) => {
+  const checkInstance = (id: string | null, plugin: string | null) => {
     if (id === null) return;
-    const row = db.select({ id: pluginInstances.id }).from(pluginInstances).where(eq(pluginInstances.id, id)).get();
-    if (!row) throw new AppError(404, 'INSTANCE_NOT_FOUND', 'There is no such instance');
+    const row = db.select().from(pluginInstances).where(eq(pluginInstances.id, id)).get();
+    if (!row || (plugin !== null && row.pluginId !== plugin))
+      throw new AppError(404, 'INSTANCE_NOT_FOUND', 'There is no such instance');
   };
 
   api.get(
@@ -96,14 +105,29 @@ export function registerAlertRoutes(
   api.get(
     '/api/alert-rules',
     { config: { auth: { role: 'admin' } }, schema: { response: { 200: alertRuleListResponse } } },
-    async () => ({
-      rules: db.select().from(alertRules).orderBy(asc(alertRules.origin), asc(alertRules.name)).all().map(ruleView),
-      metrics: db
-        .selectDistinct({ name: metricSeries.name, unit: metricSeries.unit })
-        .from(metricSeries)
-        .orderBy(asc(metricSeries.name))
-        .all(),
-    }),
+    async () => {
+      // Rules of plugins nobody uses would only be in the way.
+      const used = new Set<string | null>(
+        db
+          .selectDistinct({ id: pluginInstances.pluginId })
+          .from(pluginInstances)
+          .all()
+          .map((row) => row.id),
+      );
+      const rules = db.select().from(alertRules).orderBy(asc(alertRules.origin), asc(alertRules.name)).all();
+      const [plugins, others] = [
+        rules.filter((rule) => used.has(pluginOfRule(rule.origin))),
+        rules.filter((rule) => pluginOfRule(rule.origin) === null),
+      ];
+      return {
+        rules: [...others, ...plugins].map(ruleView),
+        metrics: db
+          .selectDistinct({ name: metricSeries.name, unit: metricSeries.unit })
+          .from(metricSeries)
+          .orderBy(asc(metricSeries.name))
+          .all(),
+      };
+    },
   );
 
   api.post(
@@ -114,9 +138,10 @@ export function registerAlertRoutes(
     },
     async (request, reply) => {
       if (request.body.name === null) throw new AppError(400, 'VALIDATION_FAILED', 'The rule needs a name');
-      checkInstance(request.body.instanceId);
-      if (db.select({ id: alertRules.id }).from(alertRules).all().length >= MAX_RULES) {
-        throw new AppError(409, 'TOO_MANY_RULES', `There can be at most ${MAX_RULES} alert rules`);
+      checkInstance(request.body.instanceId, null);
+      const own = db.select({ id: alertRules.id }).from(alertRules).where(eq(alertRules.origin, 'user')).all();
+      if (own.length >= MAX_RULES) {
+        throw new AppError(409, 'TOO_MANY_RULES', `There can be at most ${MAX_RULES} own alert rules`);
       }
       const row = db
         .insert(alertRules)
@@ -140,10 +165,10 @@ export function registerAlertRoutes(
       const next = request.body;
       const shipped = before.origin !== 'user';
       // A shipped rule stays recognisable: its name and what it looks for are fixed.
-      if ((next.name === null) !== shipped || (shipped && next.condition.type !== before.condition.type)) {
-        throw new AppError(400, 'VALIDATION_FAILED', 'Shipped rules keep name and type; other rules need a name');
+      if ((next.name === null) !== shipped || (shipped && subject(next.condition) !== subject(before.condition))) {
+        throw new AppError(400, 'VALIDATION_FAILED', 'Shipped rules keep name and subject; other rules need a name');
       }
-      checkInstance(next.instanceId);
+      checkInstance(next.instanceId, pluginOfRule(before.origin));
       const row = db
         .update(alertRules)
         .set(columns(next))

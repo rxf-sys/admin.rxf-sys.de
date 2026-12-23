@@ -354,3 +354,9 @@ Was umgesetzt ist:
   - **Restrisiko Variante B:** `CONTAINERS=1` erlaubt jedem, der Port 2375 erreicht, auch
     `GET /containers/{id}/json` mit den Umgebungsvariablen (oft Secrets). Das Plugin liest sie nie. Schutz
     bietet allein die Firewall-Regel: Port 2375 nur von CT 101 zulassen.
+
+## Alarmregeln in Schritt B9 (23.12.2026)
+
+- **Container läuft nicht richtig** (Warnung, 15 min): startet ständig neu, hängt beim Start oder ist angehalten.
+- `unhealthy` und mit Fehler beendet meldet die Kernregel „Ausfall“, einen zu offenen Proxy „Zugang erlaubt zu viel“.
+- Weitere Vorschläge aus der Tabelle sind nicht umgesetzt.
