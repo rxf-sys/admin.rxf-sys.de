@@ -29,6 +29,7 @@ export default defineConfig({
         test: { name: 'plugin-unifi-network', root: 'packages/plugins/unifi-network', environment: 'node' },
       },
       { extends: true, test: { name: 'plugin-docker', root: 'packages/plugins/docker', environment: 'node' } },
+      { extends: true, test: { name: 'plugin-email', root: 'packages/plugins/email', environment: 'node' } },
       { extends: true, test: { name: 'server', root: 'apps/server', environment: 'node' } },
       { extends: true, test: { name: 'web', root: 'apps/web', environment: 'jsdom' } },
     ],

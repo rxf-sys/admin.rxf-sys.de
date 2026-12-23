@@ -264,7 +264,11 @@ export class InstanceStore {
     return { config: { ...(JSON.parse(row.configJson) as Record<string, unknown>), ...secretValues }, secretValues };
   }
 
-  view(plugin: ServerPlugin | null, row: InstanceRow, health: InstanceHealth): InstanceResponse {
+  view(
+    plugin: ServerPlugin | null,
+    row: InstanceRow,
+    { health, category }: { health: InstanceHealth; category: string },
+  ): InstanceResponse {
     const stored = this.#db
       .select({ field: secrets.field, updatedAt: secrets.updatedAt })
       .from(secrets)
@@ -279,6 +283,7 @@ export class InstanceStore {
     return {
       id: row.id,
       pluginId: row.pluginId,
+      category,
       name: row.name,
       status: row.status,
       health,

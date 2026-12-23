@@ -135,6 +135,23 @@ export interface ActionDefinition<C> {
   run(ctx: ActionContext<C>, target: ActionTarget | null, params: Record<string, unknown>): Promise<ActionResult>;
 }
 
+/** A finished text for people, written by the core in the language and time zone of the instance. */
+export interface ChannelMessage {
+  /** One line without control characters. */
+  title: string;
+  text: string;
+}
+
+/**
+ * What makes a plugin a notification channel (ADR 0003, category `channel`). The core queues messages, puts
+ * several alerts into one and repeats failed ones, so `send` tries once and throws an error whose `code` is
+ * stable (`[A-Z0-9_]`). Its HTTP client knows the rules in `requests.collect`.
+ */
+export interface Channel<C> {
+  /** `refused`: recipients that did not get it although others did; that is no reason to send it again. */
+  send(ctx: PluginContext<C>, message: ChannelMessage): Promise<{ refused: number }>;
+}
+
 /** One choice for a form field, read from the device (ADR 0003, options providers). */
 export interface SelectOption {
   value: string;
@@ -162,6 +179,7 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
    */
   collectors?: Collector<ConfigOf<ConfigDefinition<F>>>[] | CollectorFactory<ConfigOf<ConfigDefinition<F>>>;
   actions?: ActionDefinition<ConfigOf<ConfigDefinition<F>>>[];
+  channel?: Channel<ConfigOf<ConfigDefinition<F>>>;
   /** Options providers by id, referenced from fields via `options: '<id>'`. */
   options?: Readonly<Record<string, OptionsProvider<ConfigOf<ConfigDefinition<F>>>>>;
   /** Runs of this instance's collectors at the same time; 1 for weak devices (FRITZ!Box). Default: unlimited. */

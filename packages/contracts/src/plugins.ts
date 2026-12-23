@@ -21,6 +21,8 @@ export const instanceStatus = z.enum(['draft', 'active', 'paused']);
 export const instanceResponse = z.object({
   id: z.string(),
   pluginId: z.string(),
+  /** From the manifest; `channel` instances deliver alerts and have no data of their own. */
+  category: z.string(),
   name: z.string(),
   status: instanceStatus,
   health: instanceHealth,

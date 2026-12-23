@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
 import { createSocket, type Socket as UdpSocket } from 'node:dgram';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { type AddressInfo, createServer, type LookupFunction, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -139,6 +140,31 @@ describe('tcp', () => {
     expect(await codeOf(client([{ origin, tls: tls() }]).tcp(origin, { signal: AbortSignal.abort() }))).toBe(
       'CONNECT_TIMEOUT',
     );
+  });
+});
+
+describe('connect', () => {
+  it('hands over an open socket that the signal can still close', async () => {
+    const origin = `tcp://127.0.0.1:${tcpPort}`;
+    const controller = new AbortController();
+    const socket = await client([{ origin, tls: tls() }]).connect(origin, { signal: controller.signal });
+    expect(socket.readyState).toBe('open');
+    const failed = once(socket, 'error');
+    controller.abort();
+    expect((await failed)[0]).toMatchObject({ name: 'AbortError' });
+    expect(socket.destroyed).toBe(true);
+  });
+
+  it('keeps to targets, address guard and time limit', async () => {
+    const open = `tcp://127.0.0.1:${tcpPort}`;
+    const closed = `tcp://127.0.0.1:${closedPort}`;
+    const targets = [open, closed].map((origin) => ({ origin, tls: tls() }));
+    expect(await codeOf(client(targets).connect(closed))).toBe('CONNECTION_REFUSED');
+    expect(await codeOf(client(targets).connect('tcp://127.0.0.1:1'))).toBe('TARGET_NOT_ALLOWED');
+    expect(await codeOf(client(targets, { allowBlockedAddresses: false }).connect(open))).toBe('TARGET_BLOCKED');
+    const named = `tcp://slow.example:${tcpPort}`;
+    const never = client([{ origin: named, tls: tls() }], { lookup: () => {} });
+    expect(await codeOf(never.connect(named, { timeoutMs: 20 }))).toBe('CONNECT_TIMEOUT');
   });
 });
 

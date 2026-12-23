@@ -1,0 +1,57 @@
+/* Email web part; colours and spacing come from the core tokens (packages/ui). */
+
+.form {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--sp-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--sp-2);
+  align-content: start;
+  min-width: 0;
+}
+
+.label {
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-3);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: var(--fw-regular) var(--fs-4) / 1.2 var(--font-sans);
+}
+
+.input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--crit);
+}
+
+.help {
+  color: var(--muted);
+  font-size: var(--fs-3);
+}
+
+.error {
+  color: var(--crit);
+  font-size: var(--fs-2);
+}

@@ -133,6 +133,21 @@ export default defineServerPlugin({
   `ping` pingt die geprüfte, aufgelöste Adresse, nie den Namen (DNS-Rebinding). `ctx.http.inspectTls`
   liest auch Zertifikate von `tls://`-Zielen.
 
+### Kanäle (Benachrichtigungen)
+
+Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { title, text })`. Referenz:
+`packages/plugins/email`.
+
+- Den fertigen Text schreibt der Kern: Titel in einer Zeile ohne Steuerzeichen, Zeiten in der Zeitzone der
+  Instanz. Mehrere Alarme kommen in einer Nachricht.
+- `send` versucht es einmal. Bei Fehlern wirft es einen Error mit festem `code` (`[A-Z0-9_]`), ohne den Text der
+  Gegenstelle. Wiederholungen übernimmt der Kern (1 min bis 1 h Abstand, höchstens 24 h).
+- `send` gibt `{ refused }` zurück: wie viele Empfänger die Nachricht nicht bekommen, obwohl andere sie bekommen.
+- `test()` meldet sich nur an. Die Testnachricht schickt der Kern danach selbst, aber nicht beim Aktivieren.
+- Für Bibliotheken mit eigenem Protokoll gibt `ctx.net.connect(origin)` einen offenen Socket zu einem
+  `tcp://`-Ziel. Die Bibliothek darf nie selbst auflösen oder verbinden. TLS darüber prüft sie gegen den Hostnamen.
+- Instanzen von Kanälen sehen nur Admins, weil in der Konfiguration Adressen von Personen stehen.
+
 ### `test()`
 
 - Läuft beim Einrichten und vor dem Aktivieren.

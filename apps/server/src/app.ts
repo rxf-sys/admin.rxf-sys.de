@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { registerActionRoutes } from './actions/routes.ts';
 import { ActionRunner } from './actions/runner.ts';
+import { AlertDispatcher } from './alerts/dispatcher.ts';
 import { AlertEngine } from './alerts/engine.ts';
 import { registerAlertRoutes } from './alerts/routes.ts';
 import { registerAuditRoutes } from './audit-routes.ts';
@@ -84,12 +85,13 @@ export function buildApp(options: AppOptions): FastifyInstance {
       },
     );
 
+  const publicOrigin = options.publicOrigin ?? 'http://localhost:5173';
   registerAuthRoutes(app, {
     db,
     masterKey: options.masterKey,
     commonPasswords: options.commonPasswords ?? loadCommonPasswords(),
     now,
-    publicOrigin: options.publicOrigin ?? 'http://localhost:5173',
+    publicOrigin,
   });
   const collectors = options.collectors ?? true;
   const host = new PluginHost(options.plugins ?? pluginRegistry);
@@ -105,7 +107,17 @@ export function buildApp(options: AppOptions): FastifyInstance {
     now,
     enabled: collectors,
   });
-  registerPluginRoutes(app, { db, store, host, scheduler, entities, bus, now });
+  const dispatcher = new AlertDispatcher({
+    db,
+    host,
+    instances: store,
+    bus,
+    log: app.log,
+    now,
+    publicOrigin,
+    enabled: collectors,
+  });
+  registerPluginRoutes(app, { db, store, host, scheduler, dispatcher, entities, bus, now });
   const runner = new ActionRunner({ db, instances: store, scheduler, bus, log: app.log, now });
   registerActionRoutes(app, { db, store, host, entities, runner, now });
   app.addHook('onReady', async () => {
@@ -117,7 +129,13 @@ export function buildApp(options: AppOptions): FastifyInstance {
   });
   registerAuditRoutes(app, { db, now });
   registerSettingsRoutes(app, { db, now });
-  const alerts = new AlertEngine({ database: options.database, bus, log: app.log, now });
+  const alerts = new AlertEngine({
+    database: options.database,
+    bus,
+    log: app.log,
+    now,
+    onEvent: (eventId) => dispatcher.enqueue(eventId),
+  });
   registerAlertRoutes(app, { db, alerts, now });
   registerDataRoutes(app, { database: options.database, entities, now });
   registerStreamRoutes(app, {
@@ -132,6 +150,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     let stopMaintenance = () => {};
     app.addHook('onReady', async () => {
       await scheduler.startAll();
+      dispatcher.wake();
       stopMaintenance = startMaintenance(options.database, now, (error) =>
         app.log.error({ err: error }, 'maintenance failed'),
       );
@@ -139,6 +158,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     app.addHook('onClose', async () => {
       stopMaintenance();
       await scheduler.stopAll();
+      await dispatcher.stop();
     });
   }
 

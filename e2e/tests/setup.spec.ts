@@ -174,6 +174,22 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Ausgelöst')).toBeVisible();
   await expectAccessible(page);
   await shootAllVariants(page, 'alerts');
+  // A channel through the real form; the address guard refuses the container itself (ADR 0008, T8).
+  await page.getByRole('link', { name: 'Kanal einrichten' }).click();
+  await page.getByRole('button', { name: 'E-Mail auswählen' }).click();
+  await page.getByLabel('SMTP-Server').fill('127.0.0.1');
+  await page.getByLabel('Absender').fill('admin@example.org');
+  await page.getByLabel('Empfänger').fill('robin@example.org');
+  await expectAccessible(page);
+  await shootAllVariants(page, 'channel-email');
+  await page.getByRole('button', { name: 'Speichern und prüfen' }).click();
+  await expect(page.getByText('TARGET_BLOCKED')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aktivieren' })).toBeDisabled();
+  await page.goto('/alerts');
+  await expect(page.getByRole('list', { name: 'Benachrichtigungen' }).getByText('Entwurf')).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'alerts-channel');
+
   await page.getByRole('link', { name: 'Übersicht' }).click();
   await page.getByRole('button', { name: 'Alarm für Dashboard-API übernehmen' }).click();
   await expect(page.getByText(/Antwortet: 1 .*übernommen von/)).toBeVisible();

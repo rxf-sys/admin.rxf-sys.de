@@ -64,6 +64,13 @@
       "when": 1798024462064,
       "tag": "0008_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798025283224,
+      "tag": "0009_alert_deliveries",
+      "breakpoints": true
     }
   ]
 }

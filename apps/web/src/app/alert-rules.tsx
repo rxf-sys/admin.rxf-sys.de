@@ -14,6 +14,7 @@ import {
   queryKeys,
 } from '@rxf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import type * as z from 'zod/mini';
 import { getJson, okResponse, sendJson } from '../api.ts';
@@ -23,6 +24,7 @@ import { Field, FormError, SelectField } from '../ui/Field.tsx';
 import ui from '../ui/ui.module.css';
 import { ruleLabel } from './alerts.tsx';
 import styles from './app.module.css';
+import { healthNote } from './health.ts';
 
 type Metrics = z.infer<typeof alertRuleListResponse>['metrics'];
 type Instances = z.infer<typeof instanceListResponse>['instances'];
@@ -351,7 +353,8 @@ function Rules() {
   });
   const [editing, setEditing] = useState<{ rule: AlertRuleResponse | null } | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
-  const instances = instanceList.data?.instances ?? [];
+  // Channels have nothing a rule could watch.
+  const instances = instanceList.data?.instances.filter((instance) => instance.category !== 'channel') ?? [];
   const failure = list.error ?? instanceList.error;
   const open = (rule: AlertRuleResponse | null) => {
     setOutcome(null);
@@ -400,6 +403,52 @@ function Rules() {
   );
 }
 
+/** Where alerts are sent; set up and changed like every integration. */
+function Channels() {
+  const list = useQuery({
+    queryKey: queryKeys.instances,
+    queryFn: () => getJson('/api/instances', instanceListResponse),
+  });
+  const channels = list.data?.instances.filter((instance) => instance.category === 'channel') ?? [];
+  return (
+    <section className={ui.card} aria-labelledby="channels-title">
+      <div className={ui.field}>
+        <h2 id="channels-title" className={ui.cardTitle}>
+          {t('channels.title')}
+        </h2>
+        <p className={ui.muted}>{t('channels.intro')}</p>
+      </div>
+      <FormError message={list.isError ? errorText(list.error) : null} />
+      {list.data && channels.length === 0 ? <p>{t('channels.none')}</p> : null}
+      <ul className={styles.list} aria-labelledby="channels-title" hidden={channels.length === 0}>
+        {channels.map((channel) => (
+          <li key={channel.id} className={styles.row}>
+            <div className={styles.rowMain}>
+              <span className={styles.rowTitle}>{channel.name}</span>
+              <span className={styles.rowMeta}>
+                {healthNote(channel) ?? t(`integrations.status.${channel.status}`)}
+              </span>
+            </div>
+            <Link
+              to="/settings/integrations/$instanceId"
+              params={{ instanceId: channel.id }}
+              className={`${ui.btn} ${ui.outline} ${ui.small}`}
+              aria-label={t('integrations.editNamed', { name: channel.name })}
+            >
+              {t('integrations.edit')}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className={ui.actions}>
+        <Link to="/onboarding" className={`${ui.btn} ${channels.length === 0 ? ui.primary : ui.outline}`}>
+          {t('channels.add')}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 function EventRow({ event }: { event: AlertEventResponse }) {
   return (
     <li className={styles.row}>
@@ -435,6 +484,7 @@ export function AlertsPage({ isAdmin }: { isAdmin: boolean }) {
   return (
     <>
       <h1>{t('alerts.title')}</h1>
+      {isAdmin ? <Channels /> : null}
       {isAdmin ? <Rules /> : null}
       <section className={ui.card} aria-labelledby="history-title">
         <h2 id="history-title" className={ui.cardTitle}>
