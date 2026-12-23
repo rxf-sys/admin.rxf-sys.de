@@ -58,9 +58,12 @@ export type PluginConfig = Record<string, unknown>;
 export type TlsCertificate = NonNullable<TestResultResponse['tls']>[number];
 
 export interface ConfigFormProps {
-  /** The stored config of a draft being edited, or null for a new instance. */
+  /** The stored config of the instance being edited (without secrets), or null for a new instance. */
   value: PluginConfig | null;
-  /** Called on every edit; `valid` decides whether the core lets the person continue. */
+  /**
+   * Called on every edit; `valid` decides whether the core lets the person continue. Always pass the whole
+   * config: a stored field that is left out is removed on save. Leave out an empty secret to keep the stored one.
+   */
   onChange(config: PluginConfig, valid: boolean): void;
   locale: Locale;
   /**

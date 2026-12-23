@@ -5,10 +5,12 @@ import {
   Navigate,
   Outlet,
   type RouterHistory,
+  useParams,
   useRouterState,
 } from '@tanstack/react-router';
 import { AppLayout } from './app/AppLayout.tsx';
 import { DashboardPage } from './app/dashboard.tsx';
+import { EditIntegrationPage, IntegrationsPage } from './app/integrations.tsx';
 import { OnboardingPage } from './app/onboarding.tsx';
 import { SecurityPage } from './app/pages.tsx';
 import { EnrolPage, LoginPage, SetupPage, VerifyPage } from './auth/pages.tsx';
@@ -56,10 +58,19 @@ function Onboarding() {
   return useIsAdmin() ? <OnboardingPage /> : <Navigate to="/" replace />;
 }
 
+function Integrations() {
+  return useIsAdmin() ? <IntegrationsPage /> : <Navigate to="/" replace />;
+}
+
+function EditIntegration() {
+  const { instanceId } = useParams({ strict: false });
+  return useIsAdmin() && instanceId ? <EditIntegrationPage instanceId={instanceId} /> : <Navigate to="/" replace />;
+}
+
 function SignedIn() {
   const session = useSession();
   const username = session.data?.authenticated ? session.data.user.username : '';
-  return <AppLayout username={username} />;
+  return <AppLayout username={username} isAdmin={useIsAdmin()} />;
 }
 
 const rootRoute = createRootRoute({ component: Root });
@@ -73,6 +84,12 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/', component: Dashboard }),
     createRoute({ getParentRoute: () => appRoute, path: '/onboarding', component: Onboarding }),
+    createRoute({ getParentRoute: () => appRoute, path: '/settings/integrations', component: Integrations }),
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/settings/integrations/$instanceId',
+      component: EditIntegration,
+    }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/security', component: SecurityPage }),
   ]),
 ]);

@@ -166,6 +166,22 @@ describe('plugins and instances', () => {
     );
   });
 
+  it('removes a cleared field with null, asks first when it is a target, and never drops a secret that way', async () => {
+    const { id } = await createFixture({ url: `${deviceUrl}/`, token: 'secret-token-123', note: 'hi' });
+    t.clock.now += 11 * 60_000; // elevation has expired
+    const cleared = await call('PATCH', `/api/instances/${id}`, { config: { note: null, token: null } });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json().config).toEqual({ url: `${deviceUrl}/` });
+    expect(cleared.json().secrets.token.set).toBe(true);
+    const target = await call('PATCH', `/api/instances/${id}`, { config: { url: null } });
+    expect(target.json().error).toMatchObject({ code: 'REAUTH_REQUIRED', details: { fields: ['url'] } });
+    await elevate(t, admin);
+    // The merged config is still validated, so a required field cannot be removed.
+    expect((await call('PATCH', `/api/instances/${id}`, { config: { url: null } })).json().error.code).toBe(
+      'INVALID_CONFIG',
+    );
+  });
+
   it('tests with the decrypted secret, activates only after a passing test, pauses and resumes', async () => {
     const { id } = await createFixture({ url: `${deviceUrl}/broken`, token: 'secret-token-123' });
     const failing = await call('POST', `/api/instances/${id}/activate`);

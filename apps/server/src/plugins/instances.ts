@@ -26,6 +26,7 @@ function splitConfig(plugin: ServerPlugin, config: Record<string, unknown>) {
   const secretValues: Record<string, string> = {};
   for (const [name, value] of Object.entries(config)) {
     if (!secretNames.has(name)) plain[name] = value;
+    // Empty and `null` secrets mean "unchanged", so clearing a form can never drop a stored secret.
     else if (typeof value === 'string' && value !== '') secretValues[name] = value;
   }
   return { plain, secretValues, secretNames };
@@ -37,6 +38,11 @@ function invalidConfig(issues: { path: PropertyKey[]; message: string }[]): AppE
     issues: issues.map((issue) => ({ path: issue.path.map(String).join('.'), message: issue.message })),
   };
   return new AppError(400, 'INVALID_CONFIG', 'The configuration does not match the plugin schema', details);
+}
+
+/** Applies a partial update to stored plain fields: `null` removes a field, a missing one stays as it is. */
+function mergePlain(stored: Record<string, unknown>, changes: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries({ ...stored, ...changes }).filter(([, value]) => value !== null));
 }
 
 export class InstanceStore {
@@ -131,7 +137,7 @@ export class InstanceStore {
     const current = JSON.parse(row.configJson) as Record<string, unknown>;
     const { secretValues } = splitConfig(plugin, config);
     const adminOnly = adminOnlyFieldNames(plugin.config).filter(
-      (name) => name in config && JSON.stringify(config[name]) !== JSON.stringify(current[name]),
+      (name) => name in config && JSON.stringify(config[name] ?? undefined) !== JSON.stringify(current[name]),
     );
     return [...adminOnly, ...Object.keys(secretValues)];
   }
@@ -146,7 +152,7 @@ export class InstanceStore {
     let secretValues: Record<string, string> = {};
     if (input.config) {
       const split = splitConfig(plugin, input.config);
-      const plain = { ...(JSON.parse(row.configJson) as Record<string, unknown>), ...split.plain };
+      const plain = mergePlain(JSON.parse(row.configJson) as Record<string, unknown>, split.plain);
       secretValues = split.secretValues;
       this.#validate(plugin, { ...plain, ...this.#storedSecrets(row.id), ...secretValues });
       configJson = JSON.stringify(plain);

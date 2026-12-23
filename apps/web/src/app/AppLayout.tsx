@@ -7,7 +7,7 @@ import ui from '../ui/ui.module.css';
 import { ActionsProvider } from './actions.tsx';
 import styles from './app.module.css';
 
-export function AppLayout({ username }: { username: string }) {
+export function AppLayout({ username, isAdmin }: { username: string; isAdmin: boolean }) {
   const logout = useLogout();
   return (
     <LiveProvider>
@@ -20,6 +20,11 @@ export function AppLayout({ username }: { username: string }) {
                 <Link to="/" className={styles.navLink} activeOptions={{ exact: true }}>
                   {t('nav.overview')}
                 </Link>
+                {isAdmin ? (
+                  <Link to="/settings/integrations" className={styles.navLink}>
+                    {t('nav.integrations')}
+                  </Link>
+                ) : null}
                 <Link to="/settings/security" className={styles.navLink}>
                   {t('nav.settings')}
                 </Link>
