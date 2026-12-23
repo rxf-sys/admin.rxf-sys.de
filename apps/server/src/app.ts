@@ -3,13 +3,14 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { registerActionRoutes } from './actions/routes.ts';
 import { ActionRunner } from './actions/runner.ts';
+import { registerAuditRoutes } from './audit-routes.ts';
 import { loadCommonPasswords } from './auth/passwords.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { resolveSession } from './auth/sessions.ts';
 import { Scheduler } from './collect/scheduler.ts';
 import type { MasterKey } from './crypto/master-key.ts';
 import { EntityStore } from './data/entities.ts';
-import { startMetricMaintenance } from './data/metrics.ts';
+import { startMaintenance } from './data/metrics.ts';
 import { registerDataRoutes } from './data/routes.ts';
 import type { DatabaseHandle } from './db/database.ts';
 import { AppError, registerErrorHandling } from './http/errors.ts';
@@ -111,6 +112,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.addHook('onClose', async () => {
     await runner.stopAll();
   });
+  registerAuditRoutes(app, { db, now });
   registerDataRoutes(app, { database: options.database, entities, now });
   registerStreamRoutes(app, {
     db,
@@ -124,8 +126,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     let stopMaintenance = () => {};
     app.addHook('onReady', async () => {
       await scheduler.startAll();
-      stopMaintenance = startMetricMaintenance(options.database.sqlite, now, (error) =>
-        app.log.error({ err: error }, 'metric maintenance failed'),
+      stopMaintenance = startMaintenance(options.database, now, (error) =>
+        app.log.error({ err: error }, 'maintenance failed'),
       );
     });
     app.addHook('onClose', async () => {

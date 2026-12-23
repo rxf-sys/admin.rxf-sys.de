@@ -1,3 +1,4 @@
+import { lt } from 'drizzle-orm';
 import type { Db } from './db/database.ts';
 import { auditEvents } from './db/schema.ts';
 import { redactValue } from './log/redact.ts';
@@ -11,6 +12,17 @@ export interface AuditEntry {
   targetId?: string;
   instanceId?: string;
   details?: Record<string, unknown>;
+}
+
+/** ADR 0004: one year. The rows hold IP addresses and names, so they do not stay for good. */
+const AUDIT_RETENTION_MS = 365 * 24 * 60 * 60_000;
+
+/** Deletes expired rows; returns how many. */
+export function pruneAudit(db: Db, now: number): number {
+  return db
+    .delete(auditEvents)
+    .where(lt(auditEvents.ts, now - AUDIT_RETENTION_MS))
+    .run().changes;
 }
 
 /** Writes one audit row. Details pass through the log redaction, so a secret can never land here. */

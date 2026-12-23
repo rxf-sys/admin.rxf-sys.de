@@ -162,3 +162,16 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Abfrage** `GET /api/metrics/series/:id/points`: Die Stufe richtet sich nach dem
   Zeitfenster. Das Ergebnis hat höchstens ~1.000 Punkte mit Mittel, Minimum und Maximum je
   Punkt.
+
+## Nachtrag: Audit-Ansicht, Umsetzung in Schritt B5 (23.12.2026)
+
+- **Lesen** (`GET /api/audit`, nur `admin`): 50 Einträge je Seite, neueste zuerst, Fortsetzung über die Id. Filter
+  nach Bereich (erster Teil des Ereignisnamens), Ergebnis, Konto und Zeit.
+- **Export** (`GET /api/audit/export`): dieselben Filter, CSV (Komma, UTF-8 mit BOM, Zeiten in ISO 8601 UTC) oder
+  JSON, in Blöcken gelesen. Text, den eine Tabellenkalkulation als Formel ausführen würde, bekommt ein Hochkomma
+  davor, auch hinter `;`, weil Excel auf Deutsch dort trennt. Jeder Export steht selbst im Log und bricht ab,
+  sobald die Sitzung endet.
+- **Unbekannte Benutzernamen** stehen nicht im Log, nur `unknownUser`: Im Namensfeld landet auch mal ein Passwort.
+- **Aufbewahrung:** 365 Tage fest im Code, gelöscht im selben 5-Minuten-Lauf wie die Zeitreihen. Einstellbar wird
+  sie mit `settings` (B6). Springt die Uhr des Hosts um mehr als ein Jahr vor, löscht der nächste Lauf zu viel.
+  Das ist akzeptiert, die Sicherung (`docs/OPERATIONS.md`) fängt es auf.

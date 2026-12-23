@@ -211,7 +211,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
       if (!active || !valid || current?.hash !== active.hash) {
         throttle.recordAccountFailure(key);
         throttle.recordWindowFailure(ipKey, LOGIN_IP_RULE);
-        audit(request, { event: 'auth.login', result: 'failure', details: { username } });
+        // Only names that exist: people type their password into the wrong field, and admins read this log.
+        const details = row ? { username } : { unknownUser: true };
+        audit(request, { event: 'auth.login', result: 'failure', details });
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Username or password is wrong');
       }
       throttle.clear(key);
