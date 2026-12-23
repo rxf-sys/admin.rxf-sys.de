@@ -248,6 +248,18 @@ describe('createHttpClient TLS modes', () => {
     }
   });
 
+  it('checks the pin on every new connection, not only on the first one', async () => {
+    const plainClient = client([{ origin: httpsUrl, tls: { mode: 'tofu' } }]);
+    const info = await plainClient.inspectTls(httpsUrl);
+    await plainClient.close();
+    const http = client([{ origin: httpsUrl, tls: { mode: 'pin-leaf', pinSha256: info.leafSha256 } }]);
+    await http.request('GET', `${httpsUrl}/`);
+    // Requests at the same time need further connections; those must not resume the TLS session of the first.
+    const answers = await Promise.all([1, 2, 3].map(() => http.request('GET', `${httpsUrl}/`)));
+    expect(answers.map((res) => res.status)).toEqual([200, 200, 200]);
+    await http.close();
+  });
+
   it('refuses a certificate that does not match the pin', async () => {
     const http = client([{ origin: httpsUrl, tls: { mode: 'pin-leaf', pinSha256: '0'.repeat(64) } }]);
     expect(await codeOf(http.request('GET', `${httpsUrl}/`))).toBe('TLS_PIN_MISMATCH');
