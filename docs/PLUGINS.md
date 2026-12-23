@@ -90,6 +90,8 @@ export default defineServerPlugin({
 ### Konfiguration
 
 - Felder beschreibt `field(schema, { label, help?, secret?, adminOnly? })`. Schemas kommen aus `zod/mini`.
+- Felder dürfen optional sein, aber nicht `nullable`: `null` entfernt beim Bearbeiten ein Feld. Unbekannte
+  Feldnamen und Ziele, die keine gültige Adresse ergeben, lehnt der Kern mit `INVALID_CONFIG` ab.
 - `secret: true`:
   - Der Kern verschlüsselt den Wert je Instanz und Feld (AES-256-GCM, ADR 0006).
   - Die API zeigt nur „gesetzt / zuletzt geändert“.

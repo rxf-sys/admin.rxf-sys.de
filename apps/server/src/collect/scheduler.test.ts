@@ -257,6 +257,25 @@ describe('Scheduler', () => {
     await scheduler.stopAll();
   });
 
+  it('does not start an instance that was paused, removed or started while the plugin was loading', async () => {
+    const { scheduler, row } = setup();
+    const starting = scheduler.start(row);
+    instances.setStatus(row, 'paused');
+    await starting;
+    expect(scheduler.isRunning(row.id)).toBe(false);
+
+    const active = instances.setStatus(row, 'active');
+    await Promise.all([scheduler.start(active), scheduler.start(active)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    await scheduler.stop(row.id);
+
+    const removed = scheduler.start(active);
+    instances.delete(active);
+    await removed;
+    expect(scheduler.isRunning(row.id)).toBe(false);
+  });
+
   it('limits concurrent runs per instance', async () => {
     const { scheduler, row } = setup({ maxConcurrent: 1 });
     const slow = () => new Promise<CollectResult>((resolve) => setTimeout(() => resolve(snapshot()), 500));

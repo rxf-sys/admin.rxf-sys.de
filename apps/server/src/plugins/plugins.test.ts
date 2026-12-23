@@ -2,8 +2,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { defineConfig, defineServerPlugin, field, originOf, PluginHttpError, type PluginManifest } from '@rxf/sdk';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
+import { Scheduler } from '../collect/scheduler.ts';
 import { auditEvents, pluginInstances, secrets, users } from '../db/schema.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import { elevate, type SignedInClient, signedInAdmin, type TestApp, testApp } from '../test-support.ts';
@@ -180,6 +181,42 @@ describe('plugins and instances', () => {
     expect((await call('PATCH', `/api/instances/${id}`, { config: { url: null } })).json().error.code).toBe(
       'INVALID_CONFIG',
     );
+  });
+
+  it('refuses fields the plugin does not know and targets that are not a valid address', async () => {
+    const { id } = await createFixture();
+    // A mistyped secret name would otherwise be stored in plain text and shown to viewers.
+    const typo = await call('PATCH', `/api/instances/${id}`, { config: { Token: 'another-secret-456' } });
+    expect(typo.json().error).toMatchObject({ code: 'INVALID_CONFIG', details: { issues: [{ path: 'Token' }] } });
+    expect(typo.body).not.toContain('another-secret-456');
+    // Passes the schema (a string), but no URL parser accepts it.
+    const target = await call('PATCH', `/api/instances/${id}`, { config: { url: 'http://192.168.2.300/' } });
+    expect(target.json().error.code).toBe('INVALID_CONFIG');
+    expect((await call('GET', `/api/instances/${id}`)).json().config).toEqual({ url: `${deviceUrl}/` });
+  });
+
+  it('audits only what really changed, even when collectors cannot restart', async () => {
+    const { id } = await createFixture();
+    await call('POST', `/api/instances/${id}/activate`);
+    const restart = vi.spyOn(Scheduler.prototype, 'restart').mockRejectedValue(new Error('boom'));
+    try {
+      const saved = await call('PATCH', `/api/instances/${id}`, {
+        name: 'Device',
+        config: { url: `${deviceUrl}/`, token: '', note: 'new' },
+      });
+      expect(saved.statusCode).toBe(200);
+      expect(restart).toHaveBeenCalled();
+    } finally {
+      restart.mockRestore();
+    }
+    await call('PATCH', `/api/instances/${id}`, { name: 'Other', config: { token: 'another-secret-456' } });
+    const changed = t.database.db
+      .select()
+      .from(auditEvents)
+      .all()
+      .filter((e) => e.event === 'instance.updated')
+      .map((e) => JSON.parse(e.detailsJson).changed);
+    expect(changed).toEqual([['note'], ['name', 'token']]);
   });
 
   it('tests with the decrypted secret, activates only after a passing test, pauses and resumes', async () => {

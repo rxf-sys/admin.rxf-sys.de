@@ -98,7 +98,10 @@ export default function CloudflareConfigForm({ value, onChange, locale }: Config
       </details>
       {field('accountId', t('form.accountId'), { hint: t('form.accountIdHelp') })}
       {field('apiToken', t('form.apiToken'), { secret: true })}
-      {field('actionToken', t('form.actionToken'), { secret: true, hint: t('form.actionTokenHelp') })}
+      {field('actionToken', t('form.actionToken'), {
+        secret: true,
+        hint: t(value === null ? 'form.actionTokenHelp' : 'form.actionTokenKeep'),
+      })}
       {field('certWarnDays', t('form.certWarnDays'), { type: 'number' })}
     </div>
   );

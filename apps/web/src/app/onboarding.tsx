@@ -173,10 +173,14 @@ function Results({ result, live }: { result: TestResultResponse; live: boolean }
   );
 }
 
-/** The form emits the whole config, so a stored field it left out was cleared: `null` removes it (PATCH). */
-function withCleared(stored: PluginConfig, value: PluginConfig): PluginConfig {
+/**
+ * What an edit changed. The form emits the whole config, so a stored field it left out was cleared and `null`
+ * removes it (PATCH). Unchanged fields are not sent: an old tab must not put back a target changed elsewhere.
+ */
+function changesOf(stored: PluginConfig, value: PluginConfig): PluginConfig {
+  const edited = Object.entries(value).filter(([key, v]) => JSON.stringify(v) !== JSON.stringify(stored[key]));
   const cleared = Object.keys(stored).filter((key) => !(key in value));
-  return { ...value, ...Object.fromEntries(cleared.map((key) => [key, null])) };
+  return Object.fromEntries([...edited, ...cleared.map((key) => [key, null])]);
 }
 
 /**
@@ -210,13 +214,15 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
 
   /** Saves the draft (create or update) and runs the connection test on it. */
   const save = useMutation({
+    // The variables can hold a freshly typed secret, so nothing stays in the mutation cache.
+    gcTime: 0,
     mutationFn: async (value: PluginConfig) => {
       if (!plugin) throw new Error('no plugin chosen');
       const saved = await elevated(() =>
         draft
           ? sendJson('PATCH', `/api/instances/${draft.id}`, instanceResponse, {
               name,
-              config: withCleared(draft.config, value),
+              config: changesOf(draft.config, value),
             })
           : sendJson('POST', '/api/instances', instanceResponse, { pluginId: plugin.id, name, config: value }),
       );

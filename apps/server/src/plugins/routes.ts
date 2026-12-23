@@ -83,6 +83,15 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     }
   }
 
+  /** New targets, secrets or pins take effect with fresh collectors; the change itself is stored already. */
+  async function restartCollectors(request: FastifyRequest, row: InstanceRow): Promise<void> {
+    try {
+      await scheduler.restart(row);
+    } catch (error) {
+      request.log.error({ instanceId: row.id, err: error }, 'collectors could not restart');
+    }
+  }
+
   /** A plugin context for one call, limited to the instance's targets (stored pins applied) and collect rules. */
   function callContext(request: FastifyRequest, row: InstanceRow, plugin: ServerPlugin, totalMs: number) {
     const { config, secretValues } = store.runtimeConfig(row);
@@ -198,23 +207,22 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     async (request) => {
       const row = store.get(request.params.id);
       const plugin = await withPlugin(row);
-      const touched = store.sensitiveFieldsTouched(plugin, row, request.body.config);
-      if (touched.length > 0 && !elevated(session(request))) {
+      const fields = store.changedFields(plugin, row, request.body.config);
+      if (fields.sensitive.length > 0 && !elevated(session(request))) {
         throw new AppError(403, 'REAUTH_REQUIRED', 'Changing targets or secrets needs a fresh confirmation', {
-          fields: touched,
+          fields: fields.sensitive,
         });
       }
       const updated = store.update(plugin, row, request.body);
-      // New targets or secrets take effect with fresh collectors.
-      if (updated.status === 'active') await scheduler.restart(updated);
-      const changed = [...(request.body.name ? ['name'] : []), ...Object.keys(request.body.config ?? {})];
+      // Audited before anything else can fail: the change is stored at this point.
       audit(request, {
         event: 'instance.updated',
         result: 'success',
         targetId: row.id,
         instanceId: row.id,
-        details: { changed },
+        details: { changed: [...(updated.name !== row.name ? ['name'] : []), ...fields.all] },
       });
+      if (updated.status === 'active') await restartCollectors(request, updated);
       return view(plugin, updated);
     },
   );
@@ -325,8 +333,8 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
           instanceId: row.id,
           details: { origin, previous, current: seen.leafSha256 },
         });
-        // New pins take effect with fresh collectors; a halted instance starts again.
-        if (updated.status === 'active') await scheduler.restart(updated);
+        // A halted instance starts again with the new pin.
+        if (updated.status === 'active') await restartCollectors(request, updated);
         return view(plugin, updated);
       } finally {
         await ctx.http.close();

@@ -638,7 +638,7 @@ describe('managing integrations', () => {
     submit('Speichern und prüfen');
 
     expect(await screen.findByText('Die Verbindung passt. Die Änderungen gelten bereits.')).toBeTruthy();
-    expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({ name: 'Webdienste', config: stored });
+    expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({ name: 'Webdienste', config: {} });
     expect(screen.queryByRole('button', { name: 'Aktivieren' })).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Fertig' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/integrations'));
@@ -656,7 +656,7 @@ describe('managing integrations', () => {
     expect(await screen.findByText(/^Die Änderungen sind gespeichert, aber die Prüfung/)).toBeTruthy();
     expect(calls.find((c) => c.key.startsWith('PATCH'))?.body).toEqual({
       name: 'Dienste',
-      config: { host: 'udm.lan', port: null, tlsMode: 'system' },
+      config: { port: null },
     });
     expect(screen.getByRole('link', { name: 'Fertig' })).toBeTruthy();
   });
