@@ -78,8 +78,14 @@ jeder Verbindung – Lehre #5) mit diesen Bereichen:
 
 **Größenabschätzung** für 300 Serien mit 30-s-Takt: roh 300 × 5.760 ≈ 1,7 Mio.
 Zeilen (~40 MB), 5 min 300 × 8.640 ≈ 2,6 Mio. (~90 MB), 1 h 300 × 8.760 ≈
-2,6 Mio. (~90 MB), zusammen ~220 MB. Die Annahme von ~25–35 Byte je Zeile
-wird in Phase 8 mit einem Lasttest (500 Gäste) überprüft.
+2,6 Mio. (~90 MB), zusammen ~220 MB. Das war mit ~25–35 Byte je Zeile
+gerechnet; der Lasttest unten hat die Annahme ersetzt.
+
+**Gemessen (D11, 23.12.2026):** 25 Byte je Zeile in `metric_raw`, 46 Byte in
+`metric_5m` und `metric_1h`. Das sind bei voller Aufbewahrung und 60-s-Takt
+rund 0,9 MB je Serie; wird eine Proxmox-Instanz dauernd angesehen (10-s-Takt),
+rund 1,2 MB. 500 Gäste mit fünf Plugins (1.824 Serien, 32 Mio. Zeilen) belegen
+1,4 GB. Weitere Werte in ADR 0009.
 
 ### Alarme
 

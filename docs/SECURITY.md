@@ -12,8 +12,8 @@ Bitte **nicht** als öffentliches Issue. Stattdessen über GitHub: im Repository
 vulnerability** (private Meldung an den Owner). Die Funktion muss der Owner einmal unter Settings → Code
 security → „Private vulnerability reporting“ einschalten.
 
-Gemeldet werden kann alles, was den v2-Code betrifft (`apps/`, `packages/`, `infrastructure-v2/`). Der
-Altcode (`backend/`, `frontend/`) wird bis zum Abbau nur noch bei kritischen Lücken angefasst.
+Gemeldet werden kann alles, was den Code betrifft (`apps/`, `packages/`, `infrastructure-v2/`). Der Altcode (v1)
+ist entfernt und wird nicht mehr gepflegt.
 
 ## Bedrohungen und Stand
 
