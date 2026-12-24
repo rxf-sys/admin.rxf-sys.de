@@ -113,6 +113,12 @@ export const coreEn: Translation<CoreCatalog> = {
   'trust.close': 'Close',
   'dashboard.widgetError': 'This widget could not be loaded.',
   'dashboard.unknownPlugin': 'This plugin has no widgets yet.',
+
+  'page.nav': 'Pages of {name}',
+  'page.back': 'To the overview',
+  'page.error': 'This page could not be loaded.',
+  'page.missingTitle': 'Page not found',
+  'page.missing': 'The address is wrong, or the integration was removed.',
   'onboarding.title': 'Add integration',
   'onboarding.progress': 'Progress',
   'onboarding.step': 'Step {n} of {total}',

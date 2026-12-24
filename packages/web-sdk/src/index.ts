@@ -7,7 +7,7 @@ import type {
   MetricSeriesListResponse,
   TestResultResponse,
 } from '@rxf/contracts';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 /**
  * Web contract of a plugin (ADR 0003). The web build bundles it from source only, so it carries no runtime
@@ -54,6 +54,42 @@ export interface WidgetDefinition {
   component: () => Promise<{ default: ComponentType<WidgetProps> }>;
 }
 
+/** Values of the `$name` segments of a page's path, decoded. */
+export type PageParams = Readonly<Record<string, string>>;
+
+export interface PageLinkProps {
+  /** `path` of a page of the same plugin, e.g. `guests/$externalId`. */
+  page: string;
+  params?: PageParams;
+  /** Replaces the look of a text link. */
+  className?: string;
+  children: ReactNode;
+}
+
+export interface PageProps {
+  instanceId: string;
+  params: PageParams;
+  data: DataAccess;
+  actions: ActionAccess;
+  locale: Locale;
+  /** Links to a page of this instance; encodes the parameters, so ids may contain slashes. */
+  PageLink: ComponentType<PageLinkProps>;
+}
+
+/** A page of one instance at `/p/<instanceId>/<path>`; its component is a lazy module like a widget's. */
+export interface PageDefinition {
+  /** Segments without a leading slash; `$name` takes one segment. The first page that fits wins. */
+  path: string;
+  /**
+   * With a title the core renders the heading and links the page next to the instance's name, so the path must
+   * not have parameters. Without one the page renders its own `h1`, e.g. the name of what it shows.
+   */
+  title?: LocalizedText;
+  /** A Zod schema for the parameters; the core shows "not found" for values that do not fit. */
+  params?: { safeParse(value: unknown): { success: boolean } };
+  component: () => Promise<{ default: ComponentType<PageProps> }>;
+}
+
 export type PluginConfig = Record<string, unknown>;
 export type TlsCertificate = NonNullable<TestResultResponse['tls']>[number];
 
@@ -76,6 +112,7 @@ export interface ConfigFormProps {
 export interface WebPlugin {
   id: string;
   widgets: Readonly<Record<string, WidgetDefinition>>;
+  pages?: readonly PageDefinition[];
   onboarding?: {
     configForm: () => Promise<{ default: ComponentType<ConfigFormProps> }>;
     /** Pins a certificate the admin confirmed after `test()` (ADR 0008, trust on first use). */

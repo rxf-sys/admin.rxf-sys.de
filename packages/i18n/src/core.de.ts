@@ -112,6 +112,12 @@ export const coreDe = {
   'trust.close': 'Schließen',
   'dashboard.widgetError': 'Dieses Widget konnte nicht geladen werden.',
   'dashboard.unknownPlugin': 'Für dieses Plugin gibt es noch keine Widgets.',
+
+  'page.nav': 'Seiten von {name}',
+  'page.back': 'Zur Übersicht',
+  'page.error': 'Diese Seite konnte nicht geladen werden.',
+  'page.missingTitle': 'Seite nicht gefunden',
+  'page.missing': 'Die Adresse stimmt nicht, oder die Integration wurde entfernt.',
   'onboarding.title': 'Integration hinzufügen',
   'onboarding.progress': 'Fortschritt',
   'onboarding.step': 'Schritt {n} von {total}',

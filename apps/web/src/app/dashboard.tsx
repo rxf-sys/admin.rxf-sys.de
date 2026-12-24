@@ -2,17 +2,7 @@ import { type InstanceResponse, instanceListResponse, queryKeys, type Role } fro
 import type { WidgetDefinition, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import {
-  Component,
-  type ComponentType,
-  type LazyExoticComponent,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ComponentType, type LazyExoticComponent, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { getJson } from '../api.ts';
 import { t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
@@ -20,8 +10,10 @@ import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { ManageActions, useActionAccess } from './actions.tsx';
 import { AlertsWidget } from './alerts.tsx';
+import { PluginBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
+import { PageNav } from './plugin-page.tsx';
 import { ReviewCertificate } from './trust.tsx';
 
 /** True while the element is on screen; `seen` stays true once it was, so code is loaded only once. */
@@ -52,18 +44,6 @@ function widgetComponent(key: string, definition: WidgetDefinition) {
   return component;
 }
 
-class WidgetBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  override render() {
-    return this.state.failed ? <p className={ui.muted}>{t('dashboard.widgetError')}</p> : this.props.children;
-  }
-}
-
 /** The widgets of one instance; plugin code loads only when the frame first scrolls into view (ADR 0003). */
 function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; isAdmin: boolean }) {
   const { ref, visible, seen } = useInView<HTMLElement>();
@@ -88,6 +68,7 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
             {note}
           </span>
         ) : null}
+        {plugin.data?.pages ? <PageNav instance={instance} pages={plugin.data.pages} /> : null}
         {isAdmin && instance.health === 'certificate-changed' ? <ReviewCertificate instance={instance} /> : null}
         {isAdmin ? <ManageActions instanceId={instance.id} name={instance.name} /> : null}
         {isAdmin ? (
@@ -107,11 +88,11 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
         return (
           <div key={widgetId} className={styles.widget}>
             <h3 className={styles.widgetTitle}>{definition.title.de}</h3>
-            <WidgetBoundary>
+            <PluginBoundary message={t('dashboard.widgetError')}>
               <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
                 <Widget instanceId={instance.id} size="L" data={dataAccess} actions={actions} locale="de" />
               </Suspense>
-            </WidgetBoundary>
+            </PluginBoundary>
           </div>
         );
       })}
