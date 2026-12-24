@@ -1,7 +1,7 @@
-# Rebuilds the v2 images once a week (ADR 0009): between two pushes they would miss the security updates of
-# the base systems. Scheduled workflows only run from the default branch, so this one starts "CI v2" on the
-# v2 branch, where it also keeps the signing identity that deploy.sh checks.
-name: Rebuild v2 images
+# Rebuilds the images once a week (ADR 0009): between two pushes they would miss the security updates of the
+# base systems. It starts "CI v2" instead of building here, so the images pass all gates and keep the signing
+# identity that deploy.sh checks.
+name: Rebuild images
 
 on:
   schedule:
@@ -22,12 +22,12 @@ jobs:
       actions: write
     steps:
       # Waits for the result: GitHub reports a failed schedule by mail, but not the run started here.
-      - name: Run CI v2 on v2 and wait for it
+      - name: Run CI v2 on main and wait for it
         env:
           GH_TOKEN: ${{ github.token }}
           API: repos/${{ github.repository }}/actions
         run: |
-          id="$(gh api -X POST "$API/workflows/ci-v2.yml/dispatches" -f ref=v2 -F return_run_details=true --jq .workflow_run_id)"
+          id="$(gh api -X POST "$API/workflows/ci-v2.yml/dispatches" -f ref=main -F return_run_details=true --jq .workflow_run_id)"
           echo "started https://github.com/$GITHUB_REPOSITORY/actions/runs/$id"
           status=queued
           while [[ "$status" != completed ]]; do
@@ -36,5 +36,5 @@ jobs:
             read -r status conclusion < <(gh api "$API/runs/$id" --jq '"\(.status) \(.conclusion)"') || true
           done
           echo "result: $conclusion"
-          # Cancelled means that a push to v2 took over; its own run publishes.
+          # Cancelled means that a push to main took over; its own run publishes.
           [[ "$conclusion" == success || "$conclusion" == cancelled ]]

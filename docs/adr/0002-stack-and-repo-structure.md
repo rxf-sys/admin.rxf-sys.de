@@ -127,5 +127,5 @@ Paketnamen: `@rxf/server`, `@rxf/web`, `@rxf/sdk`, `@rxf/contracts`,
 ## Nachtrag: Altcode entfernt (23.12.2026)
 
 Der Umstieg auf CT 101 ist abgeschlossen. `backend/`, `frontend/`, `infrastructure/` und die Workflows `ci.yml` und
-`cd.yml` sind entfernt (letzter Stand: Commit `8145418`). `infrastructure-v2/`, `ci-v2.yml` und der Branch `v2` behalten
+`cd.yml` sind entfernt (letzter Stand: Commit `8145418`). `infrastructure-v2/` und `ci-v2.yml` behalten
 ihre Namen: Timer und Pfade auf dem LXC und die Signaturprüfung in `deploy.sh` hängen daran.

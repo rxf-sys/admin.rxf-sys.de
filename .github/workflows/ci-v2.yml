@@ -1,12 +1,12 @@
-# CI (ADR 0009). The gates run on v2 and main, images are published from v2 only: deploy.sh accepts nothing but
-# signatures of this file on that branch, so renaming either one stops the deploys.
+# CI (ADR 0009). Images are published from main only: deploy.sh accepts nothing but signatures of this file on
+# that branch, so renaming either one stops the deploys.
 name: CI v2
 
 on:
   push:
-    branches: [v2, main]
+    branches: [main]
   pull_request:
-    branches: [v2, main]
+    branches: [main]
   # Weekly rebuild without a push, started by rebuild-v2.yml.
   workflow_dispatch:
 
@@ -127,9 +127,9 @@ jobs:
           exit-code: '1'
           trivyignores: .trivyignore.yaml
 
-  # v2 only, on a push or the weekly rebuild: images to GHCR, keyless cosign signature bound to this workflow (ADR 0009, option B).
+  # main only, on a push or the weekly rebuild: images to GHCR, keyless cosign signature bound to this workflow (ADR 0009, option B).
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/v2'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [lint, typecheck, test, build-size, knip, osv, e2e, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
