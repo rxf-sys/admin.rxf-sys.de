@@ -20,12 +20,12 @@
     "@rxf/plugin-proxmox-ve": "workspace:*",
     "@rxf/plugin-uptime": "workspace:*",
     "@rxf/sdk": "workspace:*",
-    "@simplewebauthn/server": "14.0.3",
-    "better-sqlite3": "13.0.3",
+    "@simplewebauthn/server": "14.2.1",
+    "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
-    "fastify": "5.12.7",
+    "fastify": "5.12.10",
     "fastify-type-provider-zod": "7.0.0",
-    "otpauth": "9.5.2",
+    "otpauth": "9.6.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
