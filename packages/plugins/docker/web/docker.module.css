@@ -85,6 +85,7 @@
 .sub {
   color: var(--muted);
   font-size: var(--fs-2);
+  overflow-wrap: anywhere;
 }
 
 .usage {

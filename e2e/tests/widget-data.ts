@@ -1,0 +1,430 @@
+import type {
+  ActionSummary,
+  AlertResponse,
+  EntityKind,
+  EntityResponse,
+  EntityStatus,
+  InstanceResponse,
+} from '@rxf/contracts';
+
+/**
+ * What the core API answers for one instance per plugin: attributes as the collectors write them, invented
+ * names, every state a widget words differently, and names long enough to break a layout.
+ */
+export interface Board {
+  instance: InstanceResponse;
+  entities: EntityResponse[];
+  actions: ActionSummary[];
+  /** Every widget of the plugin by its title, with texts that only appear once its data arrived. */
+  widgets: Record<string, string[]>;
+}
+
+const GB = 1024 ** 3;
+const NOW = Date.UTC(2026, 11, 24, 12);
+const LONG = 'paperless-ngx-documents-and-scans-production';
+let lastId = 0;
+
+type Row = [kind: EntityKind, name: string, status: EntityStatus, attrs: Record<string, unknown>, reason?: string];
+
+function board(
+  pluginId: string,
+  category: string,
+  name: string,
+  rows: Row[],
+  actions: ActionSummary[],
+  widgets: Board['widgets'],
+): Board {
+  lastId += 1;
+  const instanceId = `00000000-0000-4000-8000-${String(lastId).padStart(12, '0')}`;
+  const instance: InstanceResponse = {
+    id: instanceId,
+    pluginId,
+    category,
+    name,
+    status: 'active',
+    health: 'ok',
+    config: {},
+    recordable: false,
+    secrets: {},
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+  const entities = rows.map(([kind, entityName, status, attrs, reason], index): EntityResponse => {
+    const { externalId = `${kind}/${index}`, ...rest } = attrs;
+    return {
+      id: lastId * 100 + index,
+      instanceId,
+      pluginId,
+      kind,
+      externalId: String(externalId),
+      name: entityName,
+      status,
+      statusReason: reason ?? null,
+      lastSeen: NOW,
+      attrs: rest,
+      updatedAt: NOW,
+    };
+  });
+  return { instance, entities, actions, widgets };
+}
+
+const action = (
+  id: string,
+  label: string,
+  risk: ActionSummary['risk'],
+  target: EntityKind,
+  cutsAccess = false,
+): ActionSummary => ({
+  id,
+  label: { de: label, en: label },
+  description: null,
+  risk,
+  role: risk === 'high' ? 'admin' : 'operator',
+  cutsAccess,
+  target,
+  enabled: true,
+});
+
+const proxmoxVe = board(
+  'proxmox-ve',
+  'virtualization',
+  'Proxmox VE',
+  [
+    [
+      'Host',
+      'pve1',
+      'ok',
+      { cpuPct: 12.4, memUsed: 40 * GB, memTotal: 64 * GB, diskUsed: 30 * GB, diskTotal: 94 * GB },
+    ],
+    [
+      'Host',
+      'pve2',
+      'warn',
+      { cpuPct: 96.1, memUsed: 60 * GB, memTotal: 64 * GB, diskUsed: 70 * GB, diskTotal: 94 * GB },
+      'NODE_CPU_HIGH',
+    ],
+    [
+      'Host',
+      'pve3',
+      'crit',
+      { cpuPct: null, memUsed: null, memTotal: null, diskUsed: null, diskTotal: null },
+      'NODE_OFFLINE',
+    ],
+    ['StoragePool', 'local-zfs (pve1)', 'ok', { used: 400 * GB, total: 1800 * GB }],
+    ['StoragePool', 'backup-nfs', 'crit', { used: 3900 * GB, total: 4000 * GB }, 'STORAGE_FULL'],
+    ['StoragePool', 'usb (pve2)', 'crit', { used: null, total: null }, 'STORAGE_UNAVAILABLE'],
+    ['Guest', LONG, 'ok', { type: 'lxc', vmid: 101, state: 'running', cpuPct: 3.2, memUsed: 2 * GB, memTotal: 4 * GB }],
+    [
+      'Guest',
+      'gitea',
+      'ok',
+      { type: 'lxc', vmid: 102, state: 'running', cpuPct: 91, memUsed: 3.9 * GB, memTotal: 4 * GB },
+    ],
+    [
+      'Guest',
+      'windows-test',
+      'ok',
+      { type: 'qemu', vmid: 200, state: 'stopped', cpuPct: null, memUsed: null, memTotal: 8 * GB },
+    ],
+    [
+      'Guest',
+      'lab',
+      'warn',
+      { type: 'qemu', vmid: 201, state: 'paused', cpuPct: null, memUsed: null, memTotal: 8 * GB },
+      'GUEST_PAUSED',
+    ],
+    [
+      'Guest',
+      'media',
+      'unknown',
+      { type: 'lxc', vmid: 301, state: 'unknown', cpuPct: null, memUsed: null, memTotal: 8 * GB },
+      'NODE_OFFLINE',
+    ],
+  ],
+  [
+    action('guest.start', 'Starten', 'low', 'Guest'),
+    action('guest.shutdown', 'Herunterfahren', 'medium', 'Guest'),
+    action('guest.reboot', 'Neu starten', 'medium', 'Guest'),
+    action('guest.stop', 'Hart stoppen', 'high', 'Guest'),
+  ],
+  {
+    'Knoten und Speicher': ['2 von 3 Knoten online', 'Hohe Last', 'Offline', 'Nicht verfügbar'],
+    'VMs und Container': ['2 von 5 Gästen laufen', 'Gestoppt', 'Pausiert', 'Herunterfahren'],
+  },
+);
+
+const backupServer = board(
+  'proxmox-backup-server',
+  'backup',
+  'Proxmox Backup Server',
+  [
+    ['Backup', 'ct/101', 'ok', { store: 'main', ageHours: 9.6, comment: LONG }],
+    ['Backup', 'vm/200', 'warn', { store: 'main', ageHours: 31, comment: null }, 'BACKUP_OVERDUE'],
+    ['Backup', 'ct/102', 'crit', { store: 'main', ageHours: 200, comment: 'gitea' }, 'BACKUP_OVERDUE'],
+    ['Backup', 'host/notebook', 'warn', { store: 'offsite', ageHours: null, comment: null }, 'BACKUP_NEVER'],
+    [
+      'Host',
+      'backup.example.net',
+      'warn',
+      { cpuPct: 93, memUsed: 3 * GB, memTotal: 8 * GB, diskUsed: 10 * GB, diskTotal: 60 * GB },
+      'HOST_LOAD_HIGH',
+    ],
+    ['StoragePool', 'main', 'ok', { used: 900 * GB, total: 4000 * GB, fullAt: '2027-11-02T00:00:00.000Z' }],
+    [
+      'StoragePool',
+      'offsite',
+      'warn',
+      { used: 700 * GB, total: 1000 * GB, fullAt: '2027-01-12T00:00:00.000Z' },
+      'DATASTORE_FULL_SOON',
+    ],
+    ['StoragePool', 'archive', 'crit', { used: 950 * GB, total: 1000 * GB, fullAt: null }, 'DATASTORE_FULL'],
+    ['StoragePool', 'usb', 'crit', { used: null, total: null, fullAt: null }, 'DATASTORE_ERROR'],
+  ],
+  [],
+  {
+    Sicherungen: ['3 von 4 Sicherungen überfällig', 'vor 8 Tagen', 'nie gesichert'],
+    'Backup-Server und Datastores': ['Hohe Last', 'voll etwa am 12.01.2027', 'Fehler'],
+  },
+);
+
+const unifi = board(
+  'unifi-network',
+  'network',
+  'UniFi Network',
+  [
+    ['Service', 'Default', 'ok', { kind: 'site', clients: 42, wired: 12, wireless: 30 }],
+    [
+      'NetworkDevice',
+      'Gateway',
+      'ok',
+      { role: 'gateway', model: 'UCG Ultra', state: 'ONLINE', cpuPct: 21, memPct: 74, clients: 0 },
+    ],
+    [
+      'NetworkDevice',
+      'Switch Keller',
+      'ok',
+      {
+        role: 'switch',
+        model: 'USW Pro 24 PoE',
+        state: 'ONLINE',
+        cpuPct: 8,
+        memPct: 33,
+        clients: 12,
+        firmwareUpdatable: true,
+      },
+    ],
+    [
+      'NetworkDevice',
+      'Access Point im Obergeschoss neben dem Arbeitszimmer',
+      'ok',
+      { role: 'ap', model: 'U7 Pro', state: 'ONLINE', cpuPct: 5, memPct: 52, clients: 30 },
+    ],
+    [
+      'NetworkDevice',
+      'AP Garage',
+      'crit',
+      { role: 'ap', model: 'U6 Lite', state: 'OFFLINE', cpuPct: null, memPct: null, clients: 0 },
+      'DEVICE_OFFLINE',
+    ],
+    [
+      'NetworkDevice',
+      'AP Garten',
+      'warn',
+      { role: 'ap', model: 'U6 Mesh', state: 'UPDATING', cpuPct: null, memPct: null, clients: 0 },
+      'DEVICE_BUSY',
+    ],
+  ],
+  [
+    action('device.restart', 'Neu starten', 'medium', 'NetworkDevice'),
+    action('gateway.restart', 'Gateway neu starten', 'high', 'NetworkDevice', true),
+  ],
+  {
+    'UniFi-Geräte': [
+      '3 von 5 Geräten online, 42 Clients',
+      '12 per Kabel, 30 per WLAN',
+      'Firmware-Update verfügbar',
+      'Gateway neu starten',
+    ],
+  },
+);
+
+const container = (image: string, state: string, more: Record<string, unknown> = {}) => ({
+  type: 'container',
+  image,
+  state,
+  health: null,
+  exitCode: null,
+  protected: false,
+  cpuPct: null,
+  memBytes: null,
+  ...more,
+});
+
+const docker = board(
+  'docker',
+  'container',
+  'Docker',
+  [
+    ['Host', 'docker', 'ok', { type: 'docker', engineVersion: '29.1.3' }],
+    [
+      'Guest',
+      LONG,
+      'ok',
+      container(`ghcr.io/example/${LONG}@sha256:${'0a'.repeat(32)}`, 'running', {
+        health: 'healthy',
+        cpuPct: 2.5,
+        memBytes: 0.4 * GB,
+      }),
+    ],
+    [
+      'Guest',
+      'cloudflared',
+      'ok',
+      container('cloudflare/cloudflared:2026.12.0', 'running', {
+        protected: true,
+        cpuPct: 0.3,
+        memBytes: 0.03 * GB,
+      }),
+    ],
+    [
+      'Guest',
+      'immich',
+      'crit',
+      container('ghcr.io/immich-app/server', 'running', { health: 'unhealthy', cpuPct: 95, memBytes: 3 * GB }),
+      'CONTAINER_UNHEALTHY',
+    ],
+    ['Guest', 'worker', 'crit', container('example/worker', 'exited', { exitCode: 137 }), 'CONTAINER_EXITED'],
+    ['Guest', 'migrate', 'ok', container('example/migrate', 'exited', { exitCode: 0 })],
+    ['Guest', 'sync', 'warn', container('example/sync', 'restarting'), 'CONTAINER_RESTARTING'],
+  ],
+  [
+    action('container.restart', 'Neu starten', 'medium', 'Guest'),
+    action('container.restart-protected', 'Geschützten Container neu starten', 'high', 'Guest', true),
+  ],
+  {
+    'Docker-Container': [
+      '3 mit Problemen',
+      'Ungesund',
+      'Abgestürzt (Code 137)',
+      'Startet neu',
+      'Geschützten Container neu starten',
+    ],
+  },
+);
+
+const cloudflare = board(
+  'cloudflare',
+  'dns-edge',
+  'Cloudflare',
+  [
+    ['Service', 'home', 'ok', { kind: 'tunnel', state: 'healthy', connectors: 1, connections: 4 }],
+    [
+      'Service',
+      'office',
+      'warn',
+      { kind: 'tunnel', state: 'degraded', connectors: 1, connections: 2 },
+      'TUNNEL_DEGRADED',
+    ],
+    ['Service', 'old', 'crit', { kind: 'tunnel', state: 'down', connectors: 0, connections: 0 }, 'TUNNEL_DOWN'],
+    [
+      'Service',
+      'example.net',
+      'ok',
+      { externalId: 'zone/a', kind: 'zone', state: 'active', requests: 12_345, cacheHitPct: 81.4 },
+    ],
+    [
+      'Service',
+      'a-rather-long-domain-name-for-a-homelab.example.org',
+      'ok',
+      { externalId: 'zone/b', kind: 'zone', state: 'active', requests: null, cacheHitPct: null },
+    ],
+    [
+      'Service',
+      'example.com',
+      'warn',
+      { externalId: 'zone/c', kind: 'zone', state: 'pending', requests: 0, cacheHitPct: null },
+      'ZONE_NOT_ACTIVE',
+    ],
+    ['Certificate', 'example.net', 'ok', { externalId: 'cert/a', daysLeft: 71 }],
+    [
+      'Certificate',
+      'a-rather-long-domain-name-for-a-homelab.example.org',
+      'crit',
+      { externalId: 'cert/b', daysLeft: 4 },
+      'CERT_EXPIRING',
+    ],
+    ['Certificate', 'example.com', 'unknown', { externalId: 'cert/c', daysLeft: null }, 'CERT_NONE'],
+  ],
+  [action('zone.purge-everything', 'Cache der Zone leeren', 'medium', 'Service')],
+  {
+    Cloudflare: [
+      '1 Connectors, 4 Verbindungen',
+      'Getrennt',
+      '12.345 Anfragen/h, 81,4 % aus dem Cache',
+      'Zertifikat läuft in 4 Tagen ab',
+      'Cache der Zone leeren',
+    ],
+  },
+);
+
+const uptime = board(
+  'uptime',
+  'monitoring',
+  'Uptime',
+  [
+    ['Service', 'Dashboard', 'ok', { type: 'http', target: 'admin.example.net', responseMs: 38 }],
+    ['Service', LONG, 'warn', { type: 'http', target: `${LONG}.example.net`, responseMs: 2400 }, 'HTTP_SLOW'],
+    ['Service', 'Git über SSH', 'crit', { type: 'tcp', target: 'git.example.net:22', responseMs: null }, 'TIMEOUT'],
+    [
+      'Service',
+      'Zertifikat',
+      'warn',
+      { type: 'tls', target: 'example.net:443', responseMs: 40, daysLeft: 9 },
+      'TLS_EXPIRING',
+    ],
+    ['Service', 'NAS', 'warn', { type: 'icmp', target: 'nas.example.net', responseMs: 3, lossPct: 33 }, 'ICMP_LOSS'],
+    ['Service', 'Drucker', 'unknown', { type: 'icmp', target: 'printer', responseMs: null }, 'ICMP_UNAVAILABLE'],
+  ],
+  [action('check.run', 'Jetzt prüfen', 'low', 'Service')],
+  {
+    'Uptime-Prüfungen': [
+      '4 von 6 erreichbar',
+      'keine Antwort',
+      'noch 9 Tage',
+      'Paketverlust',
+      'Ping nicht möglich',
+      'Jetzt prüfen',
+    ],
+  },
+);
+
+export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, uptime];
+
+const alert = (
+  id: number,
+  source: Board,
+  targetName: string,
+  severity: AlertResponse['severity'],
+  acknowledgedBy: string | null,
+): AlertResponse => ({
+  ruleId: 'outage',
+  ruleName: null,
+  ruleOrigin: 'core/outage',
+  severity,
+  id,
+  condition: { type: 'outage', kinds: ['Guest', 'Service'] },
+  instanceId: source.instance.id,
+  instanceName: source.instance.name,
+  entityId: source.entities.find((e) => e.name === targetName)?.id ?? null,
+  targetName,
+  value: null,
+  unit: null,
+  since: NOW,
+  acknowledgedAt: acknowledgedBy === null ? null : NOW,
+  acknowledgedBy,
+});
+
+export const alerts: AlertResponse[] = [
+  alert(1, docker, 'immich', 'crit', null),
+  alert(2, uptime, LONG, 'warn', 'admin'),
+];
