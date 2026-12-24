@@ -1,0 +1,93 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page } from '@playwright/test';
+import { expectAccessible, shoot, test } from './support.ts';
+import { alerts, boards } from './widget-data.ts';
+
+const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
+
+/**
+ * Answers the whole API from fixtures. The server cannot stand in here: its SSRF guard rightly refuses fake
+ * devices on loopback (ADR 0008). Unknown requests are collected, so a widget cannot fail silently.
+ */
+async function serveBoards(page: Page): Promise<string[]> {
+  const unknown: string[] = [];
+  await page.route('**/api/**', async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const answer = (json: unknown) => route.fulfill({ json });
+    if (pathname === '/api/auth/session') {
+      return answer({
+        authenticated: true,
+        user: { id: 1, username: 'admin', role: 'admin' },
+        mfa: 'done',
+        csrfToken: 'e2e',
+        elevatedUntil: null,
+        instance: { name: 'rxf-sys Control', timeZone: 'Europe/Berlin' },
+      });
+    }
+    // One event stream that says nothing and does not reconnect during the test.
+    if (pathname === '/api/stream') {
+      return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 600000\n\n' });
+    }
+    if (pathname === '/api/instances') return answer({ instances: boards.map((b) => b.instance) });
+    if (pathname === '/api/alerts') return answer({ alerts });
+    if (pathname === '/api/entities') {
+      const kind = searchParams.get('kind');
+      const board = boards.find((b) => b.instance.id === searchParams.get('instanceId'));
+      return answer({ entities: board?.entities.filter((e) => kind === null || e.kind === kind) ?? [] });
+    }
+    const actionsOf = /^\/api\/instances\/([^/]+)\/actions$/.exec(pathname)?.[1];
+    if (actionsOf) return answer({ actions: boards.find((b) => b.instance.id === actionsOf)?.actions ?? [] });
+    if (pathname === '/api/metrics/series') {
+      const entityId = Number(searchParams.get('entityId'));
+      const entity = boards.flatMap((b) => b.entities).find((e) => e.id === entityId);
+      const measured = typeof entity?.attrs.responseMs === 'number';
+      return answer({ series: measured ? [{ id: entityId, entityId, name: 'uptime.response_ms', unit: 'ms' }] : [] });
+    }
+    const seriesId = /^\/api\/metrics\/series\/(\d+)\/points$/.exec(pathname)?.[1];
+    if (seriesId) {
+      const from = Number(searchParams.get('from'));
+      const stepMs = (Number(searchParams.get('to')) - from) / 48;
+      const points = Array.from({ length: 48 }, (_, i) => {
+        const value = 40 + 15 * Math.sin(i / 4) + (i % 7);
+        return { ts: from + i * stepMs, avg: value, min: value, max: value };
+      });
+      return answer({ seriesId: Number(seriesId), resolution: '5m', stepMs, points });
+    }
+    unknown.push(`${route.request().method()} ${pathname}`);
+    return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'not in the fixtures' } } });
+  });
+  return unknown;
+}
+
+test('every widget shows its data, is accessible and fits the screen', async ({ page }, testInfo) => {
+  // A new plugin has to come with fixtures; channels have no widgets.
+  const withWidgets = readdirSync(PLUGINS).filter(
+    (id) => JSON.parse(readFileSync(join(PLUGINS, id, 'manifest.json'), 'utf8')).category !== 'channel',
+  );
+  expect(boards.map((b) => b.instance.pluginId).sort()).toEqual(withWidgets.sort());
+
+  const unknown = await serveBoards(page);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Alarme' }).getByRole('listitem')).toHaveCount(alerts.length);
+
+  for (const { instance, widgets } of boards) {
+    const frame = page.getByRole('region', { name: instance.name, exact: true });
+    // Plugin code only loads once its frame is on screen.
+    await frame.scrollIntoViewIfNeeded();
+    // A new widget has to come with expectations as well.
+    await expect(frame.getByRole('heading', { level: 3 })).toHaveText(Object.keys(widgets));
+    for (const [title, texts] of Object.entries(widgets)) {
+      const widget = frame.locator('div', { has: page.getByRole('heading', { level: 3, name: title, exact: true }) });
+      for (const text of texts) await expect(widget.getByText(text).first()).toBeVisible();
+    }
+    await expect(frame.getByText(/Wird geladen|konnten? nicht geladen werden/)).toHaveCount(0);
+  }
+
+  // Nothing may stick out sideways (WCAG 1.4.10).
+  const width = page.viewportSize()?.width ?? 0;
+  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+  await expectAccessible(page);
+  await shoot(page, 'widgets', testInfo);
+  expect(unknown).toEqual([]);
+});

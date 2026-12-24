@@ -321,6 +321,7 @@ export default defineWebPlugin({
 - Server-Tests neben dem Code (`server/*.test.ts`). Gegen das Gerät mit aufgezeichneten, anonymisierten
   Antworten, ohne echte Geräte im CI.
 - Web-Tests mit `// @vitest-environment jsdom` (`web/*.test.tsx`).
+- Widgets brauchen Beispieldaten in `e2e/tests/widget-data.ts`, sonst schlägt `e2e/tests/widgets.spec.ts` fehl.
 - Coverage je Plugin mindestens 70 %.
 - Vor dem PR alle Gates:
   `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm size && pnpm knip`,

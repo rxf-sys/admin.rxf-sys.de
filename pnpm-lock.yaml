@@ -339,6 +339,9 @@ importers:
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
+      '@rxf/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
       otpauth:
         specifier: 9.6.0
         version: 9.6.0
