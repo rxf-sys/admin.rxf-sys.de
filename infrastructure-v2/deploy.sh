@@ -28,9 +28,14 @@ flock -n 9 || exit 0
 
 # Prints the digest the tag points to, after cosign has checked its signature against the workflow identity.
 verified_digest() {
-  local ref="$REGISTRY/admin-v2-$1:$TAG"
-  cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$ref" 2>/dev/null \
-    | jq -er '.[0].critical.image."docker-manifest-digest"'
+  local ref="$REGISTRY/admin-v2-$1:$TAG" errors status=0
+  errors="$(mktemp)"
+  cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$ref" 2>"$errors" \
+    | jq -er '.[0].critical.image."docker-manifest-digest"' || status=$?
+  # cosign writes to stderr on success as well, so its output is only worth logging after a failure.
+  if ((status != 0)); then tail -n 5 "$errors" | sed 's/^/rxf-deploy: cosign: /' >&2; fi
+  rm -f -- "$errors"
+  return "$status"
 }
 
 current_ref() { sed -n "s/^$1=//p" "$ENV_FILE"; }
