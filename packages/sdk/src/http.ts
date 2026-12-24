@@ -81,6 +81,11 @@ function matchesPattern(pattern: string, path: string): boolean {
   return want.length === have.length;
 }
 
+/** Whether a rule covers a request; `path` is the pathname of the URL. */
+export function matchesRule(rule: RequestRule, method: string, path: string): boolean {
+  return rule.method === method && matchesPattern(rule.path, path);
+}
+
 const sha256Hex = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 export function tlsInfo(origin: string, socket: TLSSocket): TlsInfo {
@@ -189,10 +194,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
       if (!target) throw new PluginHttpError('TARGET_NOT_ALLOWED', `${origin} is not a target of this instance`);
       // Encoded slashes would let one "segment" span several on servers that decode them.
       const encodedSeparator = /%2f|%5c/i.test(parsed.pathname);
-      if (
-        encodedSeparator ||
-        !options.requests.some((rule) => rule.method === method && matchesPattern(rule.path, parsed.pathname))
-      ) {
+      if (encodedSeparator || !options.requests.some((rule) => matchesRule(rule, method, parsed.pathname))) {
         throw new PluginHttpError('REQUEST_NOT_ALLOWED', `${method} ${parsed.pathname} is not an allowed request`);
       }
       if (

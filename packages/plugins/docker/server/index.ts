@@ -20,6 +20,7 @@ import {
 } from './api.ts';
 import { collectContainers, isProtected } from './collect.ts';
 import { config, type DockerConfig, originOfConfig } from './config.ts';
+import { recording } from './recording.ts';
 
 /** Fails closed: unknown ids, and the wrong action for a (un)protected container, are refused. */
 function containerOf(ctx: ActionContext<DockerConfig>, target: ActionTarget | null, guarded: boolean): string {
@@ -85,6 +86,7 @@ export default defineServerPlugin({
       { method: 'POST', path: `/*/containers/${PROBE}/rename` },
     ],
   },
+  recording,
 
   /**
    * Ping, version, info and the container list, then two probes: may the proxy restart (only needed for

@@ -90,7 +90,7 @@ function describeFailure(error: unknown): { code: string; message: string } {
 }
 
 /** A plugin's collectors, fixed or derived from the instance's config (ADR 0003). */
-function collectorsOf(plugin: ServerPlugin, config: unknown): AnyCollector[] {
+export function collectorsOf(plugin: ServerPlugin, config: unknown): AnyCollector[] {
   const collectors = typeof plugin.collectors === 'function' ? plugin.collectors(config as never) : plugin.collectors;
   return (collectors ?? []) as AnyCollector[];
 }

@@ -161,6 +161,21 @@ export interface SelectOption {
 /** Lists choices for a config field from the device, with the instance's credentials and collect rules. */
 type OptionsProvider<C> = { bivariant(ctx: PluginContext<C>): Promise<SelectOption[]> }['bivariant'];
 
+/**
+ * What may stay readable in a recorded answer; everything it does not name is replaced (docs/PLUGINS.md).
+ * `keep`: the string here stays, for states, types and versions. `number`: digits sent as text stay. `day`: a
+ * point in time stays, rounded to its day. `mask`: named only so that its key stays.
+ * An object lists the fields of a device object, whose own keys all stay. With `*` it is a map with free keys
+ * instead: only the listed keys stay, and `*` is the shape of the other values.
+ */
+export type RecordingShape =
+  'keep' | 'number' | 'day' | 'mask' | readonly [RecordingShape] | { readonly [key: string]: RecordingShape };
+
+/** A request a recording may send, taken from `requests.collect`, and the shape of its answer. */
+export interface RecordingRule extends RequestRule {
+  answer: RecordingShape;
+}
+
 /** Method syntax keeps the parameter bivariant, like `targets()`, so typed plugins fit the registry. */
 type CollectorFactory<C> = { bivariant(config: C): Collector<C>[] }['bivariant'];
 
@@ -172,6 +187,11 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
   allowBlockedAddresses?(config: ConfigOf<ConfigDefinition<F>>): boolean;
   /** Requests collectors may send (ADR 0008, T9). Action rules arrive with the action framework. */
   requests: { collect: RequestRule[] };
+  /**
+   * Lets an admin record the collectors' answers as anonymized test data. It needs every request the
+   * collectors send; without it the instance offers no recording. Reading requests only.
+   */
+  recording?: readonly RecordingRule[];
   test(ctx: PluginContext<ConfigOf<ConfigDefinition<F>>>): Promise<TestResult>;
   /**
    * Fixed, or derived from the config (e.g. one collector per check interval). Ids must be stable: when a

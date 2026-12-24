@@ -3,6 +3,7 @@ import { actions } from './actions.ts';
 import { PveError, permissions, pveGet, version } from './api.ts';
 import { collectResources } from './collect.ts';
 import { config, originOfConfig } from './config.ts';
+import { recording } from './recording.ts';
 
 /** What the read-only token needs per area (PVEAuditor, docs/integrations/proxmox-ve.md). */
 const AREAS = [
@@ -41,6 +42,7 @@ export default defineServerPlugin({
       { method: 'GET', path: '/api2/json/cluster/resources' },
     ],
   },
+  recording,
 
   /**
    * Version, then the token's own privileges per area. `ok` is false when the node cannot be reached

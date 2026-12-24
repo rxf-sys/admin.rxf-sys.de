@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import { CfError, cfCall, cfGraphql, HEX_ID, verify } from './api.ts';
 import { collectTunnels, collectZones } from './collect.ts';
 import { API, config } from './config.ts';
+import { recording } from './recording.ts';
 
 const ACCOUNT = '/client/v4/accounts/*';
 
@@ -48,6 +49,7 @@ export default defineServerPlugin({
       { method: 'POST', path: '/client/v4/graphql' },
     ],
   },
+  recording,
 
   /**
    * Verify the token (user token first, then account token), then one read per right. Partial success is

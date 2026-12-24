@@ -17,6 +17,7 @@ import ui from '../ui/ui.module.css';
 import styles from './app.module.css';
 import { healthNote } from './health.ts';
 import { OnboardingPage } from './onboarding.tsx';
+import { RecordingCard } from './recording.tsx';
 
 function useInstances() {
   return useQuery({
@@ -238,7 +239,14 @@ export function EditIntegrationPage({ instanceId }: { instanceId: string }) {
   const error = instances.error ?? catalog.error;
   const instance = instances.data?.instances.find((candidate) => candidate.id === instanceId);
   const plugin = catalog.data?.plugins.find((candidate) => candidate.id === instance?.pluginId);
-  if (instance && plugin) return <OnboardingPage key={instance.id} existing={{ instance, plugin }} />;
+  if (instance && plugin) {
+    return (
+      <>
+        <OnboardingPage key={instance.id} existing={{ instance, plugin }} />
+        {instance.recordable && instance.status !== 'draft' ? <RecordingCard instance={instance} /> : null}
+      </>
+    );
+  }
   return (
     <section className={ui.card}>
       {error ? (

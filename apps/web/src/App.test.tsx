@@ -374,6 +374,7 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   name: 'Dienste',
   status,
   health,
+  recordable: false,
   config,
   secrets: {},
   createdAt: 0,
@@ -724,6 +725,76 @@ describe('managing integrations', () => {
     submit('Abbrechen');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.filter((c) => c.key.startsWith('DELETE'))).toHaveLength(1);
+  });
+
+  it('records test data as a file after the identity was confirmed, and names what failed', async () => {
+    const recordable = { ...instance('active', 'ok', stored), recordable: true };
+    on('GET', '/api/instances', { instances: [recordable] });
+    const sent = { collector: 'a', method: 'GET', path: '/x', query: {} };
+    let confirmed = false;
+    on('POST', '/api/auth/reauth', () => {
+      confirmed = true;
+      return json({ elevatedUntil: 1 });
+    });
+    on('POST', `/api/instances/${INSTANCE_ID}/recording`, () =>
+      confirmed
+        ? json({
+            format: 1,
+            plugin: { id: 'uptime', version: '0.1.0' },
+            recordedAt: Date.UTC(2026, 11, 24),
+            collectors: [
+              { id: 'a', ok: true },
+              { id: 'b', ok: false, code: 'HTTP_TIMEOUT' },
+            ],
+            exchanges: [
+              { ...sent, status: 200, headers: {}, json: { name: 'text-1' } },
+              { ...sent, error: 'HTTP_TIMEOUT' },
+            ],
+          })
+        : fail(403, 'REAUTH_REQUIRED'),
+    );
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      blobs.push(blob as Blob);
+      return 'blob:x';
+    });
+    const files: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      files.push(this.download);
+    });
+    renderAt(`/settings/integrations/${INSTANCE_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aufnehmen und herunterladen' }));
+    const reauth = await screen.findByRole('dialog', { name: 'Identität bestätigen' });
+    fireEvent.change(within(reauth).getByLabelText('Passwort'), { target: { value: 'pw' } });
+    fireEvent.change(within(reauth).getByLabelText('Code aus der App oder Backup-Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(within(reauth).getByRole('button', { name: 'Bestätigen' }));
+
+    expect(await screen.findByText(/^Heruntergeladen: 2026-12-24-uptime-recording.json, Antworten: 1/)).toBeTruthy();
+    expect(screen.getByText(/b \(HTTP_TIMEOUT\)/)).toBeTruthy();
+    expect(files).toEqual(['2026-12-24-uptime-recording.json']);
+    expect(JSON.parse(await (blobs[0] as Blob).text())).toMatchObject({ format: 1, exchanges: [{ status: 200 }, {}] });
+
+    on('POST', `/api/instances/${INSTANCE_ID}/recording`, () => fail(409, 'RECORDING_RUNNING'));
+    fireEvent.click(screen.getByRole('button', { name: 'Aufnehmen und herunterladen' }));
+    expect(await screen.findByText('Es läuft schon eine Aufnahme. Warte, bis sie fertig ist.')).toBeTruthy();
+    expect(files).toHaveLength(1);
+    click.mockRestore();
+    vi.restoreAllMocks();
+  });
+
+  it('offers no recording for drafts and for plugins without one', async () => {
+    for (const shown of [
+      instance('active', 'ok', stored),
+      { ...instance('draft', 'idle', stored), recordable: true },
+    ]) {
+      on('GET', '/api/instances', { instances: [shown] });
+      renderAt(`/settings/integrations/${INSTANCE_ID}`);
+      expect(await screen.findByLabelText('URL')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Testdaten aufnehmen' })).toBeNull();
+      cleanup();
+    }
   });
 
   it('says so when the integration is gone, and keeps viewers out', async () => {

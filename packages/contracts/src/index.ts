@@ -104,6 +104,8 @@ export {
   instanceStatus,
   optionsResponse,
   pluginSummary,
+  type RecordingResponse,
+  recordingResponse,
   type TestResultResponse,
   testResultResponse,
   trustCertificateRequest,

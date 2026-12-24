@@ -2,6 +2,7 @@ import { type Capability, defineServerPlugin, PluginHttpError, type TlsInfo } fr
 import { PbsError, pbsGet, permissions, version } from './api.ts';
 import { collectDatastores, collectGroups, collectHost } from './collect.ts';
 import { config, originOfConfig } from './config.ts';
+import { recording } from './recording.ts';
 
 /**
  * Privileges a monitoring token should not have. `Datastore.Read` lets it read and restore every backup,
@@ -41,6 +42,7 @@ export default defineServerPlugin({
       { method: 'GET', path: '/api2/json/nodes/localhost/status' },
     ],
   },
+  recording,
 
   /** Version, then the token's rights: datastores are required, the host status is optional. */
   async test(ctx) {

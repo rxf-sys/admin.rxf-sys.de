@@ -9,6 +9,7 @@ import {
 import { BASE, info, UnifiError, UUID, unifiCall, unifiList } from './api.ts';
 import { collectDevices, resolveSite } from './collect.ts';
 import { config, originOfConfig, type UnifiConfig } from './config.ts';
+import { recording } from './recording.ts';
 
 /** The device an action restarts, as the collector stored it; ids from UniFi, never from the browser. */
 function deviceOf(target: ActionTarget | null, gateway: boolean): { siteId: string; deviceId: string } {
@@ -47,6 +48,7 @@ export default defineServerPlugin({
       { method: 'GET', path: `${BASE}/sites/*/clients` },
     ],
   },
+  recording,
 
   /**
    * Version, site and a device read. The key always has the full rights of the admin who created it
