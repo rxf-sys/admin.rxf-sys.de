@@ -477,11 +477,14 @@ function Channels() {
           </li>
         ))}
       </ul>
-      <div className={ui.actions}>
-        <Link to="/onboarding" className={`${ui.btn} ${channels.length === 0 ? ui.primary : ui.outline}`}>
-          {t('channels.add')}
-        </Link>
-      </div>
+      {/* Not before the list is known: the button would fade from primary to outline and be unreadable meanwhile. */}
+      {list.isPending ? null : (
+        <div className={ui.actions}>
+          <Link to="/onboarding" className={`${ui.btn} ${channels.length === 0 ? ui.primary : ui.outline}`}>
+            {t('channels.add')}
+          </Link>
+        </div>
+      )}
     </section>
   );
 }
