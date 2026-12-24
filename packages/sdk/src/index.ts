@@ -14,6 +14,7 @@ export {
   type HttpClient,
   type HttpClientOptions,
   type HttpResponse,
+  matchesRule,
   type RequestRule,
   type TlsInfo,
 } from './http.ts';
@@ -46,6 +47,8 @@ export {
   type MetricInput,
   type PluginContext,
   type PluginLogger,
+  type RecordingRule,
+  type RecordingShape,
   type SelectOption,
   type ServerPlugin,
   type TestResult,

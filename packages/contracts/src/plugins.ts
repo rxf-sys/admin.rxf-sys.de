@@ -27,6 +27,8 @@ export const instanceResponse = z.object({
   status: instanceStatus,
   health: instanceHealth,
   config: z.record(z.string(), z.unknown()),
+  /** Whether an admin can record anonymized answers of the device (`POST /api/instances/:id/recording`). */
+  recordable: z.boolean(),
   secrets: z.record(z.string(), z.object({ set: z.boolean(), updatedAt: z.nullable(z.number()) })),
   createdAt: z.number(),
   updatedAt: z.number(),
@@ -41,6 +43,31 @@ export const trustCertificateRequest = z.object({
 export const optionsResponse = z.object({
   options: z.array(z.object({ value: z.string(), label: z.string() })),
 });
+
+/** Answers of a device as test data: anonymized by the server, and neither host nor credentials in it. */
+export const recordingResponse = z.object({
+  format: z.literal(1),
+  plugin: z.object({ id: z.string(), version: z.string() }),
+  /** Unix ms; tests replay the answers at this time. */
+  recordedAt: z.number(),
+  collectors: z.array(z.object({ id: z.string(), ok: z.boolean(), code: z.optional(z.string()) })),
+  exchanges: z.array(
+    z.object({
+      collector: z.string(),
+      method: z.string(),
+      path: z.string(),
+      query: z.record(z.string(), z.string()),
+      /** Either an answer or the stable code of the failure. */
+      status: z.optional(z.number()),
+      headers: z.optional(z.record(z.string(), z.string())),
+      json: z.optional(z.unknown()),
+      text: z.optional(z.string()),
+      error: z.optional(z.string()),
+    }),
+  ),
+});
+
+export type RecordingResponse = z.infer<typeof recordingResponse>;
 
 export const instanceListResponse = z.object({ instances: z.array(instanceResponse) });
 

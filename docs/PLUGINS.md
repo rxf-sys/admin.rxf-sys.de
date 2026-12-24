@@ -199,6 +199,33 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur
   Code und Fehlerklasse.
 
+### Testdaten aufnehmen
+
+Mit `recording` kann ein Admin die Antworten des Geräts als Datei herunterladen (Seite der Integration, „Testdaten
+aufnehmen“, mit Re-Auth und Eintrag im Protokoll). Der Kern führt die Collectors einmal aus und anonymisiert auf dem
+Server, bevor etwas den Browser erreicht:
+
+```ts
+recording: [
+  // Jede Anfrage der Collectors, wie in requests.collect, dazu die Form ihrer Antwort.
+  { method: 'GET', path: '/api/v1/guests', answer: { data: [{ status: 'keep', labels: { '*': 'mask' } }] } },
+],
+```
+
+- **Texte** werden ersetzt, gleiche Werte durch den gleichen Platzhalter. UUIDs, MACs, IPs und Hex-IDs behalten ihr
+  Format. Zahlen, Ja/Nein und `null` bleiben (Owner-Entscheidung 24.12.2026).
+- **`keep`** gibt den Text an genau dieser Stelle frei: nur für Zustände, Typen und Versionen, nie für Namen, Orte
+  oder freie Texte. Enthält er eine Adresse, eine ID, einen Hostnamen oder `@`, oder ist er länger als 100 Zeichen,
+  ersetzt der Kern ihn trotzdem. `number` lässt Ziffern in Textform stehen, `day` einen Zeitpunkt, auf den Tag gerundet.
+- **Fehlerantworten** (nicht 2xx): Dort bleibt kein Text, die Schlüssel folgen derselben Form.
+- **Schlüssel** eines beschriebenen Objekts bleiben, auch unbekannte. Mit `'*'` ist es eine Map mit freien Schlüsseln
+  (Labels, Netzwerke): Dort bleiben nur die aufgeführten. In nicht beschriebenen Objekten wird jeder Schlüssel ersetzt.
+- **Nie enthalten:** Host, Anfrage-Header und -Body, Antwort-Header außer `content-type` und `api-version`, Seiten und Texte ohne JSON.
+- **Letzte Prüfung:** Taucht ein Secret, eine Adresse oder eine ID aus der Konfiguration auf, verwirft der Kern alles.
+- **Nur lesen:** Der HTTP-Client der Aufnahme kennt nur diese Regeln, und nur, wenn sie auch in `requests.collect` stehen.
+- Der Test `apps/server/src/plugins/recording.test.ts` braucht je Plugin ein Beispiel. Er prüft, dass nichts
+  Persönliches übrig bleibt und dass die Collectors mit der Aufnahme dieselben Zustände und Werte liefern.
+
 ### Auswahllisten vom Gerät
 
 ```ts
@@ -310,6 +337,7 @@ export default defineWebPlugin({
 - [ ] Secrets sind nur `secret: true`-Felder und tauchen in Log, `attrs` und Fehlermeldungen nicht auf.
 - [ ] `test()` unterscheidet Konfigurationsfehler von einem Gerät, das nicht erreichbar ist.
 - [ ] Collector-Schnappschüsse sind vollständig, Status mit Code.
+- [ ] `recording` gibt mit `keep` nur Zustände, Typen und Versionen frei.
 - [ ] Widgets lesen nur über die Kern-API; kein Plugin-Code im Einstiegs-Chunk; Chunk unter 60 KB.
 - [ ] Tests mit mindestens 70 % Coverage, Integrationsnotiz aktuell.
 - [ ] `security-review` gelaufen, Befunde behoben oder vom Owner entschieden.

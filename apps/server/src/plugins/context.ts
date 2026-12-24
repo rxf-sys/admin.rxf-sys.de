@@ -1,4 +1,11 @@
-import { createHttpClient, createNetClient, type PluginContext, type ServerPlugin, type Target } from '@rxf/sdk';
+import {
+  createHttpClient,
+  createNetClient,
+  type PluginContext,
+  type RequestRule,
+  type ServerPlugin,
+  type Target,
+} from '@rxf/sdk';
 import type { FastifyBaseLogger } from 'fastify';
 import type { InstanceRow, InstanceStore } from './instances.ts';
 
@@ -9,6 +16,8 @@ interface ContextOptions {
   /** Limit of a single request; the whole call ends with `signal`. */
   timeoutMs: number;
   signal: AbortSignal;
+  /** Narrows what may be sent; the plugin's collect rules by default. */
+  requests?: readonly RequestRule[];
 }
 
 /**
@@ -18,7 +27,7 @@ interface ContextOptions {
 export function callContext(
   row: InstanceRow,
   plugin: ServerPlugin,
-  { store, log, now, timeoutMs, signal }: ContextOptions,
+  { store, log, now, timeoutMs, signal, requests = plugin.requests.collect }: ContextOptions,
 ): { ctx: PluginContext<never>; targets: Target[] } {
   const { config, secretValues } = store.runtimeConfig(row);
   const typed = plugin.config.schema.parse(config);
@@ -28,7 +37,7 @@ export function callContext(
     ctx: {
       config: typed as never,
       secrets: secretValues,
-      http: createHttpClient({ targets, requests: plugin.requests.collect, timeoutMs, allowBlockedAddresses }),
+      http: createHttpClient({ targets, requests, timeoutMs, allowBlockedAddresses }),
       net: createNetClient({ targets, timeoutMs, allowBlockedAddresses }),
       log: log.child({ instanceId: row.id, pluginId: row.pluginId }),
       now,

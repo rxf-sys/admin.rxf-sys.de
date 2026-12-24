@@ -4,6 +4,7 @@ import {
   instanceListResponse,
   instanceResponse,
   optionsResponse,
+  recordingResponse,
   testResultResponse,
   trustCertificateRequest,
   updateInstanceRequest,
@@ -15,7 +16,7 @@ import * as z from 'zod/mini';
 import type { AlertDispatcher } from '../alerts/dispatcher.ts';
 import { recordAudit } from '../audit.ts';
 import type { Session } from '../auth/sessions.ts';
-import type { Scheduler } from '../collect/scheduler.ts';
+import { collectorsOf, type Scheduler } from '../collect/scheduler.ts';
 import type { EntityStore } from '../data/entities.ts';
 import type { Db } from '../db/database.ts';
 import { AppError } from '../http/errors.ts';
@@ -23,6 +24,7 @@ import type { EventBus } from '../stream/bus.ts';
 import { callContext } from './context.ts';
 import type { PluginHost } from './host.ts';
 import type { InstanceRow, InstanceStore } from './instances.ts';
+import { leaks, recordCollectors, recordingRules } from './recording.ts';
 
 export interface PluginRouteDeps {
   db: Db;
@@ -38,6 +40,7 @@ export interface PluginRouteDeps {
 const TEST_TIMEOUT_MS = 10_000;
 const TEST_TOTAL_MS = 60_000;
 const OPTIONS_TOTAL_MS = 15_000;
+const RECORDING_TOTAL_MS = 60_000;
 const optionParams = z.object({
   id: z.string().check(z.regex(/^[0-9a-f-]{36}$/)),
   providerId: z.string().check(z.regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/), z.maxLength(64)),
@@ -371,6 +374,59 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
         if (error instanceof PluginHttpError) throw new AppError(502, error.code, 'The device did not answer');
         throw error;
       } finally {
+        await ctx.http.close();
+      }
+    },
+  );
+
+  /** One recording at a time for all instances: it holds every answer in memory. */
+  let recording = false;
+
+  /**
+   * One run of the collectors as anonymized test data. The answer describes the network even without names,
+   * so it takes a fresh re-authentication; nothing of it is stored here.
+   */
+  api.post(
+    '/api/instances/:id/recording',
+    {
+      config: { auth: { role: 'admin', elevated: true } },
+      schema: { params: idParams, response: { 200: recordingResponse } },
+    },
+    async (request) => {
+      const row = store.get(request.params.id);
+      const plugin = await withPlugin(row);
+      const rules = recordingRules(plugin);
+      if (rules.length === 0) throw new AppError(409, 'NOT_RECORDABLE', 'The plugin offers no recording');
+      if (row.status === 'draft') throw new AppError(409, 'INVALID_STATE', 'The instance is a draft');
+      if (recording) throw new AppError(409, 'RECORDING_RUNNING', 'A recording is running already');
+      const { ctx } = callContext(row, plugin, {
+        store,
+        log: request.log,
+        now,
+        timeoutMs: TEST_TIMEOUT_MS,
+        signal: AbortSignal.timeout(RECORDING_TOTAL_MS),
+        requests: rules,
+      });
+      // Only now: the context cannot be built when a secret is unreadable, and that must not keep the lock.
+      recording = true;
+      try {
+        const recordedAt = now();
+        const recorded = await recordCollectors(rules, collectorsOf(plugin, ctx.config), ctx);
+        const leaked = leaks(recorded, ctx);
+        const failed = recorded.collectors.filter((collector) => !collector.ok).map((collector) => collector.id);
+        audit(request, {
+          event: 'instance.recorded',
+          result: leaked || failed.length > 0 ? 'failure' : 'success',
+          targetId: row.id,
+          instanceId: row.id,
+          details: { requests: recorded.exchanges.length, failed },
+        });
+        // Every string is replaced or released by the plugin, so this never happens; if it does, nothing leaves.
+        if (leaked) throw new AppError(500, 'RECORDING_UNSAFE', 'The recording was discarded');
+        const { id, version } = host.manifest(row.pluginId);
+        return { format: 1 as const, plugin: { id, version }, recordedAt, ...recorded };
+      } finally {
+        recording = false;
         await ctx.http.close();
       }
     },

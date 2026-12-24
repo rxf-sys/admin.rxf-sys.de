@@ -304,6 +304,7 @@ export class InstanceStore {
       name: row.name,
       status: row.status,
       health,
+      recordable: (plugin?.recording?.length ?? 0) > 0,
       config: plugin ? knownPlain(plugin, row) : {},
       secrets: secretState,
       createdAt: row.createdAt,
