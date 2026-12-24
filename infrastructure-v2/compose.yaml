@@ -29,7 +29,7 @@ services:
       - data:/data
     # ICMP checks without CAP_NET_RAW (docs/integrations/uptime.md, owner decision 17.10.2026).
     sysctls:
-      net.ipv4.ping_group_range: "0 2147483647"
+      net.ipv4.ping_group_range: "10001 10001"
     mem_limit: 384m
     networks:
       app:
