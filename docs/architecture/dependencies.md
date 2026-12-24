@@ -126,7 +126,7 @@ Alle GitHub Actions werden auf Commit-SHA gepinnt.
 
 ## Updates
 
-Dependabot (`.github/dependabot.yml`) schlägt Updates als PR nach `v2` vor, frühestens 7 Tage nach einer
+Dependabot (`.github/dependabot.yml`) schlägt Updates als PR vor, frühestens 7 Tage nach einer
 Veröffentlichung:
 
 | Was | Takt | Bündelung |

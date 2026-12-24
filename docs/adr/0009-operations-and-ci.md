@@ -231,3 +231,14 @@ Live-Verbindung, 6,5 Minuten.
 v2 hat auf CT 101 Port 80 übernommen. Der Altcode samt CI und CD ist aus dem Repo entfernt, früher als die
 geplanten ein bis zwei Wochen (Owner-Entscheidung). Zurück zu v1 geht es nur noch auf dem LXC, solange dort
 `/opt/rxf-admin`, die v1-Images und das Volume `rxf-admin-data` liegen (`docs/OPERATIONS.md`).
+
+## Nachtrag: nur noch `main` (24.12.2026)
+
+Owner-Entscheidung: Der Branch `v2` entfällt, PRs gehen direkt nach `main`. Gates, Images, Signatur, wöchentlicher
+Neubau und Dependabot hängen jetzt an `main`; frühere Angaben zu `v2` als Branch sind überholt.
+
+- `deploy.sh` nimmt nur noch Images an, die `ci-v2.yml` auf `main` signiert hat. Bis der Checkout auf CT 101 auf
+  `main` steht, lehnt das alte Skript neue Images ab und lässt die laufende Version stehen.
+- Jeder Merge nach `main` geht nach grüner CI von selbst live. Branch-Schutz (PR-Pflicht, grüne CI, kein
+  Force-Push) gehört deshalb jetzt auf `main`.
+- `v2` erst löschen, wenn CT 101 ein auf `main` signiertes Image ausgerollt hat.

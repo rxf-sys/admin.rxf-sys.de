@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepares Claude Code cloud sessions for the v2 workspace: Node 26, pnpm 12 and all dependencies,
+# Prepares Claude Code cloud sessions for the workspace: Node 26, pnpm 12 and all dependencies,
 # so lint, typecheck, tests and Playwright run without manual setup (brief §11).
 set -euo pipefail
 
@@ -9,7 +9,7 @@ fi
 
 cd "$CLAUDE_PROJECT_DIR"
 
-# The v2 workspace only exists on the v2 branches; legacy checkouts need nothing from this hook.
+# Checkouts from before the v1 code was replaced have no workspace and need nothing from this hook.
 if [ ! -f pnpm-workspace.yaml ]; then
   exit 0
 fi

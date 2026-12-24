@@ -16,7 +16,7 @@ Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ CT 101 :80 ─▶ w
 ```
 
 - **Images:** `ghcr.io/rxf-sys/admin-v2-server` und `ghcr.io/rxf-sys/admin-v2-web`.
-  - Gebaut werden sie von `ci-v2.yml` bei jedem Push auf `v2`, getaggt als `staging` und `sha-<commit>`.
+  - Gebaut werden sie von `ci-v2.yml` bei jedem Push auf `main`, getaggt als `staging` und `sha-<commit>`.
   - Montags gegen 02:23 UTC baut `rebuild-v2.yml` sie neu, damit Sicherheitsupdates der Basis-Images auch ohne Push
     ankommen. Der Server startet dann beim nächsten Deploy einmal neu. Schlägt der Lauf fehl, meldet GitHub das per
     Mail.
@@ -69,7 +69,7 @@ Zusätzlich installieren:
 ### 2. Repository und Konfiguration
 
 ```bash
-git clone --branch v2 https://github.com/rxf-sys/admin.rxf-sys.de.git /opt/rxf-admin-v2
+git clone https://github.com/rxf-sys/admin.rxf-sys.de.git /opt/rxf-admin-v2
 cd /opt/rxf-admin-v2/infrastructure-v2
 ./install.sh               # legt .env an, installiert und startet den Timer
 nano .env                  # prüfen: RXF_CLOUDFLARED_IP=192.168.2.213 (CT 110)

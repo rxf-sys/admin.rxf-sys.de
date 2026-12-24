@@ -6,8 +6,7 @@ Stand: Commit `8145418`.
 
 ## Architektur
 
-pnpm-Monorepo (ADR 0002). Entwickelt wird auf `v2`: Teil-PRs gehen nach `v2`, nie nach `main`. Der Owner merged
-`v2` regelmäßig nach `main`.
+pnpm-Monorepo (ADR 0002). PRs gehen nach `main`, mergen tut der Owner.
 
 ```text
 apps/server        @rxf/server   Fastify-Kern, API unter /api
@@ -22,8 +21,8 @@ e2e                @rxf/e2e      Playwright + axe, Screenshots 1440/390 hell/dun
 infrastructure-v2/               Compose, Caddyfile, Pull-Deploy (docs/OPERATIONS.md)
 ```
 
-`infrastructure-v2/`, `ci-v2.yml` und der Branch `v2` nicht umbenennen: Timer und Pfade auf dem LXC und die
-Signaturprüfung in `deploy.sh` hängen daran.
+`infrastructure-v2/` und `ci-v2.yml` nicht umbenennen: Timer und Pfade auf dem LXC und die Signaturprüfung in
+`deploy.sh` hängen daran.
 
 ## Befehle
 
@@ -37,8 +36,8 @@ pnpm e2e                     # lokal: PW_CHROMIUM_PATH auf vorhandenes Chromium 
 
 ## Konventionen
 
-- **Fertig heißt:** alle Gates aus `.github/workflows/ci-v2.yml` grün (ADR 0009). Die Gates laufen auf `v2` und
-  `main`; Images veröffentlicht nur `v2` (Push oder wöchentlicher Neubau).
+- **Fertig heißt:** alle Gates aus `.github/workflows/ci-v2.yml` grün (ADR 0009). Images
+  veröffentlicht nur `main` (Push oder wöchentlicher Neubau).
 - **Coverage:** Kern ≥ 80 %, je Plugin ≥ 70 %.
 - **Workspace-Pakete** exportieren ihre TS-Quellen unter der Bedingung
   `@rxf/source` (Vite, Vitest, Node im Dev-Modus) und `dist/` für
@@ -50,7 +49,7 @@ pnpm e2e                     # lokal: PW_CHROMIUM_PATH auf vorhandenes Chromium 
 - **TypeScript** mit `erasableSyntaxOnly`: keine Enums, Namespaces oder
   Parameter-Properties.
 - **Neue Abhängigkeiten** nur nach Freigabe (`docs/architecture/dependencies.md`). Updates schlägt Dependabot als
-  PR nach `v2` vor.
+  PR vor.
 - **Install-Skripte** nur per Allowlist (`allowBuilds` in
   `pnpm-workspace.yaml`).
 - **Secrets** nie committen: `.env` und `infrastructure-v2/secrets/` bleiben auf dem LXC, versioniert ist nur
@@ -58,7 +57,7 @@ pnpm e2e                     # lokal: PW_CHROMIUM_PATH auf vorhandenes Chromium 
 
 ## Betrieb
 
-Pull-Deploy: Ein Timer auf CT 101 zieht alle 2 min signierte Images vom Stand `v2`. Ein Merge nach `v2` geht also
+Pull-Deploy: Ein Timer auf CT 101 zieht alle 2 min signierte Images vom Stand `main`. Ein Merge nach `main` geht also
 nach grüner CI von selbst live. Der Zugang läuft über den Cloudflare-Tunnel (cloudflared auf CT 110) auf Port 80.
 Einrichtung, Sicherungen und Wiederherstellen: `docs/OPERATIONS.md`.
 

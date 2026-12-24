@@ -8,8 +8,8 @@ cd "$(dirname "$(readlink -f "$0")")"
 
 REGISTRY="${RXF_REGISTRY:-ghcr.io/rxf-sys}"
 TAG="${RXF_TAG:-staging}"
-# Only images signed by this repository's CI workflow on the v2 branch are accepted.
-IDENTITY="${RXF_SIGNER:-https://github.com/rxf-sys/admin.rxf-sys.de/.github/workflows/ci-v2.yml@refs/heads/v2}"
+# Only images signed by this repository's CI workflow on the main branch are accepted.
+IDENTITY="${RXF_SIGNER:-https://github.com/rxf-sys/admin.rxf-sys.de/.github/workflows/ci-v2.yml@refs/heads/main}"
 ISSUER="https://token.actions.githubusercontent.com"
 ENV_FILE=.env
 KEY_FILE=secrets/rxf_master_key

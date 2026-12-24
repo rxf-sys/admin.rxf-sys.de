@@ -1,11 +1,8 @@
-# GitHub reads this file from the default branch (main) only. Entries with `target-branch: v2` check the
-# manifests on v2 and open their pull requests there.
 version: 2
 updates:
-  # v2: one pull request a week for minor and patch versions, one each for major versions.
+  # One pull request a week for minor and patch versions, one each for major versions.
   - package-ecosystem: "npm"
     directory: "/"
-    target-branch: "v2"
     schedule:
       interval: "weekly"
     # A release has a week to be found malicious and withdrawn (ADR 0008, T12).
@@ -22,7 +19,6 @@ updates:
 
   - package-ecosystem: "gomod"
     directory: "/infrastructure-v2/caddy"
-    target-branch: "v2"
     schedule:
       interval: "weekly"
     cooldown:
@@ -33,7 +29,6 @@ updates:
 
   - package-ecosystem: "docker"
     directories: ["/apps/server", "/apps/web"]
-    target-branch: "v2"
     schedule:
       interval: "weekly"
     cooldown:
@@ -48,7 +43,6 @@ updates:
 
   - package-ecosystem: "github-actions"
     directories: ["/", "/.github/actions/setup-v2"]
-    target-branch: "v2"
     schedule:
       interval: "monthly"
     cooldown:
