@@ -15,6 +15,9 @@
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
   font-family: var(--font-head);
   font-weight: var(--fw-head);
   font-stretch: var(--stretch-head);

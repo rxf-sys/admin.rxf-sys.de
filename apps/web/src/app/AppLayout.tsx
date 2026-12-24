@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useLogout } from '../auth/pages.tsx';
 import { t } from '../i18n.ts';
 import { LiveProvider } from '../live.ts';
+import { Logo } from '../ui/Logo.tsx';
 import { ReauthProvider } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import { ActionsProvider } from './actions.tsx';
@@ -22,7 +23,10 @@ export function AppLayout({ name, username, isAdmin }: { name: string; username:
         <ActionsProvider>
           <div className={styles.shell}>
             <header className={styles.top}>
-              <span className={styles.brand}>{name}</span>
+              <span className={styles.brand}>
+                <Logo size="small" />
+                {name}
+              </span>
               <nav aria-label={t('nav.main')} className={styles.nav}>
                 <Link to="/" className={styles.navLink} activeOptions={{ exact: true }}>
                   {t('nav.overview')}

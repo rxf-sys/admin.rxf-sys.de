@@ -14,11 +14,20 @@
   overflow: hidden;
 }
 
-.brand {
+.brand,
+.brandNarrow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-6);
   font-family: var(--font-head);
   font-weight: var(--fw-head);
   font-stretch: var(--stretch-head);
   color: var(--ink);
+}
+
+.brandNarrow {
+  display: none;
 }
 
 .claim {
@@ -97,5 +106,9 @@
 
   .side {
     display: none;
+  }
+
+  .brandNarrow {
+    display: flex;
   }
 }
