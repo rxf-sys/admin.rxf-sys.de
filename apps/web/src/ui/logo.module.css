@@ -1,0 +1,48 @@
+.small,
+.large {
+  display: block;
+  flex: none;
+}
+
+.small {
+  width: 30px;
+  height: 30px;
+}
+
+.large {
+  width: 56px;
+  height: 56px;
+}
+
+.dial {
+  fill: var(--logo-dial);
+}
+
+.hours,
+.minutes {
+  fill: none;
+}
+
+.hours {
+  stroke: var(--accent);
+}
+
+.minutes {
+  stroke: var(--logo-shade);
+}
+
+.light {
+  fill: var(--accent-soft-light);
+}
+
+.gold {
+  fill: var(--accent);
+}
+
+.shade {
+  fill: var(--logo-shade);
+}
+
+.deep {
+  fill: var(--logo-deep);
+}

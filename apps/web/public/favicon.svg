@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-48 -48 96 96">
+  <title>rxf-sys Control</title>
+  <circle r="48" fill="#121517"/>
+  <circle r="39.5" fill="none" stroke="#ffc21a" stroke-width="9" pathLength="60" stroke-dasharray="1 4" stroke-dashoffset=".5"/>
+  <path fill="#dd9a00" d="M-22-22 6-6 22 22Z"/>
+  <path fill="#ffc21a" d="M-22-22-6 6 22 22Z"/>
+  <path fill="#ffe48f" d="M22-22-6-6-22 22Z"/>
+  <path fill="#a86c00" d="M22-22 6 6-22 22Z"/>
+</svg>

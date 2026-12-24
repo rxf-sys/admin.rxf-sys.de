@@ -190,6 +190,17 @@ Schriften liegen lokal unter `packages/ui/src/fonts/`, Lizenz OFL-1.1 (siehe
 | `--ease-out` | `cubic-bezier(0.23, 1, 0.32, 1)` | Ein- und Ausblenden |
 | `--ease-drawer` | `cubic-bezier(0.32, 0.72, 0, 1)` | Drawer |
 
+## Logo
+
+Gewählt am 24.12.2026: „Chronograph“. Zwei Uhrzeiger kreuzen sich zum x aus rxf, darum ein Ring aus Indizes.
+
+- **Zifferblatt immer dunkel** (`--logo-dial`), auch im hellen Theme: Gold hat auf hellem Grund zu wenig Kontrast.
+- **Zwei Fassungen:** `large` mit 60 Strichen, `small` bis 32 px mit 12 kräftigeren Strichen und breiteren Zeigern.
+- **Farben:** `--accent-soft-light`, `--accent`, `--logo-shade`, `--logo-deep`. Keine Verläufe, keine Schatten.
+- **Name daneben:** Das Zeichen ist dekorativ (`aria-hidden`), der Name steht immer als Text dabei.
+- **Dateien:** `apps/web/src/ui/Logo.tsx`; `apps/web/public/favicon.svg` (`small`) und `apple-touch-icon.png`
+  (`large` auf vollflächigem Grund, 180 px) wiederholen Formen und Farben und sind bei Änderungen mitzuziehen.
+
 ## Raster und Breakpoints
 
 | Breite | Spalten | Verhalten |

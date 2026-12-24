@@ -125,6 +125,11 @@
   /* Accent (Signal yellow): fills only on light, never as text on light */
   --accent: #ffc21a;
   --accent-soft-light: #ffe48f;
+
+  /* Logo: dial and the two darker facets; the lighter ones are the accent tokens above */
+  --logo-dial: #121517;
+  --logo-shade: #dd9a00;
+  --logo-deep: #a86c00;
 }
 
 /* ---------- Dark theme (primary) ---------- */
