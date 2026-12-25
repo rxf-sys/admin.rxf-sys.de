@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -184,6 +184,17 @@ describe('session gate and first start', () => {
         .map((li) => li.textContent),
     ).toEqual(['AAAAA-BBBBB', 'CCCCC-DDDDD']);
 
+    // Coming back from the authenticator app after a while must not take the codes away.
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    const loaded = () => calls.filter((c) => c.key === 'GET /api/auth/session').length;
+    const before = loaded();
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect([loaded(), screen.queryByRole('list', { name: 'Backup-Codes' })]).toEqual([before, codes]);
+    focusManager.setFocused(undefined);
+    later.mockRestore();
+
     submit('Codes gesichert, weiter');
     expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/');
@@ -278,6 +289,23 @@ describe('language of the account', () => {
     renderAt('/');
     await waitFor(() => expect(localStorage.getItem('rxf.locale')).toBe('en'));
     expect(calls.map((c) => c.key)).toEqual(['GET /api/auth/session']);
+  });
+
+  it('leaves an open page alone when the language changes on another device', async () => {
+    let session = signedIn('done');
+    on('GET', '/api/auth/session', () => json(session));
+    on('GET', '/api/instances', { instances: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <App router={createAppRouter(createMemoryHistory({ initialEntries: ['/'] }))} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    session = { ...session, user: { ...session.user, locale: 'en' } };
+    await client.invalidateQueries({ queryKey: ['session'] });
+    expect(localStorage.getItem('rxf.locale')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
   });
 
   it('saves the choice for the account and reports a refusal', async () => {
@@ -393,6 +421,29 @@ describe('signed in', () => {
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     submit('Abmelden');
     await screen.findByRole('heading', { name: 'Anmelden' });
+  });
+
+  it('keeps an open page when a later refresh fails, but still leaves it on signing out', async () => {
+    let reachable = true;
+    on('GET', '/api/auth/session', () => (reachable ? json(signedIn('done')) : fail(502, 'BAD_GATEWAY')));
+    on('POST', '/api/auth/logout', { ok: true });
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    reachable = false;
+    const loaded = () => calls.filter((c) => c.key === 'GET /api/auth/session').length;
+    const before = loaded();
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(loaded()).toBe(before + 1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+    focusManager.setFocused(undefined);
+    later.mockRestore();
+
+    submit('Abmelden');
+    await screen.findByRole('heading', { name: 'Anmelden' });
+    expect(screen.queryByText(/nicht erreichbar/)).toBeNull();
   });
 });
 

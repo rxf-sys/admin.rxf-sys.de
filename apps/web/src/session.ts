@@ -1,14 +1,17 @@
 import { type SessionResponse, sessionResponse } from '@rxf/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { type Query, type QueryClient, useQuery } from '@tanstack/react-query';
 import { getJson, setCsrfToken } from './api.ts';
 import { followAccount, setTimeZone } from './i18n.ts';
 
 export const sessionKey = ['session'] as const;
 
-async function loadSession(): Promise<SessionResponse> {
+async function loadSession({ client }: { client: QueryClient }): Promise<SessionResponse> {
+  const before = client.getQueryData<SessionResponse>(sessionKey);
   const session = await getJson('/api/auth/session', sessionResponse);
-  // Before anything of the new stage renders: a reload later could lose backup codes that show only once.
-  if (session.authenticated && followAccount(session.user.locale)) {
+  // Only when an account appears, never on a refresh in an open tab: that would drop unsaved input, or backup
+  // codes and passwords that show only once.
+  const appeared = session.authenticated && !(before?.authenticated && before.user.id === session.user.id);
+  if (appeared && followAccount(session.user.locale)) {
     window.location.reload();
     return new Promise(() => undefined);
   }
@@ -17,8 +20,24 @@ async function loadSession(): Promise<SessionResponse> {
   return session;
 }
 
+/**
+ * No refresh on its own while a second factor is being set up: the session is complete before the backup codes
+ * have been read, and a refresh, say on returning from the authenticator app, would leave that page. After a
+ * failed refresh there is nothing left to protect, and the page has to recover.
+ */
+function mayRefresh({ state }: Query<SessionResponse>): boolean {
+  return state.status === 'error' || !(state.data && stageOf(state.data) === 'enrol');
+}
+
 export function useSession() {
-  return useQuery({ queryKey: sessionKey, queryFn: loadSession, retry: false, staleTime: 60_000 });
+  return useQuery({
+    queryKey: sessionKey,
+    queryFn: loadSession,
+    retry: false,
+    staleTime: 60_000,
+    refetchOnWindowFocus: mayRefresh,
+    refetchOnReconnect: mayRefresh,
+  });
 }
 
 /** Where a visitor belongs, derived from the session alone (ADR 0005: the second factor is mandatory). */

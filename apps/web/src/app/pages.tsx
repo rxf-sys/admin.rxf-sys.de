@@ -266,7 +266,7 @@ function Passkeys() {
   );
 }
 
-/** Changes this browser only. Reloading is simpler than translating what is on screen, and asked for by a button. */
+/** Kept with the account and in this browser. Reloading is simpler than translating what is on screen, and asked for by a button. */
 function LanguageChoice() {
   const session = useSession().data;
   const [locale, setLocale] = useState(currentLocale());
@@ -278,7 +278,7 @@ function LanguageChoice() {
       return kept;
     },
   });
-  // Without a choice an account shows German, so a language only this browser knows can still be saved.
+  // A language that only this browser knows can still be saved for the account.
   const saved = (session?.authenticated ? session.user.locale : null) ?? 'de';
   const id = useId();
   return (

@@ -48,6 +48,16 @@ describe('language of the browser', () => {
     expect(localStorage.getItem('rxf.locale')).toBe('en');
   });
 
+  it('never asks for another page load when the last one could not bring the language', () => {
+    // Stored, but its texts did not load: this page is still German.
+    localStorage.setItem('rxf.locale', 'en');
+    expect([currentLocale(), followAccount('en')]).toEqual(['de', false]);
+
+    localStorage.clear();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
+    expect(followAccount('en')).toBe(false);
+  });
+
   it('stays German when the browser blocks its storage, and says that it kept nothing', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
