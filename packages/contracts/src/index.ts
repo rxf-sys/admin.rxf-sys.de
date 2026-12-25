@@ -49,6 +49,8 @@ export {
   changePasswordRequest,
   codeRequest,
   createAccountRequest,
+  locale,
+  localeRequest,
   loginRequest,
   loginResponse,
   mfaState,

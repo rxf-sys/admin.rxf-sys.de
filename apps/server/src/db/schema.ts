@@ -35,6 +35,8 @@ export const users = sqliteTable('users', {
     .notNull()
     .default('active'),
   createdAt: integer('created_at').notNull(),
+  /** Language of the interface; null until the person chooses one. */
+  locale: text('locale', { enum: ['de', 'en'] }),
 });
 
 export const userPasswords = sqliteTable('user_passwords', {

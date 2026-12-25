@@ -5,6 +5,7 @@ import * as z from 'zod/mini';
 import { getJson, okResponse, sendJson } from '../api.ts';
 import { currentLocale, formatDateTime, storeLocale, t } from '../i18n.ts';
 import { passkeysSupported, registerPasskey } from '../passkeys.ts';
+import { useSession } from '../session.ts';
 import { BackupCodes } from '../ui/BackupCodes.tsx';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError, PasswordField } from '../ui/Field.tsx';
@@ -267,8 +268,18 @@ function Passkeys() {
 
 /** Changes this browser only. Reloading is simpler than translating what is on screen, and asked for by a button. */
 function LanguageChoice() {
+  const session = useSession().data;
   const [locale, setLocale] = useState(currentLocale());
-  const [failed, setFailed] = useState(false);
+  const save = useMutation({
+    mutationFn: async () => {
+      await sendJson('PUT', '/api/auth/locale', okResponse, { locale });
+      const kept = storeLocale(locale);
+      if (kept) window.location.reload();
+      return kept;
+    },
+  });
+  // Without a choice an account shows German, so a language only this browser knows can still be saved.
+  const saved = (session?.authenticated ? session.user.locale : null) ?? 'de';
   const id = useId();
   return (
     <section className={ui.card} aria-labelledby={`${id}-title`}>
@@ -278,13 +289,12 @@ function LanguageChoice() {
         </h2>
         <p className={ui.muted}>{t('language.intro')}</p>
       </div>
-      <FormError message={failed ? t('language.failed') : null} />
+      <FormError message={save.isError ? errorText(save.error) : save.data === false ? t('language.failed') : null} />
       <form
         className={ui.form}
         onSubmit={(event) => {
           event.preventDefault();
-          if (storeLocale(locale)) window.location.reload();
-          else setFailed(true);
+          save.mutate();
         }}
       >
         <div className={ui.field}>
@@ -306,7 +316,11 @@ function LanguageChoice() {
           </select>
         </div>
         <div className={ui.actions}>
-          <button type="submit" className={`${ui.btn} ${ui.outline}`} disabled={locale === currentLocale()}>
+          <button
+            type="submit"
+            className={`${ui.btn} ${ui.outline}`}
+            disabled={save.isPending || (locale === currentLocale() && locale === saved)}
+          >
             {t('language.save')}
           </button>
         </div>

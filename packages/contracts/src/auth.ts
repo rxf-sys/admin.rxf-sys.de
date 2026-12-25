@@ -14,6 +14,10 @@ export const loginRequest = z.object({ username: z.string().check(z.minLength(1)
 export const codeRequest = z.object({ code });
 export const reauthRequest = z.object({ password, code });
 
+/** Languages of the interface. */
+export const locale = z.enum(['de', 'en']);
+export const localeRequest = z.object({ locale });
+
 /** `setup_required`: signed in with the password, but a second factor has to be enrolled first (ADR 0005). */
 export const mfaState = z.enum(['done', 'pending', 'setup_required']);
 
@@ -21,7 +25,8 @@ export const sessionResponse = z.union([
   z.object({ authenticated: z.literal(false), setupOpen: z.boolean() }),
   z.object({
     authenticated: z.literal(true),
-    user: z.object({ id: z.number(), username: z.string(), role }),
+    /** `locale`: null until the person chooses a language. */
+    user: z.object({ id: z.number(), username: z.string(), role, locale: z.nullable(locale) }),
     mfa: mfaState,
     csrfToken: z.string(),
     elevatedUntil: z.nullable(z.number()),

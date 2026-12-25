@@ -2,6 +2,7 @@ import {
   backupCodesResponse,
   changePasswordRequest,
   codeRequest,
+  localeRequest,
   loginRequest,
   loginResponse,
   reauthRequest,
@@ -123,7 +124,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
       const { name, timeZone } = readSettings(db);
       return {
         authenticated: true as const,
-        user: { id: session.userId, username: session.username, role: session.role },
+        user: { id: session.userId, username: session.username, role: session.role, locale: session.locale },
         mfa: session.mfaDone
           ? ('done' as const)
           : session.hasTotp || session.hasPasskey
@@ -364,6 +365,17 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
         const sessionsRevoked = revokeUserSessions(db, session.userId, session.tokenHash);
         audit(request, { event: 'auth.password_changed', result: 'success', details: { sessionsRevoked } });
       });
+      return { ok: true as const };
+    },
+  );
+
+  api.put(
+    '/api/auth/locale',
+    { config: { auth: { role: 'viewer' } }, schema: { body: localeRequest, response: { 200: ok } } },
+    async (request) => {
+      const session = requireSession(request);
+      // Not audited: a preference of one's own that gives and takes no access.
+      db.update(users).set({ locale: request.body.locale }).where(eq(users.id, session.userId)).run();
       return { ok: true as const };
     },
   );

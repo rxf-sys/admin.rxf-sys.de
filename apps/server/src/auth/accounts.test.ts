@@ -36,7 +36,7 @@ describe('account management', () => {
   });
 
   type Client = Pick<SignedInClient, 'token' | 'csrf'>;
-  const call = (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object, client: Client = admin) =>
+  const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object, client: Client = admin) =>
     app.inject({
       method,
       url,
@@ -205,6 +205,24 @@ describe('account management', () => {
     vi.mocked(hashPassword).mockImplementationOnce(revoke(adminId));
     expect((await call('POST', '/api/users', { username: 'late', role: 'admin' })).statusCode).toBe(401);
     expect(t.database.db.select().from(users).where(eq(users.username, 'late')).get()).toBeUndefined();
+  });
+
+  it('keeps a language per account, open until chosen and only for a completed sign-in', async () => {
+    const { user, password } = await create('viewer', 'viewer');
+    const client = sessionFor(user.id);
+    const localeOf = async (c?: Client) => (await call('GET', '/api/auth/session', undefined, c)).json().user.locale;
+    expect(await localeOf(client)).toBeNull();
+    expect((await call('PUT', '/api/auth/locale', { locale: 'en' }, client)).statusCode).toBe(200);
+    expect([await localeOf(client), await localeOf(sessionFor(user.id)), await localeOf()]).toEqual(['en', 'en', null]);
+    expect((await call('PUT', '/api/auth/locale', { locale: 'fr' }, client)).statusCode).toBe(400);
+
+    const halfway = sessionTokenFrom(await login('viewer', password)) as string;
+    const { csrfToken } = (await call('GET', '/api/auth/session', undefined, { token: halfway, csrf: '' })).json();
+    const early = await call('PUT', '/api/auth/locale', { locale: 'de' }, { token: halfway, csrf: csrfToken });
+    expect(early.statusCode).toBe(403);
+    const forged = await call('PUT', '/api/auth/locale', { locale: 'de' }, { ...client, csrf: 'wrong' });
+    expect(forged.statusCode).toBe(403);
+    expect(await localeOf(client)).toBe('en');
   });
 
   it('resets the second factor and signs the account out', async () => {

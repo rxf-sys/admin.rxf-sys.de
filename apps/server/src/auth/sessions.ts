@@ -41,6 +41,7 @@ export interface Session {
   userId: number;
   username: string;
   role: Role;
+  locale: 'de' | 'en' | null;
   mfaDone: boolean;
   hasTotp: boolean;
   hasPasskey: boolean;
@@ -108,6 +109,7 @@ export function resolveSession(db: Db, token: string, now: number, options: { to
     userId: user.id,
     username: user.username,
     role: user.role,
+    locale: user.locale,
     mfaDone: session.mfaDone,
     hasTotp: row.totpConfirmedAt !== null,
     hasPasskey: row.hasPasskey === 1,

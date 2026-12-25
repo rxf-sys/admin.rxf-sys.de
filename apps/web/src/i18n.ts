@@ -43,6 +43,14 @@ export function storeLocale(locale: Locale): boolean {
   }
 }
 
+/**
+ * Takes over the language of the signed-in account. True when the page has to load again for it; false
+ * also when the browser keeps nothing, because reloading would then change nothing, over and over.
+ */
+export function followAccount(locale: Locale | null): boolean {
+  return locale !== null && locale !== current && storeLocale(locale);
+}
+
 function use(locale: Locale, catalog: Translation<CoreCatalog>): void {
   current = locale;
   translate = createTranslator(catalog, TAGS[locale]);

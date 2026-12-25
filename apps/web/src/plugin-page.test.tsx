@@ -131,7 +131,7 @@ beforeEach(() => {
     if (path === '/api/auth/session') {
       return Response.json({
         authenticated: true,
-        user: { id: 1, username: 'eve', role },
+        user: { id: 1, username: 'eve', role, locale: null },
         mfa: 'done',
         csrfToken: 'x',
         elevatedUntil: null,

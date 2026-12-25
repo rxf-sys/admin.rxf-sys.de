@@ -262,3 +262,12 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
   Regeln unbenutzter Plugins zeigt die Oberfläche nicht.
 - **Fest** an mitgelieferten Regeln sind Name und Gegenstand (Art, Messwert, Zustand, Problem). Der Rest ist änderbar.
 - **Keine Migration:** Alles steht in den Spalten aus `0008_alerts`.
+
+## Nachtrag: Sprache je Konto (26.12.2026)
+
+- **Migration `0010_user_locale`:** `users.locale` ist `de`, `en` oder `NULL`. `NULL` heißt: nichts gewählt, die
+  Oberfläche bleibt deutsch.
+- **`PUT /api/auth/locale`** ändert nur das eigene Konto und verlangt eine abgeschlossene Anmeldung. Der Wechsel steht
+  nicht im Protokoll, weil er keinen Zugriff verändert.
+- **Im Browser** liegt eine Kopie in `localStorage` (`rxf.locale`), damit die Seite sofort in der richtigen Sprache
+  lädt und die Anmeldung sie auch zeigt. Weicht sie vom Konto ab, gilt das Konto und die Seite lädt einmal neu.

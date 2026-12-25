@@ -1,12 +1,17 @@
 import { type SessionResponse, sessionResponse } from '@rxf/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { getJson, setCsrfToken } from './api.ts';
-import { setTimeZone } from './i18n.ts';
+import { followAccount, setTimeZone } from './i18n.ts';
 
 export const sessionKey = ['session'] as const;
 
 async function loadSession(): Promise<SessionResponse> {
   const session = await getJson('/api/auth/session', sessionResponse);
+  // Before anything of the new stage renders: a reload later could lose backup codes that show only once.
+  if (session.authenticated && followAccount(session.user.locale)) {
+    window.location.reload();
+    return new Promise(() => undefined);
+  }
   setCsrfToken(session.authenticated ? session.csrfToken : null);
   setTimeZone(session.authenticated ? session.instance.timeZone : null);
   return session;

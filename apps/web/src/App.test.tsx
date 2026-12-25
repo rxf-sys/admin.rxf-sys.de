@@ -38,7 +38,7 @@ const fail = (status: number, code: string, details?: Record<string, unknown>) =
 
 const signedIn = (mfa: 'done' | 'pending' | 'setup_required') => ({
   authenticated: true,
-  user: { id: 1, username: 'robin', role: 'admin' },
+  user: { id: 1, username: 'robin', role: 'admin', locale: null as 'de' | 'en' | null },
   mfa,
   csrfToken: `csrf-${mfa}`,
   elevatedUntil: null,
@@ -263,6 +263,35 @@ describe('session gate and first start', () => {
   });
 });
 
+describe('language of the account', () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('loads the page again in the language of the account before anything of it shows', async () => {
+    // jsdom only reports that it cannot navigate; the page behind it must stay as it was.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const session = signedIn('setup_required');
+    on('GET', '/api/auth/session', { ...session, user: { ...session.user, locale: 'en' } });
+    renderAt('/');
+    await waitFor(() => expect(localStorage.getItem('rxf.locale')).toBe('en'));
+    expect(calls.map((c) => c.key)).toEqual(['GET /api/auth/session']);
+  });
+
+  it('saves the choice for the account and reports a refusal', async () => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/auth/sessions', { sessions: [] });
+    on('PUT', '/api/auth/locale', () => json({ error: { code: 'FORBIDDEN', message: 'x' } }, 403));
+    renderAt('/settings/security');
+    fireEvent.change(await screen.findByLabelText('Sprache der Oberfläche'), { target: { value: 'en' } });
+    submit('Sprache übernehmen');
+    await screen.findByRole('alert');
+    expect(localStorage.getItem('rxf.locale')).toBeNull();
+    expect(calls.find((c) => c.key === 'PUT /api/auth/locale')?.body).toEqual({ locale: 'en' });
+  });
+});
+
 describe('signed in', () => {
   beforeEach(() => {
     on('GET', '/api/auth/session', signedIn('done'));
@@ -466,7 +495,10 @@ describe('dashboard with plugin widgets', () => {
   });
 
   it('marks paused instances and keeps viewers away from onboarding', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'eve', role: 'viewer', locale: null },
+    });
     on('GET', '/api/instances', { instances: [instance('paused')] });
     on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [] });
     const router = renderAt('/onboarding');
@@ -918,7 +950,10 @@ describe('managing accounts', () => {
   });
 
   it('keeps everyone but admins out', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'mara', role: 'operator', locale: null },
+    });
     const router = renderAt('/settings/accounts');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(router.state.location.pathname).toBe('/');
@@ -1015,7 +1050,10 @@ describe('audit log', () => {
   });
 
   it('keeps everyone but admins out', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'mara', role: 'operator', locale: null },
+    });
     renderAt('/settings/audit');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(screen.queryByRole('link', { name: 'Protokoll' })).toBeNull();
@@ -1090,7 +1128,10 @@ describe('instance settings', () => {
   });
 
   it('keeps everyone but admins out', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'mara', role: 'operator' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'mara', role: 'operator', locale: null },
+    });
     renderAt('/settings/instance');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(screen.queryByRole('link', { name: 'Instanz' })).toBeNull();
@@ -1196,7 +1237,10 @@ describe('alerts', () => {
   });
 
   it('lets viewers read alerts and history, but nothing else', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'eve', role: 'viewer', locale: null },
+    });
     on('GET', '/api/alerts', { alerts: [alert(1)] });
     const event = {
       id: 1,
@@ -1570,7 +1614,10 @@ describe('actions', () => {
   });
 
   it('hides the button from viewers and while the action is off', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'eve', role: 'viewer', locale: null },
+    });
     on('GET', `/api/instances/${INSTANCE_ID}/actions`, { actions: [{ ...checkRun, enabled: true }] });
     renderAt('/');
     expect(await screen.findByText('1 von 1 erreichbar')).toBeTruthy();
@@ -1750,7 +1797,10 @@ describe('changed certificates', () => {
   });
 
   it('offers no review to viewers', async () => {
-    on('GET', '/api/auth/session', { ...signedIn('done'), user: { id: 2, username: 'eve', role: 'viewer' } });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'eve', role: 'viewer', locale: null },
+    });
     renderAt('/');
     expect(await screen.findByText('Zertifikat hat sich geändert, Abfragen gestoppt')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Zertifikat prüfen' })).toBeNull();

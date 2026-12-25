@@ -71,6 +71,13 @@
       "when": 1798025283224,
       "tag": "0009_alert_deliveries",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798240032362,
+      "tag": "0010_user_locale",
+      "breakpoints": true
     }
   ]
 }
