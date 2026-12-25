@@ -1,4 +1,4 @@
-/* UniFi Network web part; colours and spacing come from the core tokens (packages/ui). */
+/* Docker web part; colours and spacing come from the core tokens (packages/ui). */
 
 .widget {
   display: grid;
@@ -163,6 +163,106 @@
 
   .usage {
     grid-column: 1 / -1;
+  }
+}
+
+.link {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: var(--accent);
+}
+
+/* Container page */
+
+.section {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.pageTitle,
+.section .sub {
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  font-size: var(--fs-5);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-inner);
+  background: var(--sunken);
+}
+
+.output {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log {
+  max-height: 32rem;
+  margin: 0;
+  padding: var(--sp-3);
+  overflow-y: auto;
+  border-radius: var(--r-inner);
+  background: var(--sunken);
+  color: var(--ink);
+  list-style: none;
+}
+
+.log:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 0 var(--sp-3);
+  padding-block: 2px;
+}
+
+.lineMeta {
+  color: var(--muted);
+  font-size: var(--fs-2);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .check,
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .check .name {
+    grid-row: auto;
+  }
+
+  .line {
+    padding-block: var(--sp-1);
   }
 }
 

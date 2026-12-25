@@ -37,6 +37,7 @@ const entity = (
 const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
   entities: async (_id, kind) => entities[kind ?? ''] ?? [],
   series: async () => [],
+  query: async () => ({}),
   points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
 });
 
@@ -44,7 +45,7 @@ function renderWidget(Widget: typeof BackupsWidget, entities: Record<string, Ent
   const data = access(entities);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" />
+      <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" PageLink={() => null} />
     </QueryClientProvider>,
   );
 }

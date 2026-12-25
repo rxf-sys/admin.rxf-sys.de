@@ -340,5 +340,17 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
   Zod-Schema der Parameter.
 - **Ergänzt:** Seiten mit Titel verlinkt der Kern auf der Übersicht und auf den Seiten der Instanz. `PageLink` baut
   Links innerhalb des Plugins, damit Plugins den Router nicht kennen müssen.
-- **Noch offen:** Kein Plugin hat bisher eine Seite, die ersten kommen mit D3 bis D5. `commands` (Kommandopalette)
+- **Noch offen:** `commands` (Kommandopalette)
   ist nicht umgesetzt.
+
+## Nachtrag: Abfragen auf Wunsch (Schritt D3, 25.12.2026)
+
+- **Anlass:** Die Container-Seite zeigt Logs ab Operator (Owner-Entscheidung 24.12.2026). `attrs` liest jede Rolle, und
+  Logs gehören nicht in die Datenbank.
+- **`queries`** am Server-Plugin: Rolle, Zielart, eigene Request-Allowlist (nur `GET`), Ergebnis-Schema. Route
+  `POST /api/instances/:id/queries/:queryId`. `POST`, damit das CSRF-Token greift.
+- **Abgrenzung zu Aktionen:** Eine Abfrage ändert nichts. Sie braucht deshalb weder Freischaltung noch Dialog noch
+  einen Eintrag in `action_runs`. Ein Aktionsergebnis ist eine kurze Zeile und wird gespeichert, das passt für Logs nicht.
+- **Schutz:** Der Kern filtert die Antwort durch das Schema, speichert sie nicht und schreibt je Abruf eine Zeile ins
+  Audit-Log, ohne Inhalt.
+- **`PageLink`** gibt es jetzt auch in Widgets, damit eine Zeile zu ihrer Detailseite führt.

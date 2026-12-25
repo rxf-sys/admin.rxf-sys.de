@@ -114,11 +114,12 @@ describe('EdgeWidget', () => {
               }),
             ],
       series: async () => [],
+      query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <EdgeWidget instanceId="i" size="L" data={data} actions={actions} locale="de" />
+        <EdgeWidget instanceId="i" size="L" data={data} actions={actions} locale="de" PageLink={() => null} />
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Verbunden')).toBeTruthy();

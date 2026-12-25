@@ -75,7 +75,7 @@ describe('DevicesWidget', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <DevicesWidget instanceId="i" size="M" data={data} actions={actions} locale="de" />
+        <DevicesWidget instanceId="i" size="M" data={data} actions={actions} locale="de" PageLink={() => null} />
       </QueryClientProvider>,
     );
   };

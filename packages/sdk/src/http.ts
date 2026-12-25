@@ -30,6 +30,8 @@ export interface HttpResponse {
   status: number;
   headers: Record<string, string>;
   body: string;
+  /** The answer was longer than the client keeps; `body` holds its beginning. */
+  truncated?: boolean;
   durationMs: number;
 }
 
@@ -45,6 +47,8 @@ export interface HttpClient {
       timeoutMs?: number;
       /** Aborts the request, e.g. when the instance is paused. */
       signal?: AbortSignal;
+      /** `latin1` keeps binary answers intact: one character per byte. Default: `utf8`. */
+      encoding?: 'utf8' | 'latin1';
     },
   ): Promise<HttpResponse>;
   /**
@@ -228,7 +232,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         return {
           status: response.statusCode,
           headers,
-          body: Buffer.concat(chunks).toString('utf8'),
+          body: Buffer.concat(chunks).toString(init.encoding ?? 'utf8'),
+          ...(size > maxBody ? { truncated: true } : {}),
           durationMs: Math.round(performance.now() - started),
         };
       } catch (error) {

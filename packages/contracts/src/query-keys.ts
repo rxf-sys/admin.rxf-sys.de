@@ -16,6 +16,9 @@ export const queryKeys = {
   actions: (instanceId: string) => ['instances', instanceId, 'actions'] as const,
   availableActions: (instanceId: string) => ['instances', instanceId, 'actions', 'available'] as const,
   actionRun: (runId: string) => ['action-runs', runId] as const,
+  /** On its own, so stream events never repeat a request to the device. */
+  pluginQuery: (instanceId: string, queryId: string, entityId: number) =>
+    ['plugin-query', instanceId, queryId, entityId] as const,
   metricSeries: (entityId: number) => ['metrics', 'series', entityId] as const,
   metricPoints: (seriesId: number, from: number, to: number) => ['metrics', 'points', seriesId, from, to] as const,
 };

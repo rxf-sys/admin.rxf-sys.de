@@ -283,6 +283,7 @@ export const coreDe = {
   'audit.event.instance.created': 'Integration angelegt',
   'audit.event.instance.updated': 'Integration geändert',
   'audit.event.instance.tested': 'Integration geprüft',
+  'audit.event.instance.queried': 'Details vom Gerät gelesen',
   'audit.event.instance.recorded': 'Testdaten aufgenommen',
   'audit.event.instance.activated': 'Integration aktiviert',
   'audit.event.instance.paused': 'Integration pausiert',

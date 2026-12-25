@@ -33,6 +33,8 @@ const handler = (req: import('node:http').IncomingMessage, res: import('node:htt
     res.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data' }).end();
   } else if (req.url === '/big') {
     res.end('x'.repeat(5000));
+  } else if (req.url === '/binary') {
+    res.end(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0xc8, 0xff, 0xc3, 0xa4]));
   } else if (req.url === '/echo') {
     let body = '';
     req.on('data', (chunk) => {
@@ -133,6 +135,13 @@ describe('createHttpClient allowlists', () => {
     await http.close();
   });
 
+  it('keeps binary answers intact as latin1', async () => {
+    const http = client(plain());
+    const { body } = await http.request('GET', `${httpUrl}/binary`, { encoding: 'latin1' });
+    expect([...Buffer.from(body, 'latin1')]).toEqual([1, 0, 0, 0, 0, 0, 0, 0xc8, 0xff, 0xc3, 0xa4]);
+    await http.close();
+  });
+
   it('refuses origins outside the targets before connecting', async () => {
     const http = client(plain());
     const before = connections;
@@ -200,7 +209,10 @@ describe('createHttpClient address guard', () => {
 
   it('caps the body and times out', async () => {
     const http = client(plain(), { maxBodyBytes: 100 });
-    expect((await http.request('GET', `${httpUrl}/big`)).body).toHaveLength(100);
+    const big = await http.request('GET', `${httpUrl}/big`);
+    expect(big.body).toHaveLength(100);
+    expect(big.truncated).toBe(true);
+    expect((await http.request('GET', `${httpUrl}/status`)).truncated).toBeUndefined();
     expect(await codeOf(http.request('GET', `${httpUrl}/slow`))).toBe('HTTP_TIMEOUT');
     await http.close();
   });

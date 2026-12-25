@@ -40,6 +40,7 @@ export interface Answer {
   status: number;
   body: string;
   headers: Record<string, string>;
+  truncated: boolean;
 }
 
 /** One request; the version prefix is added unless `raw`. Bodies of errors never reach a message. */
@@ -47,15 +48,16 @@ export async function dockerRequest(
   ctx: Ctx,
   method: 'GET' | 'POST',
   path: string,
-  options: { version?: string; query?: Record<string, string> } = {},
+  options: { version?: string; query?: Record<string, string>; encoding?: 'latin1' } = {},
 ): Promise<Answer> {
   const query = options.query ? `?${new URLSearchParams(options.query)}` : '';
   const prefix = options.version ? `/v${options.version}` : '';
   const res = await ctx.http.request(method, `${originOfConfig(ctx.config)}${prefix}${path}${query}`, {
     headers: { accept: 'application/json' },
     signal: ctx.signal,
+    ...(options.encoding ? { encoding: options.encoding } : {}),
   });
-  return { status: res.status, body: res.body, headers: res.headers };
+  return { status: res.status, body: res.body, headers: res.headers, truncated: res.truncated ?? false };
 }
 
 /** The socket proxy answers a blocked section with an HTML 403; Docker itself answers with JSON. */

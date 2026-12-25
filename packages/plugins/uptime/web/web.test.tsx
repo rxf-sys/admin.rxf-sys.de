@@ -247,11 +247,12 @@ describe('ChecksWidget', () => {
         entity(5, 'ok', null, { endpoint: 'https://legacy.lan/x', responseMs: 12 }),
       ],
       series: async () => [],
+      query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ChecksWidget instanceId="i" size="M" data={data} actions={noActions} locale="de" />
+        <ChecksWidget instanceId="i" size="M" data={data} actions={noActions} locale="de" PageLink={() => null} />
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Läuft bald ab')).toBeTruthy();
@@ -304,11 +305,12 @@ describe('ChecksWidget', () => {
     const data: DataAccess = {
       entities: async () => [{ ...entity(7, 'ok', null, { target: 'rxf-sys.de', responseMs: 12 }), name: 'Website' }],
       series: async () => [],
+      query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ChecksWidget instanceId="i" size="M" data={data} actions={actions} locale="de" />
+        <ChecksWidget instanceId="i" size="M" data={data} actions={actions} locale="de" PageLink={() => null} />
       </QueryClientProvider>,
     );
     const button = await screen.findByRole('button', { name: 'Website jetzt prüfen' });

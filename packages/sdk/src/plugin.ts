@@ -138,6 +138,22 @@ export interface ActionDefinition<C> {
   run(ctx: ActionContext<C>, target: ActionTarget | null, params: Record<string, unknown>): Promise<ActionResult>;
 }
 
+/**
+ * Something read from the device only when a person asks for it, e.g. the log of a container. The core checks
+ * the role, passes on only what `result` names, keeps none of it and audits every run. For data that is too
+ * long or too private for `attrs`, which every role may read.
+ */
+export interface QueryDefinition<C> {
+  role: 'operator' | 'admin';
+  /** Entity kind the query is about. */
+  target: EntityKind;
+  /** The only requests this query may send (ADR 0008, T9). Reading ones only. */
+  requests: (RequestRule & { method: 'GET' })[];
+  /** Fields the schema does not name are dropped before the answer leaves the server. */
+  result: ZodMiniType<Record<string, unknown>>;
+  run(ctx: PluginContext<C>, target: ActionTarget): Promise<Record<string, unknown>>;
+}
+
 /** A finished text for people, written by the core in the language and time zone of the instance. */
 export interface ChannelMessage {
   /** One line without control characters. */
@@ -209,6 +225,8 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
    */
   collectors?: Collector<ConfigOf<ConfigDefinition<F>>>[] | CollectorFactory<ConfigOf<ConfigDefinition<F>>>;
   actions?: ActionDefinition<ConfigOf<ConfigDefinition<F>>>[];
+  /** Queries by id, asked from the web through `DataAccess.query`. */
+  queries?: Readonly<Record<string, QueryDefinition<ConfigOf<ConfigDefinition<F>>>>>;
   channel?: Channel<ConfigOf<ConfigDefinition<F>>>;
   /** Options providers by id, referenced from fields via `options: '<id>'`. */
   options?: Readonly<Record<string, OptionsProvider<ConfigOf<ConfigDefinition<F>>>>>;

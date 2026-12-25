@@ -1,87 +1,22 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import styles from '../docker.module.css';
 import { formatBytes, translator } from '../i18n.ts';
+import { RestartButton } from './restart.tsx';
+import { stateText } from './state.ts';
 import { UsageMeter } from './usage.tsx';
 
-type T = ReturnType<typeof translator>;
-
-function stateText(entity: EntityResponse, t: T): string {
-  const a = entity.attrs;
-  switch (a.state) {
-    case 'running':
-      if (a.health === 'unhealthy') return t('state.unhealthy');
-      if (a.health === 'starting') return t('state.starting');
-      return a.health === 'healthy' ? t('state.healthy') : t('state.running');
-    case 'restarting':
-      return t('state.restarting');
-    case 'paused':
-      return t('state.paused');
-    case 'exited':
-      return a.exitCode === 0 ? t('state.exitedOk') : t('state.exited', { code: String(a.exitCode ?? '?') });
-    case 'dead':
-      return t('state.dead');
-    default:
-      return t('state.unknown');
-  }
-}
-
 const RANK: Record<string, number> = { crit: 0, warn: 1, unknown: 2, ok: 3 };
-
-/** The restart that fits the container: protected ones have their own high-risk action. */
-function RestartButton({
-  entity,
-  available,
-  actions,
-  locale,
-}: {
-  entity: EntityResponse;
-  available: readonly ActionSummary[];
-  actions: ActionAccess;
-  locale: Locale;
-}) {
-  const t = translator(locale);
-  const run = useMutation({
-    mutationFn: (action: ActionSummary) =>
-      actions.run(entity.instanceId, action, { entityId: entity.id, name: entity.name }),
-  });
-  const action = available.find(
-    (a) => a.id === (entity.attrs.protected === true ? 'container.restart-protected' : 'container.restart'),
-  );
-  if (!action) return null;
-  const outcome = run.isError
-    ? t('action.failed')
-    : run.data
-      ? run.data.status === 'succeeded'
-        ? t('action.done')
-        : t('action.failedCode', { code: run.data.errorCode ?? '' })
-      : '';
-  return (
-    <span className={styles.actions}>
-      <button
-        type="button"
-        className={styles.actionButton}
-        disabled={run.isPending}
-        aria-label={t('action.for', { action: action.label[locale], name: entity.name })}
-        onClick={() => run.mutate(action)}
-      >
-        {action.label[locale]}
-      </button>
-      <span className={styles.actionResult} role="status">
-        {run.isPending ? t('action.running') : outcome}
-      </span>
-    </span>
-  );
-}
 
 function ContainerRow(props: {
   entity: EntityResponse;
   locale: Locale;
   available: readonly ActionSummary[];
   actions: ActionAccess;
+  PageLink: WidgetProps['PageLink'];
 }) {
-  const { entity, locale } = props;
+  const { entity, locale, PageLink } = props;
   const t = translator(locale);
   const a = entity.attrs;
   const sub = [typeof a.image === 'string' ? a.image : null, a.protected === true ? t('protected') : null];
@@ -92,7 +27,13 @@ function ContainerRow(props: {
         {stateText(entity, t)}
       </span>
       <span className={styles.name}>
-        <span className={styles.title}>{entity.name}</span>
+        <PageLink
+          page="containers/$externalId"
+          params={{ externalId: entity.externalId }}
+          className={`${styles.title} ${styles.link}`}
+        >
+          {entity.name}
+        </PageLink>
         <span className={styles.sub}>{sub.filter(Boolean).join(' · ')}</span>
       </span>
       <span className={styles.usage}>
@@ -107,7 +48,7 @@ function ContainerRow(props: {
 }
 
 /** Containers of one Docker host: problems first, then by name; state in words, CPU and RAM. */
-export default function ContainersWidget({ instanceId, data, actions, locale }: WidgetProps) {
+export default function ContainersWidget({ instanceId, data, actions, locale, PageLink }: WidgetProps) {
   const t = translator(locale);
   const available = useQuery({
     queryKey: queryKeys.availableActions(instanceId),
@@ -147,6 +88,7 @@ export default function ContainersWidget({ instanceId, data, actions, locale }: 
             locale={locale}
             available={available.data ?? []}
             actions={actions}
+            PageLink={PageLink}
           />
         ))}
       </ul>

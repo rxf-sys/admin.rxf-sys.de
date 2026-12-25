@@ -1,8 +1,8 @@
 import { type InstanceResponse, instanceListResponse, queryKeys } from '@rxf/contracts';
-import type { PageDefinition, PageLinkProps, PageParams, PageProps } from '@rxf/web-sdk';
+import type { PageDefinition, PageParams, PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { type ComponentType, createContext, type LazyExoticComponent, lazy, Suspense, useContext } from 'react';
+import { type ComponentType, type LazyExoticComponent, lazy, Suspense } from 'react';
 import { getJson } from '../api.ts';
 import { t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
@@ -12,6 +12,7 @@ import { useActionAccess } from './actions.tsx';
 import { PluginBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
+import { InstanceId, PageLink, pageHref } from './page-link.tsx';
 
 /** The page behind the rest of the path, with its decoded parameters; null when none fits. */
 export function matchPage(
@@ -39,17 +40,6 @@ export function matchPage(
     if (!page.params || page.params.safeParse(values).success) return { page, params: values };
   }
   return null;
-}
-
-/** Address of a page; every parameter becomes exactly one segment. */
-export function pageHref(instanceId: string, page: string, params: PageParams = {}): string {
-  const rest = page.split('/').map((part) => {
-    if (!part.startsWith('$')) return part;
-    const value = params[part.slice(1)];
-    if (!value) throw new Error(`page ${page} needs the parameter ${part}`);
-    return encodeURIComponent(value);
-  });
-  return `/p/${instanceId}/${rest.join('/')}`;
 }
 
 /** Links to the titled pages of an instance; nothing when its plugin has none. */
@@ -96,17 +86,6 @@ function Missing() {
         </div>
       </section>
     </>
-  );
-}
-
-const InstanceId = createContext('');
-
-function PageLink({ page, params, className = ui.linkish, children }: PageLinkProps) {
-  const instanceId = useContext(InstanceId);
-  return (
-    <Link to={pageHref(instanceId, page, params)} className={className}>
-      {children}
-    </Link>
   );
 }
 

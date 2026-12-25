@@ -16,7 +16,7 @@ const NOW = 1_800_000_000_000;
 const ID = (n: number) => String(n).repeat(64).slice(0, 64);
 const base: Config = { host: '192.168.2.213' };
 
-type Answer = { status: number; body: string; headers?: Record<string, string> } | PluginHttpError;
+type Answer = { status: number; body: string; headers?: Record<string, string>; truncated?: boolean } | PluginHttpError;
 type Seen = { method: string; path: string; query: string };
 
 function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
@@ -34,7 +34,7 @@ function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
       const answer = answers[key] ?? answers[`${method} ${path}`];
       if (!answer) throw new Error(`no answer for ${key}`);
       if (answer instanceof PluginHttpError) throw answer;
-      return { status: answer.status, body: answer.body, headers: answer.headers ?? {}, durationMs: 2 };
+      return { ...answer, headers: answer.headers ?? {}, durationMs: 2 };
     },
     inspectTls: unexpected,
     close: async () => {},
@@ -162,11 +162,12 @@ describe('docker config and targets', () => {
 describe('docker test()', () => {
   const probes: Record<string, Answer> = {
     'POST /containers/_rxf-permission-probe/restart': json({ message: 'No such container' }, 404),
+    'GET /containers/_rxf-permission-probe/logs': json({ message: 'No such container' }, 404),
     'GET /images/json': html403,
     'POST /containers/_rxf-permission-probe/rename': html403,
   };
 
-  it('passes for a least-privilege proxy and notes whether restarts are allowed', async () => {
+  it('passes for a least-privilege proxy and notes whether restarts and logs are allowed', async () => {
     const result = await plugin.test(ctx({ ...full, ...probes }).context);
     expect(result.ok).toBe(true);
     expect(result.capabilities).toEqual([
@@ -174,12 +175,21 @@ describe('docker test()', () => {
       { id: 'info', status: 'ok' },
       { id: 'containers', status: 'ok' },
       { id: 'restart', status: 'ok' },
+      { id: 'logs', status: 'ok' },
     ]);
     const denied = await plugin.test(
-      ctx({ ...full, ...probes, 'POST /containers/_rxf-permission-probe/restart': html403 }).context,
+      ctx({
+        ...full,
+        ...probes,
+        'POST /containers/_rxf-permission-probe/restart': html403,
+        'GET /containers/_rxf-permission-probe/logs': html403,
+      }).context,
     );
     expect(denied.ok).toBe(true);
-    expect(denied.capabilities.at(-1)).toMatchObject({ status: 'missing', code: 'PROXY_DENIED_RESTART' });
+    expect(denied.capabilities.slice(-2)).toMatchObject([
+      { status: 'missing', code: 'PROXY_DENIED_RESTART' },
+      { status: 'missing', code: 'PROXY_DENIED_LOGS' },
+    ]);
   });
 
   it('fails for a raw socket or POST=1', async () => {

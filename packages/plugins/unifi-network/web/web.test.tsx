@@ -67,11 +67,12 @@ function renderWidget(entities: Record<string, EntityResponse[]>, actions: Actio
   const data: DataAccess = {
     entities: async (_id, kind) => entities[kind ?? ''] ?? [],
     series: async () => [],
+    query: async () => ({}),
     points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
   };
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DevicesWidget instanceId="i" size="L" data={data} actions={actions} locale={locale} />
+      <DevicesWidget instanceId="i" size="L" data={data} actions={actions} locale={locale} PageLink={() => null} />
     </QueryClientProvider>,
   );
 }
@@ -143,6 +144,7 @@ describe('DevicesWidget', () => {
         throw new Error('down');
       },
       series: async () => [],
+      query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
@@ -153,6 +155,7 @@ describe('DevicesWidget', () => {
           data={data}
           actions={{ available: async () => [], run: async () => null }}
           locale="en"
+          PageLink={() => null}
         />
       </QueryClientProvider>,
     );

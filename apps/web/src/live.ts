@@ -61,7 +61,8 @@ function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): 
       void queryClient.invalidateQueries({ queryKey: sessionKey });
       return;
     case 'resync':
-      void queryClient.invalidateQueries();
+      // Plugin queries ask the device and are audited; only a person repeats them.
+      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'plugin-query' });
       return;
     default:
   }
