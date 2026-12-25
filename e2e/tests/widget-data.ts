@@ -2,6 +2,7 @@ import type {
   ActionSummary,
   AlertResponse,
   EntityKind,
+  EntityLink,
   EntityResponse,
   EntityStatus,
   InstanceResponse,
@@ -180,7 +181,13 @@ const proxmoxVe = board(
   ],
   {
     'Knoten und Speicher': ['2 von 3 Knoten online', 'Hohe Last', 'Offline', 'Nicht verfügbar'],
-    'VMs und Container': ['2 von 5 Gästen laufen', 'Gestoppt', 'Pausiert', 'Herunterfahren'],
+    'VMs und Container': [
+      '2 von 5 Gästen laufen',
+      'Gestoppt',
+      'Pausiert',
+      'Herunterfahren',
+      'CT 102 · Backup überfällig · auch in Docker, Tailscale',
+    ],
   },
   { Aufgaben: ['Nicht erreichbar: pve3', `Sicherung · ${LONG} (101)`, 'job errors', 'Mit Warnungen', 'Ohne Ergebnis'] },
 );
@@ -591,6 +598,28 @@ const tailscale = board(
 );
 
 export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, tailscale, uptime];
+
+/** The links the core would find between the guests above and the other boards. */
+export function linksOf(instanceId: string | null): EntityLink[] {
+  if (instanceId !== proxmoxVe.instance.id) return [];
+  const link = (guest: string, relation: EntityLink['relation'], other: Board, name: string): EntityLink => {
+    const from = proxmoxVe.entities.find((e) => e.kind === 'Guest' && e.name === guest) as EntityResponse;
+    const { id, kind, status } = other.entities.find((e) => e.name === name) ?? (other.entities[0] as EntityResponse);
+    const { id: targetId, name: instanceName, pluginId } = other.instance;
+    return {
+      entityId: from.id,
+      relation,
+      target: { id, instanceId: targetId, instanceName, pluginId, kind, name, status },
+    };
+  };
+  return [
+    link(LONG, 'backed-up-by', backupServer, 'ct/101'),
+    link('gitea', 'backed-up-by', backupServer, 'ct/102'),
+    link('gitea', 'same-as', docker, 'gitea'),
+    link('gitea', 'same-as', tailscale, 'gitea'),
+    link('windows-test', 'backed-up-by', backupServer, 'vm/200'),
+  ];
+}
 
 const alert = (
   id: number,

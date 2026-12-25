@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { EntityResponse } from '@rxf/contracts';
+import type { EntityLink, EntityResponse } from '@rxf/contracts';
 import type { ActionAccess, DataAccess, PluginConfig } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -36,15 +36,16 @@ const entity = (
   updatedAt: 1,
 });
 
-const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
+const access = (entities: Record<string, EntityResponse[]>, links: EntityLink[] = []): DataAccess => ({
   entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+  links: async () => links,
   series: async () => [],
   query: async () => ({}),
   points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
 });
 
-function renderWidget(Widget: typeof NodesWidget, entities: Record<string, EntityResponse[]>) {
-  const data = access(entities);
+function renderWidget(Widget: typeof NodesWidget, entities: Record<string, EntityResponse[]>, links?: EntityLink[]) {
+  const data = access(entities, links);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" PageLink={() => null} />
@@ -161,6 +162,34 @@ describe('widgets', () => {
     expect(screen.getByText('Unbekannt')).toBeTruthy();
   });
 
+  it('says what other integrations know about a guest: its backup, and where else it is', async () => {
+    const link = (
+      entityId: number,
+      relation: EntityLink['relation'],
+      instanceName: string,
+      status: 'ok' | 'crit' | 'unknown',
+    ): EntityLink => ({
+      entityId,
+      relation,
+      target: { id: 90, instanceId: 'x', instanceName, pluginId: 'x', kind: 'Backup', name: 'x', status },
+    });
+    const guest = (id: number, name: string) =>
+      entity(id, 'Guest', name, 'ok', null, { type: 'lxc', vmid: 100 + id, state: 'stopped' });
+    renderWidget(GuestsWidget, { Guest: [guest(1, 'gitea'), guest(2, 'immich'), guest(3, 'lab'), guest(4, 'new')] }, [
+      link(1, 'backed-up-by', 'PBS', 'ok'),
+      link(1, 'backed-up-by', 'PBS', 'crit'),
+      link(1, 'same-as', 'Docker', 'ok'),
+      link(1, 'same-as', 'Tailscale', 'ok'),
+      link(2, 'backed-up-by', 'PBS', 'unknown'),
+      link(2, 'backed-up-by', 'PBS', 'ok'),
+      link(3, 'backed-up-by', 'PBS', 'unknown'),
+    ]);
+    expect(await screen.findByText('CT 101 · Backup überfällig · auch in Docker, Tailscale')).toBeTruthy();
+    expect(screen.getByText('CT 102 · Backup aktuell')).toBeTruthy();
+    expect(screen.getByText('CT 103 · Backup-Stand unbekannt')).toBeTruthy();
+    expect(screen.getByText('CT 104')).toBeTruthy();
+  });
+
   it('shows loading, empty and error states', async () => {
     renderWidget(GuestsWidget, {});
     expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
@@ -216,6 +245,7 @@ describe('guest actions', () => {
         entity(2, 'Guest', 'immich', 'ok', null, { type: 'lxc', vmid: 104, state: 'running' }),
         entity(3, 'Guest', 'lab', 'unknown', 'NODE_OFFLINE', { type: 'qemu', vmid: 300, state: 'unknown' }),
       ],
+      links: async () => [],
       series: async () => [],
       query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),

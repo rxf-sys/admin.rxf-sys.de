@@ -175,6 +175,12 @@ describe('proxmox-backup-server collectors', () => {
       ['main/host/pve', 'warn', 'BACKUP_NEVER'],
     ]);
     expect(result.entities[0]?.attrs).toMatchObject({ comment: 'home-assistant', ageHours: 3, count: 14 });
+    expect(result.entities.map((e) => e.identifiers)).toEqual([
+      ['pve-guest:101'],
+      ['pve-guest:104'],
+      ['pve-guest:300'],
+      ['host:pve'],
+    ]);
     expect(seen.map((s) => s.path)).toEqual(['/status/datastore-usage', '/admin/datastore/main/groups']);
     const weekly = await collector('groups').run(
       ctx(

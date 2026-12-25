@@ -1,4 +1,5 @@
 import {
+  entityLinksResponse,
   entityListResponse,
   metricPointsResponse,
   metricSeriesListResponse,
@@ -26,6 +27,10 @@ export const dataAccess: DataAccess = {
   async entities(instanceId, kind) {
     const query = new URLSearchParams({ instanceId, ...(kind ? { kind } : {}) });
     return (await getJson(`/api/entities?${query}`, entityListResponse)).entities;
+  },
+  async links(instanceId) {
+    const query = new URLSearchParams({ instanceId });
+    return (await getJson(`/api/entity-links?${query}`, entityLinksResponse)).links;
   },
   async series(entityId) {
     const query = new URLSearchParams({ entityId: String(entityId) });

@@ -1,6 +1,10 @@
 import {
+  type EntityLink,
+  entityLinksQuery,
+  entityLinksResponse,
   entityListResponse,
   entityQuery,
+  type InstanceHealth,
   metricPointsQuery,
   metricPointsResponse,
   metricSeriesListResponse,
@@ -19,6 +23,7 @@ import { queryPoints, readRetention } from './metrics.ts';
 export interface DataRouteDeps {
   database: DatabaseHandle;
   entities: EntityStore;
+  health: (instanceId: string) => InstanceHealth;
   now: () => number;
 }
 
@@ -27,8 +32,15 @@ const seriesParams = z.object({ id: z.string().check(z.regex(/^\d{1,15}$/)) });
 
 /** Read API for widgets (ADR 0003: widgets read only through the core). Every role may read. */
 export function registerDataRoutes(app: FastifyInstance, deps: DataRouteDeps): void {
-  const { database, entities, now } = deps;
+  const { database, entities, health, now } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
+
+  /**
+   * An integration that cannot collect keeps the last state it saw. Next to its own card that is explained; a
+   * link would pass it on as current, e.g. "backup up to date" while the backup server has been down for days.
+   */
+  const withFreshStatus = (link: EntityLink): EntityLink =>
+    health(link.target.instanceId) === 'ok' ? link : { ...link, target: { ...link.target, status: 'unknown' } };
 
   api.get(
     '/api/entities',
@@ -37,6 +49,15 @@ export function registerDataRoutes(app: FastifyInstance, deps: DataRouteDeps): v
       schema: { querystring: entityQuery, response: { 200: entityListResponse } },
     },
     async (request) => ({ entities: entities.list(request.query) }),
+  );
+
+  api.get(
+    '/api/entity-links',
+    {
+      config: { auth: { role: 'viewer' } },
+      schema: { querystring: entityLinksQuery, response: { 200: entityLinksResponse } },
+    },
+    async (request) => ({ links: entities.links(request.query.instanceId).map(withFreshStatus) }),
   );
 
   api.get(

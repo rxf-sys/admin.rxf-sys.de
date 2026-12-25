@@ -36,6 +36,7 @@ const entity = (
 
 const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
   entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+  links: async () => [],
   series: async () => [],
   query: async () => ({}),
   points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),

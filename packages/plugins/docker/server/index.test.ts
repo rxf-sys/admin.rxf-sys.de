@@ -228,6 +228,9 @@ describe('docker containers collector', () => {
     const result = await collector().run(ctx(full).context);
     const byId = new Map(result.entities.map((e) => [e.externalId, e]));
     expect(byId.size).toBe(9);
+    expect(byId.get('engine')?.identifiers).toEqual(['host:ct110']);
+    // Containers share names across hosts, so they stay without.
+    expect(byId.get('name/immich')?.identifiers).toBeUndefined();
     expect(byId.get('compose/rxf-admin-v2/server')).toMatchObject({
       name: 'rxf-admin-v2-server-1',
       status: 'ok',

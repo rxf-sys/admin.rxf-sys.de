@@ -172,6 +172,8 @@ describe('proxmox-ve collector', () => {
       status: 'ok',
       attrs: { type: 'qemu', vmid: 101, state: 'running', cpuPct: 3.1, tags: ['smart-home', 'prod'] },
     });
+    expect(byId.get('qemu/101')?.identifiers).toEqual(['pve-guest:101', 'host:home-assistant']);
+    expect(byId.get('node/pve')?.identifiers).toEqual(['host:pve']);
     expect(byId.get('qemu/201')).toMatchObject({ status: 'ok', attrs: { state: 'stopped', cpuPct: null } });
     expect(byId.get('qemu/300')).toMatchObject({ status: 'unknown', statusReason: 'NODE_OFFLINE' });
     expect(byId.get('lxc/105')).toMatchObject({ status: 'warn', statusReason: 'GUEST_PAUSED' });

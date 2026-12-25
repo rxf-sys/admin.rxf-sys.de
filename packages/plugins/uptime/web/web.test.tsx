@@ -246,6 +246,7 @@ describe('ChecksWidget', () => {
         entity(4, 'unknown', 'ICMP_UNAVAILABLE', { type: 'icmp', target: 'nas.lan', responseMs: null }),
         entity(5, 'ok', null, { endpoint: 'https://legacy.lan/x', responseMs: 12 }),
       ],
+      links: async () => [],
       series: async () => [],
       query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
@@ -304,6 +305,7 @@ describe('ChecksWidget', () => {
     };
     const data: DataAccess = {
       entities: async () => [{ ...entity(7, 'ok', null, { target: 'rxf-sys.de', responseMs: 12 }), name: 'Website' }],
+      links: async () => [],
       series: async () => [],
       query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),

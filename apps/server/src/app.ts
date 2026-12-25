@@ -144,7 +144,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
     onEvent: (eventId) => dispatcher.enqueue(eventId),
   });
   registerAlertRoutes(app, { db, alerts, now });
-  registerDataRoutes(app, { database: options.database, entities, now });
+  registerDataRoutes(app, {
+    database: options.database,
+    entities,
+    health: (instanceId) => scheduler.health(instanceId),
+    now,
+  });
   registerStreamRoutes(app, {
     db,
     bus,

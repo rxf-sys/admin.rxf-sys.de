@@ -81,10 +81,13 @@ export {
 } from './boards.ts';
 export {
   type EntityKind,
+  type EntityLink,
   type EntityResponse,
   type EntityStatus,
   entityKind,
   entityKinds,
+  entityLinksQuery,
+  entityLinksResponse,
   entityListResponse,
   entityQuery,
   entityResponse,

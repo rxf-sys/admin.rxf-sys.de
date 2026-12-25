@@ -78,6 +78,7 @@ describe('migrateDatabase', () => {
         '0009_alert_deliveries',
         '0010_user_locale',
         '0011_boards',
+        '0012_entity_identifiers',
       ],
       backupFile: null,
     });
@@ -91,6 +92,7 @@ describe('migrateDatabase', () => {
       'audit_events',
       'boards',
       'entities',
+      'entity_identifiers',
       'login_attempts',
       'metric_1h',
       'metric_5m',
@@ -169,6 +171,26 @@ describe('migrateDatabase', () => {
     handle.sqlite.close();
   });
 
+  it('keeps the entities of a 0011 database; their identifiers come with the next run (0012)', () => {
+    const dir = tempDir();
+    const handle = openDatabase(join(dir, 'rxf-admin-v2.db'));
+    migrateDatabase(handle, { migrationsDir: migrationsUpTo('0011_boards'), backupDir: null });
+    const run = (statement: string) => handle.sqlite.prepare(statement).run();
+    const count = (table: string) => handle.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get();
+    run(
+      "INSERT INTO plugin_instances (id, plugin_id, name, status, config_json, created_at, updated_at) VALUES ('i1', 'docker', 'D', 'active', '{}', 1, 1)",
+    );
+    run(
+      "INSERT INTO entities (instance_id, collector_id, kind, external_id, name, status, updated_at) VALUES ('i1', 'c', 'Host', 'engine', 'gitea', 'ok', 1)",
+    );
+    expect(migrateDatabase(handle, { backupDir: join(dir, 'backups') }).applied[0]).toBe('0012_entity_identifiers');
+    expect([count('entities'), count('entity_identifiers')]).toEqual([{ n: 1 }, { n: 0 }]);
+    run("INSERT INTO entity_identifiers (entity_id, identifier) VALUES (1, 'host:gitea')");
+    run("DELETE FROM plugin_instances WHERE id = 'i1'");
+    expect(count('entity_identifiers')).toEqual({ n: 0 });
+    handle.sqlite.close();
+  });
+
   it('upgrades a 0002 database with instances to the metrics schema (0003)', () => {
     const dir = tempDir();
     const handle = openDatabase(join(dir, 'rxf-admin-v2.db'));
@@ -189,6 +211,7 @@ describe('migrateDatabase', () => {
       '0009_alert_deliveries',
       '0010_user_locale',
       '0011_boards',
+      '0012_entity_identifiers',
     ]);
     const sql = (name: string) =>
       (handle.sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(name) as { sql: string }).sql;

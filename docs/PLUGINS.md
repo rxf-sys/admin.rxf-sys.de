@@ -200,6 +200,9 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
 - **Ein Lauf liefert einen vollständigen Schnappschuss:**
   - `entities` mit `kind`, `externalId`, `name`, `status` (`ok`, `warn`, `crit` oder `unknown`; `paused`
     setzt der Kern), `statusReason` als Code (`[A-Z0-9_]`) und `attrs` (höchstens 16 KB)
+  - `identifiers` für Maschinen und deren Backups, wenn andere Plugins sie auch kennen: immer mit `hostIdentifier`
+    oder `guestIdentifier` aus dem SDK. Der Kern verbindet darüber Instanzen (ADR 0004), Widgets lesen die Links mit
+    `data.links(instanceId)`. Nur setzen, wenn der Name die eigene Maschine meint
   - `metrics` mit Entität, Name (`plugin.wert`), Einheit und Wert
   - Zwei Namen wertet der Alarm-Kern aus (ADR 0004): Metriken auf `days_left` (Tage bis zum Ablauf) prüft die
     Ablaufregel. Gründe auf `_EXPIRING` oder `_EXPIRED` zählen deshalb nicht als Ausfall.

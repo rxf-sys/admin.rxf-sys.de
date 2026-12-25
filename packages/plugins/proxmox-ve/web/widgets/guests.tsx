@@ -1,4 +1,4 @@
-import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
+import { type ActionSummary, type EntityLink, type EntityResponse, queryKeys } from '@rxf/contracts';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
@@ -71,13 +71,31 @@ function GuestActions({
   );
 }
 
+/** Which of several backups counts: an overdue one first, one nobody knows about only if there is no other. */
+const BACKUP_ORDER = ['crit', 'warn', 'ok', 'unknown', 'paused'] as const;
+
+/** What other integrations know about the guest: the state of its backups and where else it shows up. */
+function linkText(links: readonly EntityLink[], t: ReturnType<typeof translator>): string[] {
+  const backups = links.filter((link) => link.relation === 'backed-up-by').map((link) => link.target.status);
+  const backup = BACKUP_ORDER.find((status) => backups.includes(status));
+  const elsewhere = links.filter((link) => link.relation === 'same-as').map((link) => link.target.instanceName);
+  return [
+    ...(backup
+      ? [t(backup === 'ok' ? 'backup.ok' : backup === 'crit' || backup === 'warn' ? 'backup.late' : 'backup.unknown')]
+      : []),
+    ...(elsewhere.length > 0 ? [t('guests.alsoIn', { names: [...new Set(elsewhere)].join(', ') })] : []),
+  ];
+}
+
 function GuestRow({
   entity,
+  links,
   locale,
   available,
   actions,
 }: {
   entity: EntityResponse;
+  links: readonly EntityLink[];
   locale: Locale;
   available: readonly ActionSummary[];
   actions: ActionAccess;
@@ -93,7 +111,9 @@ function GuestRow({
       </span>
       <span className={styles.name}>
         <span className={styles.title}>{entity.name}</span>
-        <span className={styles.sub}>{t(kind, { vmid: String(a.vmid ?? '') })}</span>
+        <span className={styles.sub}>
+          {[t(kind, { vmid: String(a.vmid ?? '') }), ...linkText(links, t)].join(' · ')}
+        </span>
       </span>
       <span className={styles.usage}>
         <UsageMeter what="cpu" pct={typeof a.cpuPct === 'number' ? a.cpuPct : null} locale={locale} />
@@ -121,6 +141,8 @@ export default function GuestsWidget({ instanceId, data, actions, locale }: Widg
     queryKey: queryKeys.entities(instanceId, 'Guest'),
     queryFn: () => data.entities(instanceId, 'Guest'),
   });
+  // An extra: without it the guests still show.
+  const links = useQuery({ queryKey: queryKeys.entityLinks(instanceId), queryFn: () => data.links(instanceId) });
   if (guests.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
   if (guests.isError) return <p className={styles.error}>{t('widget.error')}</p>;
   if (guests.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
@@ -136,6 +158,7 @@ export default function GuestsWidget({ instanceId, data, actions, locale }: Widg
           <GuestRow
             key={entity.id}
             entity={entity}
+            links={links.data?.filter((link) => link.entityId === entity.id) ?? []}
             locale={locale}
             available={available.data ?? []}
             actions={actions}
