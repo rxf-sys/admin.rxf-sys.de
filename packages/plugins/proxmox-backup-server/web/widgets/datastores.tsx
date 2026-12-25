@@ -5,7 +5,10 @@ import { translator } from '../i18n.ts';
 import styles from '../pbs.module.css';
 import { percent, UsageMeter } from './usage.tsx';
 
-const dateFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' });
+const dates = {
+  de: new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' }),
+  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }),
+};
 
 function storeState(entity: EntityResponse, t: ReturnType<typeof translator>): string {
   switch (entity.statusReason) {
@@ -23,7 +26,8 @@ function storeState(entity: EntityResponse, t: ReturnType<typeof translator>): s
 function StoreRow({ entity, locale }: { entity: EntityResponse; locale: Locale }) {
   const t = translator(locale);
   const a = entity.attrs;
-  const fullAt = typeof a.fullAt === 'string' ? t('store.fullAt', { date: dateFormat.format(new Date(a.fullAt)) }) : '';
+  const fullAt =
+    typeof a.fullAt === 'string' ? t('store.fullAt', { date: dates[locale].format(new Date(a.fullAt)) }) : '';
   return (
     <li className={styles.row}>
       <span className={styles.status} data-status={entity.status}>

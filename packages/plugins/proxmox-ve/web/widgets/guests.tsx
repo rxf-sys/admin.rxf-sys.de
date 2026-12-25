@@ -26,13 +26,14 @@ function GuestActions({
   entity,
   available,
   actions,
-  t,
+  locale,
 }: {
   entity: EntityResponse;
   available: readonly ActionSummary[];
   actions: ActionAccess;
-  t: ReturnType<typeof translator>;
+  locale: Locale;
 }) {
+  const t = translator(locale);
   const run = useMutation({
     mutationFn: (action: ActionSummary) =>
       actions.run(entity.instanceId, action, { entityId: entity.id, name: entity.name }),
@@ -57,10 +58,10 @@ function GuestActions({
           type="button"
           className={styles.actionButton}
           disabled={run.isPending}
-          aria-label={t('action.for', { action: action.label.de, name: entity.name })}
+          aria-label={t('action.for', { action: action.label[locale], name: entity.name })}
           onClick={() => run.mutate(action)}
         >
-          {action.label.de}
+          {action.label[locale]}
         </button>
       ))}
       <span className={styles.actionResult} role="status">
@@ -104,7 +105,7 @@ function GuestRow({
           locale={locale}
         />
       </span>
-      <GuestActions entity={entity} available={available} actions={actions} t={t} />
+      <GuestActions entity={entity} available={available} actions={actions} locale={locale} />
     </li>
   );
 }

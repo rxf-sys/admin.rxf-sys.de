@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { getJson, okResponse, sendJson } from '../api.ts';
-import { t } from '../i18n.ts';
+import { localized, t } from '../i18n.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError } from '../ui/Field.tsx';
 import { useElevated } from '../ui/reauth.tsx';
@@ -182,7 +182,10 @@ export function IntegrationsPage() {
   }, [removed]);
 
   const error = instances.error ?? catalog.error;
-  const pluginName = (id: string) => catalog.data?.plugins.find((plugin) => plugin.id === id)?.name.de ?? id;
+  const pluginName = (id: string) => {
+    const plugin = catalog.data?.plugins.find((candidate) => candidate.id === id);
+    return plugin ? localized(plugin.name) : id;
+  };
   return (
     <>
       <h1>{t('integrations.title')}</h1>

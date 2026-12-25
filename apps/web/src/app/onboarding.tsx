@@ -14,7 +14,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type * as z from 'zod/mini';
 import { getJson, sendJson } from '../api.ts';
-import { formatDateTime, hasMessage, t } from '../i18n.ts';
+import { currentLocale, formatDateTime, hasMessage, localized, t } from '../i18n.ts';
 import { loadWebPlugin } from '../plugins.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError } from '../ui/Field.tsx';
@@ -64,8 +64,8 @@ function Catalog({ onChoose }: { onChoose: (plugin: Plugin) => void }) {
         const taken = !plugin.multiInstance && used.has(plugin.id);
         return (
           <li key={plugin.id} className={ui.card}>
-            <h2 className={ui.cardTitle}>{plugin.name.de}</h2>
-            <p className={ui.muted}>{plugin.description.de}</p>
+            <h2 className={ui.cardTitle}>{localized(plugin.name)}</h2>
+            <p className={ui.muted}>{localized(plugin.description)}</p>
             <div className={ui.actions}>
               {taken ? (
                 <>
@@ -79,7 +79,7 @@ function Catalog({ onChoose }: { onChoose: (plugin: Plugin) => void }) {
                 type="button"
                 className={`${ui.btn} ${ui.primary}`}
                 disabled={taken}
-                aria-label={t('onboarding.choose', { name: plugin.name.de })}
+                aria-label={t('onboarding.choose', { name: localized(plugin.name) })}
                 onClick={() => onChoose(plugin)}
               >
                 {t('onboarding.stepCatalog')}
@@ -280,7 +280,7 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
         <Catalog
           onChoose={(chosen) => {
             setPlugin(chosen);
-            setName(chosen.name.de);
+            setName(localized(chosen.name));
             setStep('connect');
           }}
         />
@@ -295,14 +295,19 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
             save.mutate(config.value);
           }}
         >
-          <h2 className={ui.cardTitle}>{plugin.name.de}</h2>
+          <h2 className={ui.cardTitle}>{localized(plugin.name)}</h2>
           <FormError message={save.isError ? errorText(save.error) : null} />
           <Field label={t('onboarding.name')} value={name} onChange={(event) => setName(event.target.value)} required />
           {web.isPending ? <p className={ui.muted}>{t('app.loading')}</p> : null}
           {web.data !== undefined && !Form ? <p className={ui.muted}>{t('onboarding.noForm')}</p> : null}
           {Form ? (
             <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-              <Form value={draft?.config ?? null} onChange={onConfig} locale="de" {...(draft ? { loadOptions } : {})} />
+              <Form
+                value={draft?.config ?? null}
+                onChange={onConfig}
+                locale={currentLocale()}
+                {...(draft ? { loadOptions } : {})}
+              />
             </Suspense>
           ) : null}
           <div className={ui.actions}>

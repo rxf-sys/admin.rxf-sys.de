@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { type ComponentType, type LazyExoticComponent, lazy, Suspense } from 'react';
 import { getJson } from '../api.ts';
-import { t } from '../i18n.ts';
+import { currentLocale, localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
 import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
@@ -55,7 +55,7 @@ export function PageNav({ instance, pages }: { instance: InstanceResponse; pages
           className={`${ui.btn} ${ui.ghost} ${ui.small}`}
           activeProps={{ className: `${ui.btn} ${ui.outline} ${ui.small}` }}
         >
-          {page.title?.de}
+          {page.title ? localized(page.title) : null}
         </Link>
       ))}
     </nav>
@@ -118,7 +118,7 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
         ) : null}
         <PageNav instance={instance} pages={pages} />
       </div>
-      {match.page.title ? <h1>{match.page.title.de}</h1> : null}
+      {match.page.title ? <h1>{localized(match.page.title)}</h1> : null}
       {/* Keyed by the address: a page that failed for one entity gets a new chance for the next. */}
       <PluginBoundary key={rest} message={t('page.error')}>
         <InstanceId value={instance.id}>
@@ -128,7 +128,7 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
               params={match.params}
               data={dataAccess}
               actions={actions}
-              locale="de"
+              locale={currentLocale()}
               PageLink={PageLink}
             />
           </Suspense>

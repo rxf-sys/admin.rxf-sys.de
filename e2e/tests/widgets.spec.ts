@@ -143,3 +143,31 @@ for (const { instance, detail } of boards) {
     expect(unknown).toEqual([]);
   });
 }
+
+test('the overview works in English after choosing the language', async ({ page }, testInfo) => {
+  const unknown = await serveBoards(page);
+  await page.route('**/api/auth/sessions', (route) => route.fulfill({ json: { sessions: [] } }));
+  await page.route('**/api/auth/passkeys', (route) => route.fulfill({ json: { passkeys: [] } }));
+  await page.goto('/settings/security');
+  await expectAccessible(page);
+  await page.getByLabel('Sprache der Oberfläche').selectOption('English');
+  await page.getByRole('button', { name: 'Sprache übernehmen' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expectAccessible(page);
+  await shoot(page, 'security-en', testInfo);
+
+  await page.getByRole('link', { name: 'Overview' }).click();
+  for (const { instance } of boards) {
+    await page.getByRole('region', { name: instance.name, exact: true }).scrollIntoViewIfNeeded();
+  }
+  await expect(page.getByText('Loading …')).toHaveCount(0);
+  // Words of the German catalogs that fixtures do not contain.
+  await expect(page.getByText(/Wird geladen|Neu starten|Übersicht|Läuft seit|Verbunden|nicht erreichbar/)).toHaveCount(
+    0,
+  );
+  await expectToFit(page);
+  await expectAccessible(page);
+  await shoot(page, 'widgets-en', testInfo);
+  expect(unknown).toEqual([]);
+});

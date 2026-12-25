@@ -242,7 +242,8 @@ function RuleDialog({
         {rule ? null : (
           <SelectField
             label={t('rules.type')}
-            hint={t(`rules.typeHint.${condition.type}`)}
+            // Rules about an instance are built in and cannot be created.
+            hint={condition.type === 'instance' ? undefined : t(`rules.typeHint.${condition.type}`)}
             value={condition.type}
             options={alertRuleTypes.map((type) => [type, t(`rules.type.${type}`)])}
             onChange={(type) => {

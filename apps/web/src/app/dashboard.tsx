@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ComponentType, type LazyExoticComponent, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { getJson } from '../api.ts';
-import { t } from '../i18n.ts';
+import { currentLocale, localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
 import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
@@ -88,7 +88,7 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
         const Widget = widgetComponent(`${instance.pluginId}:${widgetId}`, definition);
         return (
           <div key={widgetId} className={styles.widget}>
-            <h3 className={styles.widgetTitle}>{definition.title.de}</h3>
+            <h3 className={styles.widgetTitle}>{localized(definition.title)}</h3>
             <PluginBoundary message={t('dashboard.widgetError')}>
               <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
                 <InstanceId value={instance.id}>
@@ -97,7 +97,7 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
                     size="L"
                     data={dataAccess}
                     actions={actions}
-                    locale="de"
+                    locale={currentLocale()}
                     PageLink={PageLink}
                   />
                 </InstanceId>
