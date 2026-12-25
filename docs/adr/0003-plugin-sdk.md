@@ -333,3 +333,12 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
   Instanz (`health: certificate-changed`), bis ein Admin neu vertraut. Der Alarm dazu kommt mit Phase 7.
 - **Options-Provider:** `options` am Plugin, `field(..., { options: '<id>' })`, im Web
   `ConfigFormProps.loadOptions`.
+
+## Nachtrag: Plugin-Seiten (Schritt D2, 24.12.2026)
+
+- **`pages`** und die Kern-Route `/p/$instanceId/$` sind umgesetzt wie oben beschrieben. `params` nimmt das
+  Zod-Schema der Parameter.
+- **Ergänzt:** Seiten mit Titel verlinkt der Kern auf der Übersicht und auf den Seiten der Instanz. `PageLink` baut
+  Links innerhalb des Plugins, damit Plugins den Router nicht kennen müssen.
+- **Noch offen:** Kein Plugin hat bisher eine Seite, die ersten kommen mit D3 bis D5. `commands` (Kommandopalette)
+  ist nicht umgesetzt.

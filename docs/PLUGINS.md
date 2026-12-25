@@ -19,6 +19,7 @@ packages/plugins/<id>/
 └── web/
     ├── index.ts         # export default defineWebPlugin({...})
     ├── widgets/*.tsx    # je Widget ein Modul, wird ein eigener Chunk
+    ├── pages/*.tsx      # optional: je Seite ein Modul, wird ein eigener Chunk
     └── config-form.tsx  # optional: Formular für den Onboarding-Assistenten
 ```
 
@@ -315,6 +316,30 @@ export default defineWebPlugin({
   über `onChange(config, valid)`. Das Speichern übernimmt der Kern, mit Re-Auth.
   `trustCertificate(config, cert)` setzt nach dem Bestätigen den Pin.
 - **Texte:** auf Deutsch zuerst, mit englischer Übersetzung, über `createTranslator` aus `@rxf/i18n`.
+
+### Seiten
+
+Seiten einer Instanz liegen unter `/p/<instanceId>/<path>`:
+
+```ts
+pages: [
+  { path: 'guests', title: { de: 'Gäste', en: 'Guests' }, component: () => import('./pages/guests.tsx') },
+  {
+    path: 'guests/$externalId',
+    params: z.object({ externalId: z.string().check(z.maxLength(255)) }),
+    component: () => import('./pages/guest.tsx'),
+  },
+],
+```
+
+- **`path`:** Ein `$name` steht für genau einen Abschnitt. Die erste passende Seite gewinnt.
+- **`title`:** Mit Titel setzt der Kern die `h1` und verlinkt die Seite auf der Übersicht neben dem Namen der
+  Instanz. Eine solche Seite hat keine Parameter. Ohne Titel bringt die Seite ihre eigene `h1` mit.
+- **`params`:** Schema für die Parameter. Passt ein Wert nicht, zeigt der Kern „Seite nicht gefunden“.
+- **Links:** nur über `props.PageLink` (`page`, `params`). Es kodiert die Werte, auch IDs mit Schrägstrich wie
+  `lxc/101`.
+- **Daten und Rechte:** wie bei Widgets, nur über die Kern-API. Jede Rolle kann eine Seite öffnen, die Rechte prüft
+  die API.
 
 ## Tests und Gates
 

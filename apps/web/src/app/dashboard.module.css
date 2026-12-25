@@ -28,6 +28,12 @@
   gap: var(--sp-3);
 }
 
+.pageNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
 .note {
   padding: 2px var(--sp-3);
   border-radius: var(--r-pill);

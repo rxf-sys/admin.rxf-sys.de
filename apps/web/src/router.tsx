@@ -17,6 +17,7 @@ import { InstancePage } from './app/instance.tsx';
 import { EditIntegrationPage, IntegrationsPage } from './app/integrations.tsx';
 import { OnboardingPage } from './app/onboarding.tsx';
 import { SecurityPage } from './app/pages.tsx';
+import { PluginPage } from './app/plugin-page.tsx';
 import { EnrolPage, LoginPage, SetupPage, VerifyPage } from './auth/pages.tsx';
 import { t } from './i18n.ts';
 import { stageOf, stagePaths, useSession } from './session.ts';
@@ -76,6 +77,12 @@ function EditIntegration() {
   return useIsAdmin() && instanceId ? <EditIntegrationPage instanceId={instanceId} /> : <Navigate to="/" replace />;
 }
 
+/** Every role may read plugin pages, like the widgets; the API checks what it hands out. */
+function Plugin() {
+  const { instanceId } = useParams({ strict: false });
+  return instanceId ? <PluginPage instanceId={instanceId} /> : null;
+}
+
 function Accounts() {
   const session = useSession();
   const isAdmin = useIsAdmin();
@@ -109,6 +116,7 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/enrol', component: EnrolPage }),
   appRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/', component: Dashboard }),
+    createRoute({ getParentRoute: () => appRoute, path: '/p/$instanceId/$', component: Plugin }),
     createRoute({ getParentRoute: () => appRoute, path: '/onboarding', component: Onboarding }),
     createRoute({ getParentRoute: () => appRoute, path: '/alerts', component: Alerts }),
     createRoute({ getParentRoute: () => appRoute, path: '/settings/integrations', component: Integrations }),
