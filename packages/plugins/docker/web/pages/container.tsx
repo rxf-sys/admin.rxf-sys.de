@@ -27,7 +27,14 @@ interface DetailProps {
 }
 
 /** Each run asks the Docker host and is audited, so nothing repeats on its own; the answer goes with the page. */
-const ONCE = { staleTime: Number.POSITIVE_INFINITY, gcTime: 0, retry: false } as const;
+const ONCE = {
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: 0,
+  retry: false,
+  // Without data a query counts as stale whatever `staleTime` says.
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+} as const;
 
 function HealthHistory({ health, locale }: { health: HealthResult; locale: Locale }) {
   const t = translator(locale);

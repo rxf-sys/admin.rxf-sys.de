@@ -136,6 +136,12 @@ Anrufliste, Hostnamen, Client-Listen und Logs sind personenbezogen.
 Sichtbarkeit je Rolle konfigurierbar (Standard: Anrufliste nur `operator`+),
 nie im Log, Aufbewahrung begrenzt.
 
+**Umsetzung (26.12.2026):** Statt Rollen an gespeicherte Daten zu hängen, werden Logs, Client-Listen und Anruflisten
+nicht gespeichert. Sie kommen als Abfrage auf Wunsch (`queries`, ADR 0003): Rolle fest im Plugin (mindestens Operator), geprüft auf dem
+Server, Aufruf im Audit-Log. Damit entfallen Aufbewahrung und Filter in Entitäten, Alarmen, Exporten und Sicherungen.
+Einstellbar je Instanz ist die Rolle nicht; dafür gibt es bisher keinen Bedarf. Namen überwachter Geräte und Dienste
+bleiben für jede Rolle lesbar (Liste in `docs/SECURITY.md`, T15).
+
 ## Folgen
 
 - `docs/SECURITY.md` (Phase 4) übernimmt diese Tabelle als lebendes
