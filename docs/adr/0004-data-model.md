@@ -271,3 +271,17 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
   nicht im Protokoll, weil er keinen Zugriff verändert.
 - **Im Browser** liegt eine Kopie in `localStorage` (`rxf.locale`), damit die Seite sofort in der richtigen Sprache
   lädt und die Anmeldung sie auch zeigt. Weicht sie vom Konto ab, gilt das Konto und die Seite lädt einmal neu.
+
+## Nachtrag: Übersicht je Konto (26.12.2026)
+
+Migration `0011_boards`. Umgesetzt ist die kleinere Form des Abschnitts „Boards“:
+
+- **Ein Board je Konto:** `boards` hat `user_id` (eindeutig, `ON DELETE CASCADE`), `layout_json` und `updated_at`.
+  `name`, `position` und `version` fehlen, weil es keine mehreren Boards gibt.
+- **Eine Karte ist eine Integration**, nicht ein einzelnes Widget. Die Alarme sind eine eigene Karte. Gespeichert sind
+  Reihenfolge, Breite (`half`, `full`) und ob die Karte ausgeblendet ist. Feste Zeilenhöhen gibt es nicht.
+- **Ohne Eintrag** gilt die alte Reihenfolge. Neue Integrationen kommen ans Ende, entfernte fallen heraus.
+- **Alarme** lassen sich verschieben, aber nicht ausblenden.
+- **`GET`, `PUT` und `DELETE /api/board`** betreffen immer nur das eigene Konto, ab `viewer`. Unbekannte IDs sind
+  erlaubt und harmlos: Was eine Karte zeigt, entscheiden die Routen dahinter.
+- **D7 (Import/Export)** nutzt dasselbe Schema (`boardLayout` in `@rxf/contracts`).

@@ -102,6 +102,7 @@ beforeEach(() => {
   );
   routes.clear();
   on('GET', '/api/alerts', { alerts: [] });
+  on('GET', '/api/board', { layout: null });
   calls.length = 0;
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
@@ -408,6 +409,79 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   secrets: {},
   createdAt: 0,
   updatedAt: 0,
+});
+
+describe('arranging the overview', () => {
+  const SECOND = '7d2f7d3e-0000-4000-8000-000000000002';
+  const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+
+  beforeEach(() => {
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      user: { id: 2, username: 'eve', role: 'viewer', locale: null },
+    });
+    on('GET', '/api/instances', {
+      instances: [instance('active'), { ...instance('active'), id: SECOND, name: 'Labor' }],
+    });
+  });
+
+  it('moves, narrows and hides cards for the own account, viewers included', async () => {
+    on('PUT', '/api/board', (body: unknown) => json({ layout: body }));
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Anordnen' }));
+    const title = await screen.findByRole('heading', { level: 2, name: 'Übersicht anordnen' });
+    expect(document.activeElement).toBe(title);
+    // At the end of the list the button stays focusable and does nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Labor nach unten' }));
+    expect(screen.queryByText('Labor: Platz 3 von 3')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Labor nach oben' }));
+    expect((await screen.findByText('Labor: Platz 2 von 3')).getAttribute('role')).toBe('status');
+    fireEvent.click(screen.getByLabelText('Labor mit halber Breite'));
+    fireEvent.click(screen.getByLabelText('Dienste anzeigen'));
+    expect(screen.queryByLabelText('Alarme anzeigen')).toBeNull();
+    submit('Anordnung speichern');
+
+    await waitFor(() => expect(titles()).toEqual(['Alarme', 'Labor']));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Anordnen' }));
+    expect(calls.find((c) => c.key === 'PUT /api/board')?.body).toEqual({
+      cards: [
+        { id: 'alerts', width: 'full', hidden: false },
+        { id: SECOND, width: 'half', hidden: false },
+        { id: INSTANCE_ID, width: 'full', hidden: true },
+      ],
+    });
+  });
+
+  it('keeps the changes when saving fails, and drops them on cancel', async () => {
+    on('PUT', '/api/board', () => fail(500, 'INTERNAL'));
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Anordnen' }));
+    fireEvent.click(await screen.findByLabelText('Dienste anzeigen'));
+    submit('Anordnung speichern');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((screen.getByLabelText('Dienste anzeigen') as HTMLInputElement).checked).toBe(false);
+    submit('Abbrechen');
+    await waitFor(() => expect(titles()).toEqual(['Alarme', 'Dienste', 'Labor']));
+  });
+
+  it('says so when everything is hidden, and goes back to the default order', async () => {
+    const hidden = [INSTANCE_ID, SECOND].map((id) => ({ id, width: 'full', hidden: true }));
+    on('GET', '/api/board', { layout: { cards: hidden } });
+    on('DELETE', '/api/board', { layout: null });
+    renderAt('/');
+    expect(await screen.findByText(/^Alle Integrationen sind ausgeblendet/)).toBeTruthy();
+    submit('Anordnen');
+    fireEvent.click(await screen.findByRole('button', { name: 'Zurücksetzen' }));
+    await waitFor(() => expect(titles()).toEqual(['Alarme', 'Dienste', 'Labor']));
+  });
+
+  it('shows the default order when the arrangement cannot be loaded', async () => {
+    on('GET', '/api/board', () => fail(500, 'INTERNAL'));
+    renderAt('/');
+    await waitFor(() => expect(titles()).toEqual(['Alarme', 'Dienste', 'Labor']));
+    // Saving now would overwrite an arrangement nobody has seen.
+    expect(screen.queryByRole('button', { name: 'Anordnen' })).toBeNull();
+  });
 });
 
 describe('dashboard with plugin widgets', () => {

@@ -13,6 +13,7 @@ const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
 async function serveBoards(page: Page): Promise<string[]> {
   const unknown: string[] = [];
   let locale: string | null = null;
+  let layout: unknown = null;
   await page.route('**/api/**', async (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     const answer = (json: unknown) => route.fulfill({ json });
@@ -29,6 +30,10 @@ async function serveBoards(page: Page): Promise<string[]> {
     if (pathname === '/api/auth/locale') {
       locale = route.request().postDataJSON().locale;
       return answer({ ok: true });
+    }
+    if (pathname === '/api/board') {
+      if (route.request().method() !== 'GET') layout = route.request().postDataJSON();
+      return answer({ layout });
     }
     // One event stream that says nothing and does not reconnect during the test.
     if (pathname === '/api/stream') {
@@ -179,5 +184,37 @@ test('the overview works in English after choosing the language', async ({ page 
   await expectToFit(page);
   await expectAccessible(page);
   await shoot(page, 'widgets-en', testInfo);
+  expect(unknown).toEqual([]);
+});
+
+test('the overview can be arranged, with half-width cards side by side on wide screens', async ({ page }, testInfo) => {
+  const unknown = await serveBoards(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Anordnen' }).click();
+  await expect(page.getByRole('heading', { name: 'Übersicht anordnen' })).toBeFocused();
+  await expectToFit(page);
+  await expectAccessible(page);
+  await shoot(page, 'board-editor', testInfo);
+
+  // Everything narrow is the hardest case for the widgets.
+  for (const box of await page.getByLabel(/mit halber Breite$/).all()) await box.check();
+  await page.getByLabel('Tailscale anzeigen').uncheck();
+  await page.getByRole('button', { name: 'Uptime nach oben' }).press('Enter');
+  await page.getByRole('button', { name: 'Anordnung speichern' }).click();
+
+  const first = page.getByRole('region', { name: 'Alarme', exact: true });
+  const second = page.getByRole('region', { name: boards[0]?.instance.name ?? '', exact: true });
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Tailscale', exact: true })).toHaveCount(0);
+  for (const { instance } of boards.filter((b) => b.instance.name !== 'Tailscale')) {
+    await page.getByRole('region', { name: instance.name, exact: true }).scrollIntoViewIfNeeded();
+  }
+  await expect(page.getByText('Wird geladen')).toHaveCount(0);
+  const [a, b] = [await first.boundingBox(), await second.boundingBox()];
+  const wide = (page.viewportSize()?.width ?? 0) >= 1280;
+  expect(a?.y === b?.y).toBe(wide);
+  await expectToFit(page);
+  await expectAccessible(page);
+  await shoot(page, 'board-arranged', testInfo);
   expect(unknown).toEqual([]);
 });

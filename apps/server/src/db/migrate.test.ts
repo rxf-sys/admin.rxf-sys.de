@@ -77,6 +77,7 @@ describe('migrateDatabase', () => {
         '0008_alerts',
         '0009_alert_deliveries',
         '0010_user_locale',
+        '0011_boards',
       ],
       backupFile: null,
     });
@@ -88,6 +89,7 @@ describe('migrateDatabase', () => {
       'alert_rules',
       'alert_state',
       'audit_events',
+      'boards',
       'entities',
       'login_attempts',
       'metric_1h',
@@ -150,6 +152,23 @@ describe('migrateDatabase', () => {
     handle.sqlite.close();
   });
 
+  it('adds boards to a 0010 database with accounts, one per account (0011)', () => {
+    const dir = tempDir();
+    const handle = openDatabase(join(dir, 'rxf-admin-v2.db'));
+    migrateDatabase(handle, { migrationsDir: migrationsUpTo('0010_user_locale'), backupDir: null });
+    handle.sqlite
+      .prepare("INSERT INTO users (username, role, created_at, locale) VALUES ('robin', 'admin', 1, 'en')")
+      .run();
+    expect(migrateDatabase(handle, { backupDir: join(dir, 'backups') }).applied[0]).toBe('0011_boards');
+    expect(handle.sqlite.prepare('SELECT username, locale FROM users').all()).toEqual([
+      { username: 'robin', locale: 'en' },
+    ]);
+    const insert = handle.sqlite.prepare("INSERT INTO boards (user_id, layout_json, updated_at) VALUES (1, '{}', 1)");
+    insert.run();
+    expect(() => insert.run()).toThrow(/UNIQUE/);
+    handle.sqlite.close();
+  });
+
   it('upgrades a 0002 database with instances to the metrics schema (0003)', () => {
     const dir = tempDir();
     const handle = openDatabase(join(dir, 'rxf-admin-v2.db'));
@@ -169,6 +188,7 @@ describe('migrateDatabase', () => {
       '0008_alerts',
       '0009_alert_deliveries',
       '0010_user_locale',
+      '0011_boards',
     ]);
     const sql = (name: string) =>
       (handle.sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(name) as { sql: string }).sql;

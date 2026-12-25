@@ -8,6 +8,7 @@ export const queryKeys = {
   catalog: ['catalog'] as const,
   accounts: ['accounts'] as const,
   settings: ['settings'] as const,
+  board: ['board'] as const,
   alerts: ['alerts', 'active'] as const,
   alertEvents: ['alerts', 'events'] as const,
   alertRules: ['alerts', 'rules'] as const,

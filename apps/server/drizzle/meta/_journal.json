@@ -78,6 +78,13 @@
       "when": 1798240032362,
       "tag": "0010_user_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798240231283,
+      "tag": "0011_boards",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import { registerAuditRoutes } from './audit-routes.ts';
 import { loadCommonPasswords } from './auth/passwords.ts';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { resolveSession } from './auth/sessions.ts';
+import { registerBoardRoutes } from './boards.ts';
 import { Scheduler } from './collect/scheduler.ts';
 import type { MasterKey } from './crypto/master-key.ts';
 import { EntityStore } from './data/entities.ts';
@@ -132,6 +133,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   });
   registerAuditRoutes(app, { db, now });
   registerSettingsRoutes(app, { db, now });
+  registerBoardRoutes(app, { db, now });
   const alerts = new AlertEngine({
     database: options.database,
     bus,

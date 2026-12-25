@@ -1,4 +1,4 @@
-import { type InstanceResponse, instanceListResponse, queryKeys, type Role } from '@rxf/contracts';
+import { boardResponse, type InstanceResponse, instanceListResponse, queryKeys, type Role } from '@rxf/contracts';
 import type { WidgetDefinition, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -10,6 +10,7 @@ import { dataAccess, loadWebPlugin } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { ManageActions, useActionAccess } from './actions.tsx';
 import { AlertsWidget } from './alerts.tsx';
+import { arrange } from './board.ts';
 import { PluginBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
@@ -110,27 +111,60 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
   );
 }
 
-/** Fixed board template (owner decision 18.11.2026): the widgets of every active or paused instance. */
+const BoardEditor = lazy(() => import('./board-editor.tsx'));
+
+/** The widgets of every active or paused instance, in the order each person chose (ADR 0004). */
 export function DashboardPage({ role }: { role: Role }) {
   const isAdmin = role === 'admin';
+  const [arranging, setArranging] = useState(false);
+  const arrangeButton = useRef<HTMLButtonElement>(null);
+  const wasArranging = useRef(false);
+  // The editor takes its buttons with it; the focus goes back to where it was opened.
+  useEffect(() => {
+    if (wasArranging.current && !arranging) arrangeButton.current?.focus();
+    wasArranging.current = arranging;
+  }, [arranging]);
   const instances = useQuery({
     queryKey: queryKeys.instances,
     queryFn: () => getJson('/api/instances', instanceListResponse),
   });
+  const board = useQuery({ queryKey: queryKeys.board, queryFn: () => getJson('/api/board', boardResponse) });
   // Channels have nothing to show here; they are listed with the alerts.
   const shown =
     instances.data?.instances.filter(({ status, category }) => status !== 'draft' && category !== 'channel') ?? [];
+  const byId = new Map(shown.map((instance) => [instance.id, instance]));
+  // Without the arrangement the default order is better than no overview; until it is known, cards would jump.
+  const ready = instances.data !== undefined && !board.isPending;
+  const layout = board.data?.layout ?? null;
+  const cards = ready && shown.length > 0 ? arrange(layout, [...byId.keys()]) : [];
+  const visible = cards.filter((card) => !card.hidden);
   return (
     <>
       <div className={styles.head}>
         <h1>{t('dashboard.title')}</h1>
-        {isAdmin && shown.length > 0 ? (
-          <Link to="/onboarding" className={`${ui.btn} ${ui.outline} ${ui.small}`}>
-            {t('dashboard.add')}
-          </Link>
+        {cards.length > 0 && !arranging ? (
+          <div className={styles.pageNav}>
+            {board.data ? (
+              <button
+                ref={arrangeButton}
+                type="button"
+                className={`${ui.btn} ${ui.outline} ${ui.small}`}
+                onClick={() => setArranging(true)}
+              >
+                {t('dashboard.arrange')}
+              </button>
+            ) : null}
+            {isAdmin ? (
+              <Link to="/onboarding" className={`${ui.btn} ${ui.outline} ${ui.small}`}>
+                {t('dashboard.add')}
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </div>
-      {instances.isPending ? <p className={ui.muted}>{t('app.loading')}</p> : null}
+      {instances.isPending || (shown.length > 0 && board.isPending) ? (
+        <p className={ui.muted}>{t('app.loading')}</p>
+      ) : null}
       {instances.data && shown.length === 0 ? (
         <section className={ui.card}>
           <p>{t('dashboard.empty')}</p>
@@ -144,12 +178,30 @@ export function DashboardPage({ role }: { role: Role }) {
           ) : null}
         </section>
       ) : null}
-      <div className={styles.board}>
-        {shown.length > 0 ? <AlertsWidget role={role} /> : null}
-        {shown.map((instance) => (
-          <InstanceWidgets key={instance.id} instance={instance} isAdmin={isAdmin} />
-        ))}
-      </div>
+      {arranging && cards.length > 0 ? (
+        <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
+          <BoardEditor
+            cards={cards}
+            nameOf={(id) => byId.get(id)?.name ?? t('alerts.title')}
+            arranged={layout !== null}
+            onClose={() => setArranging(false)}
+          />
+        </Suspense>
+      ) : (
+        <div className={styles.board}>
+          {visible.map((card) => {
+            const instance = byId.get(card.id);
+            return (
+              <div key={card.id} className={styles.card} data-width={card.width}>
+                {instance ? <InstanceWidgets instance={instance} isAdmin={isAdmin} /> : <AlertsWidget role={role} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {cards.length > 1 && visible.length === 1 && !arranging ? (
+        <p className={ui.muted}>{t('dashboard.allHidden')}</p>
+      ) : null}
     </>
   );
 }
