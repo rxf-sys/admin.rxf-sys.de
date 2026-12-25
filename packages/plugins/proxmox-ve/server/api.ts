@@ -75,6 +75,17 @@ export type Resource = z.infer<typeof resource>;
 
 export const resources = z.array(resource);
 
+/** `/nodes/{node}/tasks`: finished tasks from the node's archive. */
+export const tasks = z.array(
+  z.object({
+    type: z.string(),
+    id: z.optional(z.string()),
+    endtime: num,
+    /** Missing when the end of the task was not recorded. */
+    status: z.optional(z.string()),
+  }),
+);
+
 export const version = z.object({ version: z.string(), release: z.optional(z.string()) });
 
 /** `/access/permissions`: privileges per ACL path, each `{ "Sys.Audit": 1, … }`. */

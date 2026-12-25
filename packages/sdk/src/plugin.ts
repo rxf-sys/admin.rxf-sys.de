@@ -167,12 +167,19 @@ type OptionsProvider<C> = { bivariant(ctx: PluginContext<C>): Promise<SelectOpti
 /**
  * What may stay readable in a recorded answer; everything it does not name is replaced (docs/PLUGINS.md).
  * `keep`: the string here stays, for states, types and versions. `number`: digits sent as text stay. `day`: a
- * point in time stays, rounded to its day. `mask`: named only so that its key stays.
+ * point in time stays, rounded to its day. `result`: how a Proxmox task ended stays, unless it is an error message.
+ * `mask`: named only so that its key stays.
  * An object lists the fields of a device object, whose own keys all stay. With `*` it is a map with free keys
  * instead: only the listed keys stay, and `*` is the shape of the other values.
  */
 export type RecordingShape =
-  'keep' | 'number' | 'day' | 'mask' | readonly [RecordingShape] | { readonly [key: string]: RecordingShape };
+  | 'keep'
+  | 'number'
+  | 'day'
+  | 'result'
+  | 'mask'
+  | readonly [RecordingShape]
+  | { readonly [key: string]: RecordingShape };
 
 /** A request a recording may send, taken from `requests.collect`, and the shape of its answer. */
 export interface RecordingRule extends RequestRule {

@@ -111,6 +111,14 @@ describe('Anonymizer', () => {
     expect(a.json('2026-12-28T17:03:59Z robin', 'day')).toBe('text-2');
   });
 
+  it('keeps how a task ended for `result`, but no error message', () => {
+    const a = new Anonymizer();
+    for (const value of ['OK', 'unknown', 'unexpected status', 'WARNINGS: 3'])
+      expect(a.json(value, 'result')).toBe(value);
+    expect(a.json('mount robins-nas failed', 'result')).toBe('text-1');
+    expect(a.json('WARNINGS: 3 robin', 'result')).toBe('text-2');
+  });
+
   it('releases no string of an error answer but keeps the described keys', () => {
     const shape = { errors: [{}], status: 'keep' } as const;
     expect(

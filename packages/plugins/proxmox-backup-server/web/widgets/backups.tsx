@@ -47,6 +47,8 @@ export default function BackupsWidget({ instanceId, data, locale }: WidgetProps)
   const backups = useQuery({
     queryKey: queryKeys.entities(instanceId, 'Backup'),
     queryFn: () => data.entities(instanceId, 'Backup'),
+    // Verify, prune and garbage collection share the kind and have their own page.
+    select: (entities) => entities.filter((entity) => entity.attrs.job === undefined),
   });
   if (backups.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
   if (backups.isError) return <p className={styles.error}>{t('widget.error')}</p>;

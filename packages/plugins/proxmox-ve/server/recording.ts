@@ -7,4 +7,5 @@ export const recording: readonly RecordingRule[] = [
     path: '/api2/json/cluster/resources',
     answer: { data: [{ type: 'keep', status: 'keep', plugintype: 'keep' }] },
   },
+  { method: 'GET', path: '/api2/json/nodes/*/tasks', answer: { data: [{ type: 'keep', status: 'result' }] } },
 ];

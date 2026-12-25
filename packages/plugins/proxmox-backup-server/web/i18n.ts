@@ -27,6 +27,42 @@ const de = {
   'usage.disk': 'Disk',
   'usage.of': '{used} von {total}',
   'usage.label': '{what}: {pct} %',
+  'page.asOf': 'Stand: {time}',
+  'job.verify': 'Verify',
+  'job.prune': 'Prune',
+  'job.gc': 'Garbage Collection',
+  'job.verifyNone':
+    'Kein Verify-Job eingerichtet. Ohne ihn fällt eine beschädigte Sicherung erst beim Wiederherstellen auf.',
+  'job.pruneNone': 'Kein Prune-Job eingerichtet.',
+  'job.gcNone': 'Der Backup-Server liefert dazu keine Daten.',
+  'job.ok': 'Erfolgreich',
+  'job.failed': 'Fehler',
+  'job.warning': 'Mit Warnungen',
+  'job.unknown': 'Ohne Ergebnis',
+  'job.running': 'Läuft',
+  'job.never': 'Noch nie gelaufen',
+  'job.disabled': 'Abgeschaltet',
+  'job.last': 'Letzter Lauf: {time}',
+  'job.next': 'Nächster Lauf: {time}',
+  'job.noSchedule': 'Kein Zeitplan',
+  'job.gcSizes': '{removed} entfernt, {pending} zum Löschen vorgemerkt',
+  'job.dedup': 'Deduplizierung {factor}-fach',
+  'tasks.title': 'Fehlgeschlagene Aufgaben der letzten {days} Tage',
+  'tasks.none': 'Keine Fehler in diesem Zeitraum.',
+  'tasks.more': 'Angezeigt werden nur die neuesten.',
+  'tasks.failed': 'Fehler',
+  'tasks.warning': 'Mit Warnungen',
+  'tasks.unknown': 'Ohne Ergebnis',
+  'tasks.limited':
+    'Das Token sieht nicht alle Aufgaben. Dafür brauchen Benutzer und Token die Rolle Audit auf /system/tasks.',
+  'task.backup': 'Sicherung',
+  'task.reader': 'Sicherung lesen',
+  'task.verify': 'Verify',
+  'task.verificationjob': 'Verify-Job',
+  'task.prune': 'Prune',
+  'task.prunejob': 'Prune-Job',
+  'task.garbage_collection': 'Garbage Collection',
+  'task.syncjob': 'Sync-Job',
   'form.host': 'Host',
   'form.hostHelp': 'Name oder IP-Adresse des Backup-Servers.',
   'form.port': 'Port',
@@ -45,7 +81,8 @@ const de = {
   'form.guide': 'So legst du ein Token nur zum Lesen an',
   'form.step1': 'Benutzer anlegen: proxmox-backup-manager user create rxf-dashboard@pbs',
   'form.step2': 'Token: proxmox-backup-manager user generate-token rxf-dashboard@pbs monitor',
-  'form.step3': 'Rolle DatastoreAudit auf /datastore und Audit auf /system/status, je für Benutzer und Token',
+  'form.step3':
+    'Rolle DatastoreAudit auf /datastore, Audit auf /system/status und /system/tasks, je für Benutzer und Token',
   'form.errorHost': 'Bitte einen Hostnamen oder eine IP-Adresse angeben.',
   'form.errorPort': 'Port zwischen 1 und 65535.',
   'form.errorTokenId': 'Format: benutzer@realm!tokenname',
@@ -79,6 +116,40 @@ const en: Translation<typeof de> = {
   'usage.disk': 'Disk',
   'usage.of': '{used} of {total}',
   'usage.label': '{what}: {pct} %',
+  'page.asOf': 'As of {time}',
+  'job.verify': 'Verification',
+  'job.prune': 'Prune',
+  'job.gc': 'Garbage collection',
+  'job.verifyNone': 'No verify job is set up. Without one, a damaged backup only shows when it is restored.',
+  'job.pruneNone': 'No prune job is set up.',
+  'job.gcNone': 'The backup server has no data on this.',
+  'job.ok': 'Successful',
+  'job.failed': 'Error',
+  'job.warning': 'With warnings',
+  'job.unknown': 'No result',
+  'job.running': 'Running',
+  'job.never': 'Never ran',
+  'job.disabled': 'Switched off',
+  'job.last': 'Last run: {time}',
+  'job.next': 'Next run: {time}',
+  'job.noSchedule': 'No schedule',
+  'job.gcSizes': '{removed} removed, {pending} marked for deletion',
+  'job.dedup': 'Deduplication factor {factor}',
+  'tasks.title': 'Failed tasks of the last {days} days',
+  'tasks.none': 'No errors in this period.',
+  'tasks.more': 'Only the newest are shown.',
+  'tasks.failed': 'Error',
+  'tasks.warning': 'With warnings',
+  'tasks.unknown': 'No result',
+  'tasks.limited': 'The token does not see all tasks. For that, user and token need the role Audit on /system/tasks.',
+  'task.backup': 'Backup',
+  'task.reader': 'Read backup',
+  'task.verify': 'Verification',
+  'task.verificationjob': 'Verify job',
+  'task.prune': 'Prune',
+  'task.prunejob': 'Prune job',
+  'task.garbage_collection': 'Garbage collection',
+  'task.syncjob': 'Sync job',
   'form.host': 'Host',
   'form.hostHelp': 'Name or IP address of the backup server.',
   'form.port': 'Port',
@@ -97,7 +168,7 @@ const en: Translation<typeof de> = {
   'form.guide': 'How to create a read-only token',
   'form.step1': 'Create a user: proxmox-backup-manager user create rxf-dashboard@pbs',
   'form.step2': 'Token: proxmox-backup-manager user generate-token rxf-dashboard@pbs monitor',
-  'form.step3': 'Role DatastoreAudit on /datastore and Audit on /system/status, for user and token each',
+  'form.step3': 'Role DatastoreAudit on /datastore, Audit on /system/status and /system/tasks, for user and token each',
   'form.errorHost': 'Enter a host name or an IP address.',
   'form.errorPort': 'Port between 1 and 65535.',
   'form.errorTokenId': 'Format: user@realm!tokenname',
@@ -110,6 +181,22 @@ const translators = { de: createTranslator(de, 'de-DE'), en: createTranslator(en
 
 export function translator(locale: Locale) {
   return translators[locale];
+}
+
+const times = {
+  de: new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }),
+  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
+};
+
+/** Unix ms from an attribute → "26.12.2026, 03:00"; a dash when there is none. */
+export function formatTime(value: unknown, locale: Locale): string {
+  return typeof value === 'number' ? times[locale].format(value) : '–';
+}
+
+/** What the server calls a task in words; its own name for those we do not know. */
+export function taskType(type: string, locale: Locale): string {
+  const key = `task.${type}`;
+  return Object.hasOwn(de, key) ? translators[locale](key as keyof typeof de) : type;
 }
 
 const BYTES = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];

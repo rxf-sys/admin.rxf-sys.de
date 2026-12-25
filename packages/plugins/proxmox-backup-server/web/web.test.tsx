@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PbsConfigForm from './config-form.tsx';
+import JobsPage from './pages/jobs.tsx';
 import BackupsWidget from './widgets/backups.tsx';
 import DatastoresWidget from './widgets/datastores.tsx';
 
@@ -33,12 +34,14 @@ const entity = (
   updatedAt: 1,
 });
 
+const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
+  entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+  series: async () => [],
+  points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+});
+
 function renderWidget(Widget: typeof BackupsWidget, entities: Record<string, EntityResponse[]>) {
-  const data: DataAccess = {
-    entities: async (_id, kind) => entities[kind ?? ''] ?? [],
-    series: async () => [],
-    points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
-  };
+  const data = access(entities);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" />
@@ -72,6 +75,7 @@ describe('widgets', () => {
         entity(2, 'Backup', 'ct/104', 'warn', 'BACKUP_OVERDUE', { store: 'main', ageHours: 30 }),
         entity(3, 'Backup', 'vm/300', 'crit', 'BACKUP_OVERDUE', { store: 'main', ageHours: 100 }),
         entity(4, 'Backup', 'host/pve', 'warn', 'BACKUP_NEVER', { store: 'main', ageHours: null }),
+        entity(5, 'Backup', 'Verify main', 'crit', 'JOB_FAILED', { job: 'verify', store: 'main' }),
       ],
     });
     expect(await screen.findByText('3 von 4 Sicherungen überfällig')).toBeTruthy();
@@ -110,6 +114,94 @@ describe('widgets', () => {
 
   it('shows the empty state', async () => {
     renderWidget(DatastoresWidget, {});
+    expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
+  });
+});
+
+describe('jobs page', () => {
+  const at = (hour: number) => new Date(2026, 11, 24, hour).getTime();
+  const tasks = (attrs: Record<string, unknown>) => ({
+    ...entity(9, 'Service', 'Tasks', 'ok', null, { days: 7, complete: true, more: false, failed: [], ...attrs }),
+    externalId: 'tasks',
+    lastSeen: at(9),
+  });
+  const renderPage = (entities: Record<string, EntityResponse[]>) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobsPage
+          instanceId="i"
+          params={{}}
+          data={access(entities)}
+          actions={noActions}
+          locale="de"
+          PageLink={({ children }) => <a href="/">{children}</a>}
+        />
+      </QueryClientProvider>,
+    );
+
+  it('shows the last run of every job and leaves out the backups themselves', async () => {
+    renderPage({
+      Backup: [
+        entity(1, 'Backup', 'vm/101', 'ok', null, { store: 'main', ageHours: 3 }),
+        entity(2, 'Backup', 'Prune main', 'warn', 'JOB_FAILED', {
+          job: 'prune',
+          store: 'main',
+          comment: 'nachts',
+          state: 'failed',
+          message: 'mount failed',
+          schedule: 'daily',
+          lastRun: at(3),
+          nextRun: at(23),
+        }),
+        entity(3, 'Backup', 'GC main', 'ok', null, {
+          job: 'gc',
+          store: 'main',
+          state: 'ok',
+          lastRun: at(5),
+          removedBytes: 5 * 1024 ** 3,
+          pendingBytes: 0,
+          dedupFactor: 8.4,
+        }),
+        entity(4, 'Backup', 'GC usb', 'ok', null, { job: 'gc', store: 'usb', state: 'never', removedBytes: 0 }),
+      ],
+      Service: [tasks({})],
+    });
+    expect(await screen.findByText('main · nachts')).toBeTruthy();
+    expect(screen.getByText('mount failed')).toBeTruthy();
+    expect(screen.getByText('Letzter Lauf: 24.12.2026, 03:00 · Nächster Lauf: 24.12.2026, 23:00')).toBeTruthy();
+    expect(screen.getByText('Letzter Lauf: 24.12.2026, 05:00 · Kein Zeitplan')).toBeTruthy();
+    expect(screen.getByText('5 GiB entfernt, 0 B zum Löschen vorgemerkt · Deduplizierung 8,4-fach')).toBeTruthy();
+    expect(screen.getByText('Noch nie gelaufen')).toBeTruthy();
+    expect(screen.getByText(/^Kein Verify-Job eingerichtet/)).toBeTruthy();
+    expect(screen.getByText('Keine Fehler in diesem Zeitraum.')).toBeTruthy();
+    expect(screen.getByText('Stand: 24.12.2026, 09:00')).toBeTruthy();
+    expect(screen.queryByText('vm/101')).toBeNull();
+  });
+
+  it('names failed tasks, and never claims there are none when the token cannot see them all', async () => {
+    renderPage({
+      Service: [
+        tasks({
+          complete: false,
+          more: true,
+          failed: [
+            { type: 'backup', id: 'main:vm/101', endedAt: at(2), result: 'failed', message: 'connection error' },
+            { type: 'logrotate', id: null, endedAt: at(1), result: 'warning', message: null },
+          ],
+        }),
+      ],
+    });
+    expect(await screen.findByText('Sicherung · main:vm/101')).toBeTruthy();
+    expect(screen.getByText('connection error')).toBeTruthy();
+    expect(screen.getByText('logrotate')).toBeTruthy();
+    expect(screen.getByText('Mit Warnungen')).toBeTruthy();
+    expect(screen.getByText('Angezeigt werden nur die neuesten.')).toBeTruthy();
+    cleanup();
+    renderPage({ Service: [tasks({ complete: false })] });
+    expect(await screen.findByText(/^Das Token sieht nicht alle Aufgaben/)).toBeTruthy();
+    expect(screen.queryByText('Keine Fehler in diesem Zeitraum.')).toBeNull();
+    cleanup();
+    renderPage({});
     expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
   });
 });

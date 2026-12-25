@@ -29,6 +29,7 @@ export async function pbsGet(ctx: Ctx, path: string, timeoutMs = 10_000): Promis
   });
   if (res.status === 401) throw new PbsError('AUTH_FAILED', 'the token was rejected');
   if (res.status === 403) throw new PbsError('PERMISSION_DENIED', `the token may not read ${path}`);
+  if (res.status === 404) throw new PbsError('NOT_FOUND', `${path} does not exist`);
   if (res.status < 200 || res.status > 299) throw new PbsError('HTTP_STATUS', `HTTP ${res.status} for ${path}`);
   let parsed: unknown;
   try {
@@ -74,6 +75,43 @@ export const hostStatus = z.object({
   root: z.optional(z.object({ total: num, used: num })),
   uptime: num,
 });
+
+const optionalNumber = z.nullish(z.number());
+const optionalText = z.nullish(z.string());
+
+/** `/admin/verify`, `/admin/prune` (with an id) and `/admin/gc` (one per datastore); fields as in pbs-api-types. */
+export const jobs = z.array(
+  z.object({
+    id: optionalText,
+    store: z.string(),
+    comment: optionalText,
+    schedule: optionalText,
+    disable: z.nullish(z.boolean()),
+    'next-run': optionalNumber,
+    /** Missing while the job runs and before its first run. */
+    'last-run-state': optionalText,
+    'last-run-endtime': optionalNumber,
+    'last-run-upid': optionalText,
+    /** Garbage collection only, like the sizes. */
+    upid: optionalText,
+    'removed-bytes': optionalNumber,
+    'pending-bytes': optionalNumber,
+    'disk-bytes': optionalNumber,
+    'index-data-bytes': optionalNumber,
+  }),
+);
+export type Job = z.infer<typeof jobs>[number];
+
+/** `/nodes/localhost/tasks`; `endtime` and `status` are missing while a task runs. */
+export const tasks = z.array(
+  z.object({
+    starttime: z.number(),
+    endtime: optionalNumber,
+    worker_type: z.string(),
+    worker_id: optionalText,
+    status: optionalText,
+  }),
+);
 
 export const version = z.object({ version: z.string() });
 

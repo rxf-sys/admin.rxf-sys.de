@@ -31,6 +31,28 @@ const de = {
   'type.qemu': 'VM {vmid}',
   'type.lxc': 'CT {vmid}',
   'storage.shared': 'geteilt',
+  'page.asOf': 'Stand: {time}',
+  'tasks.skipped': 'Nicht erreichbar: {nodes}. Aufgaben dieser Knoten fehlen hier.',
+  'tasks.title': 'Fehlgeschlagene Aufgaben der letzten {days} Tage',
+  'tasks.none': 'Keine Fehler in diesem Zeitraum.',
+  'tasks.more': 'Angezeigt werden nur die neuesten.',
+  'tasks.failed': 'Fehler',
+  'tasks.warning': 'Mit Warnungen',
+  'tasks.unknown': 'Ohne Ergebnis',
+  'task.vzdump': 'Sicherung',
+  'task.qmstart': 'VM starten',
+  'task.qmstop': 'VM stoppen',
+  'task.qmshutdown': 'VM herunterfahren',
+  'task.qmreboot': 'VM neu starten',
+  'task.qmigrate': 'VM verschieben',
+  'task.qmsnapshot': 'VM-Snapshot',
+  'task.vzstart': 'Container starten',
+  'task.vzstop': 'Container stoppen',
+  'task.vzshutdown': 'Container herunterfahren',
+  'task.vzreboot': 'Container neu starten',
+  'task.vzmigrate': 'Container verschieben',
+  'task.vzsnapshot': 'Container-Snapshot',
+  'task.aptupdate': 'Paketlisten aktualisieren',
   'form.host': 'Host',
   'form.hostHelp': 'Name oder IP-Adresse des Proxmox-Knotens.',
   'form.port': 'Port',
@@ -85,6 +107,28 @@ const en: Translation<typeof de> = {
   'type.qemu': 'VM {vmid}',
   'type.lxc': 'CT {vmid}',
   'storage.shared': 'shared',
+  'page.asOf': 'As of {time}',
+  'tasks.skipped': 'Not reachable: {nodes}. Tasks of these nodes are missing here.',
+  'tasks.title': 'Failed tasks of the last {days} days',
+  'tasks.none': 'No errors in this period.',
+  'tasks.more': 'Only the newest are shown.',
+  'tasks.failed': 'Error',
+  'tasks.warning': 'With warnings',
+  'tasks.unknown': 'No result',
+  'task.vzdump': 'Backup',
+  'task.qmstart': 'Start VM',
+  'task.qmstop': 'Stop VM',
+  'task.qmshutdown': 'Shut down VM',
+  'task.qmreboot': 'Reboot VM',
+  'task.qmigrate': 'Migrate VM',
+  'task.qmsnapshot': 'VM snapshot',
+  'task.vzstart': 'Start container',
+  'task.vzstop': 'Stop container',
+  'task.vzshutdown': 'Shut down container',
+  'task.vzreboot': 'Reboot container',
+  'task.vzmigrate': 'Migrate container',
+  'task.vzsnapshot': 'Container snapshot',
+  'task.aptupdate': 'Update package lists',
   'form.host': 'Host',
   'form.hostHelp': 'Name or IP address of the Proxmox node.',
   'form.port': 'Port',
@@ -114,6 +158,22 @@ const translators = { de: createTranslator(de, 'de-DE'), en: createTranslator(en
 
 export function translator(locale: Locale) {
   return translators[locale];
+}
+
+const times = {
+  de: new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }),
+  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
+};
+
+/** Unix ms from an attribute → "26.12.2026, 03:00"; a dash when there is none. */
+export function formatTime(value: unknown, locale: Locale): string {
+  return typeof value === 'number' ? times[locale].format(value) : '–';
+}
+
+/** What the server calls a task in words; its own name for those we do not know. */
+export function taskType(type: string, locale: Locale): string {
+  const key = `task.${type}`;
+  return Object.hasOwn(de, key) ? translators[locale](key as keyof typeof de) : type;
 }
 
 const BYTES = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];

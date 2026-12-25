@@ -129,6 +129,58 @@
   }
 }
 
+/* Page */
+
+.page {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.section {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.heading {
+  font-size: var(--fs-5);
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-inner);
+  background: var(--sunken);
+}
+
+/* Messages and ids of the server have no spaces to break at. */
+.entry .name {
+  overflow-wrap: anywhere;
+}
+
+.entryTitle {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+@media (max-width: 520px) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entry .name {
+    grid-row: auto;
+  }
+}
+
 /* Config form */
 
 .form {

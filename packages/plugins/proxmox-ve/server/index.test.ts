@@ -231,3 +231,77 @@ describe('proxmox-ve collector', () => {
     });
   });
 });
+
+describe('proxmox-ve failed tasks', () => {
+  const list = Array.isArray(plugin.collectors) ? plugin.collectors : [];
+  const run = (answers: Record<string, Answer>) => {
+    const { context, seen } = ctx(answers);
+    const found = list.find((c) => c.id === 'tasks');
+    if (!found) throw new Error('no tasks collector');
+    return found.run(context).then((result) => ({ attrs: result.entities[0]?.attrs, result, seen }));
+  };
+  const nodes = (...names: [string, string][]) =>
+    ok(names.map(([node, status]) => ({ id: `node/${node}`, type: 'node', node, status })));
+  const task = (minutesAgo: number, type: string, status?: string, id = '104') => ({
+    upid: 'UPID:x',
+    user: 'root@pam',
+    type,
+    id,
+    endtime: NOW / 1000 - minutesAgo * 60,
+    ...(status === undefined ? {} : { status }),
+  });
+
+  it('merges the nodes, newest first, without who started a task', async () => {
+    const { attrs, result, seen } = await run({
+      '/cluster/resources': nodes(['pve1', 'online'], ['pve2', 'online'], ['pve3', 'offline'], ['../x', 'online']),
+      '/nodes/pve1/tasks': ok([
+        task(90, 'vzdump', 'job errors', ''),
+        task(5, 'qmstart', 'unexpected status'),
+        task(1, 'vzstart', 'OK'),
+      ]),
+      '/nodes/pve2/tasks': ok([task(30, 'vzdump', 'WARNINGS: 1')]),
+    });
+    expect(result.entities).toMatchObject([{ kind: 'Service', externalId: 'tasks', status: 'ok' }]);
+    expect(attrs).toEqual({
+      days: 7,
+      nodes: 3,
+      skipped: ['pve3'],
+      more: false,
+      failed: [
+        { node: 'pve1', type: 'qmstart', id: '104', endedAt: NOW - 5 * 60_000, result: 'unknown', message: null },
+        { node: 'pve2', type: 'vzdump', id: '104', endedAt: NOW - 30 * 60_000, result: 'warning', message: null },
+        { node: 'pve1', type: 'vzdump', id: null, endedAt: NOW - 90 * 60_000, result: 'failed', message: 'job errors' },
+      ],
+    });
+    expect(seen.map((s) => s.url.split('/api2/json')[1])).toEqual([
+      '/cluster/resources?type=node',
+      `/nodes/pve1/tasks?errors=1&since=${NOW / 1000 - 7 * 86_400}&limit=26`,
+      `/nodes/pve2/tasks?errors=1&since=${NOW / 1000 - 7 * 86_400}&limit=26`,
+    ]);
+  });
+
+  it('keeps the newest that fit, and goes on without a node that does not answer', async () => {
+    const { attrs } = await run({
+      '/cluster/resources': nodes(['pve1', 'online'], ['pve2', 'online']),
+      '/nodes/pve1/tasks': ok(
+        Array.from({ length: 31 }, (_, i) => task(i, 'vzdump', 'a"'.repeat(200), 'a"'.repeat(200))),
+      ),
+      '/nodes/pve2/tasks': { status: 595, body: '' },
+    });
+    expect(attrs).toMatchObject({ more: true, skipped: ['pve2'] });
+    expect(attrs?.failed).toHaveLength(25);
+    // The core refuses attributes above 16 KB, and then the whole run.
+    expect(JSON.stringify(attrs).length).toBeLessThan(16 * 1024);
+  });
+
+  it('fails on other errors and unexpected answers', async () => {
+    const online = nodes(['pve1', 'online']);
+    for (const [answers, code] of [
+      [{ '/cluster/resources': ok('x') }, 'INVALID_RESPONSE'],
+      [{ '/cluster/resources': online, '/nodes/pve1/tasks': ok('x') }, 'INVALID_RESPONSE'],
+      [{ '/cluster/resources': online, '/nodes/pve1/tasks': { status: 500, body: '' } }, 'HTTP_STATUS'],
+    ] as const) {
+      await expect(run(answers)).rejects.toMatchObject({ code });
+    }
+  });
+});

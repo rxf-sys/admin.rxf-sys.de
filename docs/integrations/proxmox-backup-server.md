@@ -254,12 +254,33 @@ Was umgesetzt ist:
   - „Backup-Server und Datastores“: Host-Auslastung, Belegung je Datastore und „voll etwa am“.
 - **Offen:**
   - Namespaces: Gelesen wird nur der Root-Namespace.
-  - Verify-, Prune- und GC-Status sowie fehlgeschlagene Tasks folgen mit den Detailseiten (Phase 6).
   - Die Zuordnung zum PVE-Gast folgt mit den Verknüpfungen zwischen Plugins.
 
 ## Alarmregeln in Schritt B9 (23.12.2026)
 
-- **Backup lange überfällig** (kritisch) und **Backup überfällig oder fehlt** (Warnung), nach dem Status der Entität. Es gilt also die Schwelle der Integration.
+- **Backup lange überfällig oder Verify fehlgeschlagen** (kritisch) und **Backup überfällig oder Job mit Fehler** (Warnung; Namen seit D4), nach dem Status der Entität. Es gilt also die Schwelle der Integration.
 - **Datastore voll oder gestört** (kritisch, 5 min) und **Datastore fast voll** (Warnung, 5 min), einschließlich Voll-Prognose.
 - PBS nicht erreichbar meldet die Kernregel „Abfragen schlagen fehl“.
-- **Nicht umgesetzt**, weil das Plugin die Daten noch nicht abfragt: Verify, Prune, GC und Tasks.
+- Verify, Prune und GC kamen mit D4 dazu (nächster Abschnitt).
+
+## Detailseite in Schritt D4 (25.12.2026)
+
+Seite „Jobs und Aufgaben“, nur lesend. Felder und Rechte sind am Quelltext von PBS geprüft (`admin/{verify,prune,gc}.rs`,
+`node/tasks.rs`, `pbs-api-types`), nicht an einem echten Server.
+
+| Collector | Intervall aktiv / Hintergrund | Entität | Status |
+|---|---|---|---|
+| `jobs` | 5 min / 30 min | `Backup` `job/verify/<id>`, `job/prune/<id>`, `job/gc/<store>` | `JOB_FAILED` (Verify crit, sonst warn), `JOB_WARNINGS`, `JOB_NO_RESULT` (warn), `JOB_RUNNING` (`unknown`) |
+| `tasks` | 2 min / 15 min | `Service` `tasks`, eine Entität mit der Liste in `attrs.failed` | immer `ok` |
+
+- **Rechte:** Für die Jobs reicht `DatastoreAudit`. Für alle Tasks brauchen Benutzer und Token `Audit` auf
+  `/system/tasks`. Ohne dieses Recht lässt PBS fremde Tasks stillschweigend weg. Der Collector fragt das Recht deshalb bei
+  jedem Lauf ab, und die Seite sagt, dass die Liste unvollständig ist. Der Verbindungstest zeigt es als Fähigkeit `tasks`.
+- **Alarme:** Jobs sind `Backup`-Entitäten, also gelten die beiden Regeln für Sicherungen auch für sie. Während ein Job
+  läuft, kennt PBS das letzte Ergebnis nicht. Der Status ist dann `unknown`, damit ein bestehender Alarm stehen bleibt.
+  Abgeschaltete Prune-Jobs melden nichts.
+- **Tasks:** die neuesten 25 der letzten 7 Tage, die nicht mit `OK` endeten. Wer sie gestartet hat, wird nicht
+  gespeichert. Die Fehlermeldung (eine Zeile, gekürzt) sieht jede Rolle. Einen eigenen Alarm gibt es nicht: Eine
+  ausgefallene Sicherung meldet die Überfällig-Regel.
+- **Ältere Server** ohne `/admin/gc` (404) zeigen dort keine Daten.
+- **Offen:** Sync-Jobs, Task-Log, Alarm für einen Datastore ganz ohne Verify-Job, Namespaces.

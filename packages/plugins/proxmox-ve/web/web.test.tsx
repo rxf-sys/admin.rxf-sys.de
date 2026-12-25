@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PveConfigForm from './config-form.tsx';
 import { formatBytes } from './i18n.ts';
+import TasksPage from './pages/tasks.tsx';
 import GuestsWidget from './widgets/guests.tsx';
 import NodesWidget from './widgets/nodes.tsx';
 
@@ -35,12 +36,14 @@ const entity = (
   updatedAt: 1,
 });
 
+const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
+  entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+  series: async () => [],
+  points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+});
+
 function renderWidget(Widget: typeof NodesWidget, entities: Record<string, EntityResponse[]>) {
-  const data: DataAccess = {
-    entities: async (_id, kind) => entities[kind ?? ''] ?? [],
-    series: async () => [],
-    points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
-  };
+  const data = access(entities);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" />
@@ -232,5 +235,65 @@ describe('guest actions', () => {
       ['i', 'guest.start', { entityId: 1, name: 'pbs' }],
       ['i', 'guest.stop', { entityId: 2, name: 'immich' }],
     ]);
+  });
+});
+
+describe('tasks page', () => {
+  const at = (hour: number) => new Date(2026, 11, 24, hour).getTime();
+  const renderPage = (attrs: Record<string, unknown> | null) => {
+    const tasks = entity(9, 'Service', 'Tasks', 'ok', null, {
+      days: 7,
+      skipped: [],
+      more: false,
+      failed: [],
+      ...attrs,
+    });
+    const entities = {
+      Service: attrs ? [{ ...tasks, externalId: 'tasks', lastSeen: at(9) }] : [],
+      Guest: [entity(1, 'Guest', 'gitea', 'ok', null, { vmid: 104 })],
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TasksPage
+          instanceId="i"
+          params={{}}
+          data={access(entities)}
+          actions={noActions}
+          locale="de"
+          PageLink={({ children }) => <a href="/">{children}</a>}
+        />
+      </QueryClientProvider>,
+    );
+  };
+
+  it('names the guest, the kind of task and the reason', async () => {
+    renderPage({
+      more: true,
+      failed: [
+        { node: 'pve1', type: 'vzdump', id: '104', endedAt: at(2), result: 'failed', message: 'job errors' },
+        { node: 'pve1', type: 'vzdump', id: null, endedAt: at(1), result: 'warning', message: null },
+        { node: 'pve1', type: 'imgdel', id: '999', endedAt: null, result: 'unknown', message: null },
+      ],
+    });
+    expect(await screen.findByText('Sicherung · gitea (104)')).toBeTruthy();
+    expect(screen.getByText('job errors')).toBeTruthy();
+    expect(screen.getByText('24.12.2026, 02:00 · pve1')).toBeTruthy();
+    expect(screen.getByText('Sicherung')).toBeTruthy();
+    expect(screen.getByText('imgdel · 999')).toBeTruthy();
+    expect(screen.getByText('Ohne Ergebnis')).toBeTruthy();
+    expect(screen.getByText('Angezeigt werden nur die neuesten.')).toBeTruthy();
+  });
+
+  it('says when all went well, but not while a node is missing', async () => {
+    renderPage({});
+    expect(await screen.findByText('Keine Fehler in diesem Zeitraum.')).toBeTruthy();
+    expect(screen.getByText('Stand: 24.12.2026, 09:00')).toBeTruthy();
+    cleanup();
+    renderPage({ skipped: ['pve2'] });
+    expect(await screen.findByText('Nicht erreichbar: pve2. Aufgaben dieser Knoten fehlen hier.')).toBeTruthy();
+    expect(screen.queryByText('Keine Fehler in diesem Zeitraum.')).toBeNull();
+    cleanup();
+    renderPage(null);
+    expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
   });
 });
