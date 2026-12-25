@@ -309,66 +309,103 @@ const backupServer = board(
   },
 );
 
-const unifi = board(
-  'unifi-network',
-  'network',
-  'UniFi Network',
-  [
-    ['Service', 'Default', 'ok', { kind: 'site', clients: 42, wired: 12, wireless: 30 }],
+const unifi: Board = {
+  ...board(
+    'unifi-network',
+    'network',
+    'UniFi Network',
     [
-      'NetworkDevice',
-      'Gateway',
-      'ok',
-      { role: 'gateway', model: 'UCG Ultra', state: 'ONLINE', cpuPct: 21, memPct: 74, clients: 0 },
+      ['Service', 'Default', 'ok', { kind: 'site', clients: 42, wired: 12, wireless: 30 }],
+      [
+        'NetworkDevice',
+        'Gateway',
+        'ok',
+        { deviceId: 'gw', role: 'gateway', model: 'UCG Ultra', state: 'ONLINE', cpuPct: 21, memPct: 74, clients: 0 },
+      ],
+      [
+        'NetworkDevice',
+        'Switch Keller',
+        'ok',
+        {
+          role: 'switch',
+          model: 'USW Pro 24 PoE',
+          state: 'ONLINE',
+          cpuPct: 8,
+          memPct: 33,
+          clients: 12,
+          firmwareUpdatable: true,
+          deviceId: 'sw',
+          ip: '192.168.2.4',
+          firmware: '7.1.26',
+          uptimeS: 86_400 * 41,
+          uplinkId: 'gw',
+          ports: Array.from({ length: 26 }, (_, i) => ({
+            idx: i + 1,
+            state: i % 3 === 0 ? 'up' : 'down',
+            connector: i < 24 ? 'RJ45' : 'SFPPLUS',
+            speedMbps: i % 3 === 0 ? (i === 24 ? 10_000 : 2_500) : null,
+            maxSpeedMbps: i < 24 ? 2_500 : 10_000,
+            poe: i >= 16 ? null : i % 3 === 0 ? 'on' : i % 3 === 1 ? 'off' : 'disabled',
+          })),
+          radios: [{ ghz: 2.4, standard: '802.11ax', channel: 6, widthMhz: 20 }],
+        },
+      ],
+      [
+        'NetworkDevice',
+        'Access Point im Obergeschoss neben dem Arbeitszimmer',
+        'ok',
+        { deviceId: 'ap', role: 'ap', model: 'U7 Pro', state: 'ONLINE', cpuPct: 5, memPct: 52, clients: 30 },
+      ],
+      [
+        'NetworkDevice',
+        'AP Garage',
+        'crit',
+        { role: 'ap', model: 'U6 Lite', state: 'OFFLINE', cpuPct: null, memPct: null, clients: 0 },
+        'DEVICE_OFFLINE',
+      ],
+      [
+        'NetworkDevice',
+        'AP Garten',
+        'warn',
+        { role: 'ap', model: 'U6 Mesh', state: 'UPDATING', cpuPct: null, memPct: null, clients: 0 },
+        'DEVICE_BUSY',
+      ],
     ],
     [
-      'NetworkDevice',
-      'Switch Keller',
-      'ok',
-      {
-        role: 'switch',
-        model: 'USW Pro 24 PoE',
-        state: 'ONLINE',
-        cpuPct: 8,
-        memPct: 33,
-        clients: 12,
-        firmwareUpdatable: true,
+      action('device.restart', 'Neu starten', 'medium', 'NetworkDevice'),
+      action('gateway.restart', 'Gateway neu starten', 'high', 'NetworkDevice', true),
+    ],
+    {
+      'UniFi-Geräte': [
+        '3 von 5 Geräten online, 42 Clients',
+        '12 per Kabel, 30 per WLAN',
+        'Firmware-Update verfügbar',
+        'Gateway neu starten',
+      ],
+    },
+    {
+      Clients: ['42 von 42 Clients', 'Ohne Namen', 'Laptop 1', '192.168.2.50 · Kabel · Switch Keller'],
+    },
+  ),
+  detail: {
+    link: 'Switch Keller',
+    queries: {
+      'site.clients': {
+        total: 42,
+        clients: Array.from({ length: 42 }, (_, i) => ({
+          name: i === 41 ? null : i === 40 ? `${LONG}-${LONG}` : `Laptop ${i + 1}`,
+          ip: i === 40 ? 'fd00:1234:5678:9abc:def0:1234:5678:9abc' : `192.168.2.${i + 50}`,
+          type: i % 4 === 0 ? 'wired' : 'wireless',
+          guest: i === 3,
+          connectedAt: NOW - i * HOUR,
+          deviceId: i % 4 === 0 ? 'sw' : 'ap',
+        })),
       },
-    ],
-    [
-      'NetworkDevice',
-      'Access Point im Obergeschoss neben dem Arbeitszimmer',
-      'ok',
-      { role: 'ap', model: 'U7 Pro', state: 'ONLINE', cpuPct: 5, memPct: 52, clients: 30 },
-    ],
-    [
-      'NetworkDevice',
-      'AP Garage',
-      'crit',
-      { role: 'ap', model: 'U6 Lite', state: 'OFFLINE', cpuPct: null, memPct: null, clients: 0 },
-      'DEVICE_OFFLINE',
-    ],
-    [
-      'NetworkDevice',
-      'AP Garten',
-      'warn',
-      { role: 'ap', model: 'U6 Mesh', state: 'UPDATING', cpuPct: null, memPct: null, clients: 0 },
-      'DEVICE_BUSY',
-    ],
-  ],
-  [
-    action('device.restart', 'Neu starten', 'medium', 'NetworkDevice'),
-    action('gateway.restart', 'Gateway neu starten', 'high', 'NetworkDevice', true),
-  ],
-  {
-    'UniFi-Geräte': [
-      '3 von 5 Geräten online, 42 Clients',
-      '12 per Kabel, 30 per WLAN',
-      'Firmware-Update verfügbar',
-      'Gateway neu starten',
-    ],
+    },
+    press: [],
+    texts: ['9 von 26 Ports verbunden', '2,5 Gbit/s', 'Liefert Strom', '2,4 GHz', 'Angeschlossen an'],
   },
-);
+};
 
 const container = (image: string, state: string, more: Record<string, unknown> = {}) => ({
   type: 'container',

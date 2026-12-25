@@ -108,6 +108,38 @@ const full: Record<string, Answer> = {
     memoryUtilizationPct: 61,
   }),
   [`/sites/${SITE}/devices/${AP}/statistics/latest`]: json({ uptimeSec: 60, cpuUtilizationPct: 3 }),
+  [`/sites/${SITE}/devices/${GW}`]: json({
+    id: GW,
+    uplink: null,
+    interfaces: {
+      ports: [
+        {
+          idx: 1,
+          state: 'UP',
+          connector: 'RJ45',
+          maxSpeedMbps: 2500,
+          speedMbps: 1000,
+          poe: { standard: '802.3at', type: 2, enabled: true, state: 'UP' },
+        },
+        { idx: 2, state: 'DOWN', connector: 'RJ45', maxSpeedMbps: 1000, poe: { enabled: false, state: 'DOWN' } },
+        { idx: 3, state: 'NEW', connector: 'SFPPLUS', maxSpeedMbps: 10000, poe: { enabled: true, state: 'LIMITED' } },
+        { idx: 4, state: 'UP', poe: { enabled: true, state: 'DOWN' } },
+        { idx: 5, state: 'UP', poe: { enabled: true, state: 'NEW' } },
+        { state: 'UP' },
+      ],
+    },
+  }),
+  [`/sites/${SITE}/devices/${AP}`]: json({
+    id: AP,
+    uplink: { deviceId: GW },
+    interfaces: {
+      radios: [
+        { wlanStandard: '802.11be', frequencyGHz: '2.4', channelWidthMHz: 20, channel: 6 },
+        { wlanStandard: '802.11be', frequencyGHz: 6 },
+        { frequencyGHz: 'fast' },
+      ],
+    },
+  }),
   [`/sites/${SITE}/clients`]: page(
     [
       { type: 'WIRED', uplinkDeviceId: GW },
@@ -218,6 +250,87 @@ describe('unifi-network devices collector', () => {
     expect(names?.some((n) => n.startsWith('mac/74:ac:b9:00:00:03'))).toBe(false);
   });
 
+  it('writes ports, radios and the uplink of devices that are online', async () => {
+    const attrs = new Map((await run(full)).entities.map((e) => [e.externalId, e.attrs]));
+    const port = { connector: null, speedMbps: null, maxSpeedMbps: null, poe: null };
+    expect(attrs.get('mac/74:ac:b9:00:00:01')).toMatchObject({
+      uplinkId: null,
+      radios: [],
+      ports: [
+        { idx: 1, state: 'up', connector: 'RJ45', speedMbps: 1000, maxSpeedMbps: 2500, poe: 'on' },
+        { idx: 2, state: 'down', connector: 'RJ45', speedMbps: null, maxSpeedMbps: 1000, poe: 'disabled' },
+        { idx: 3, state: 'unknown', connector: 'SFPPLUS', speedMbps: null, maxSpeedMbps: 10000, poe: 'limited' },
+        { ...port, idx: 4, state: 'up', poe: 'off' },
+        { ...port, idx: 5, state: 'up', poe: 'unknown' },
+      ],
+    });
+    expect(attrs.get('mac/74:ac:b9:00:00:02')).toMatchObject({
+      uplinkId: GW,
+      ports: [],
+      radios: [
+        { ghz: 2.4, standard: '802.11be', channel: 6, widthMhz: 20 },
+        { ghz: 6, standard: '802.11be', channel: null, widthMhz: null },
+      ],
+    });
+    expect(attrs.get('mac/74:ac:b9:00:00:03')).toMatchObject({ uplinkId: null, ports: null, radios: null });
+  });
+
+  it('keeps monitoring a device whose details cannot be read, but not with a rejected key', async () => {
+    const path = `/sites/${SITE}/devices/${GW}`;
+    for (const answer of [json({}, 500), json({ interfaces: 'odd' }), { status: 200, body: '<html>' }]) {
+      const result = await run({ ...full, [path]: answer });
+      expect(result.entities[0]).toMatchObject({ status: 'ok', attrs: { cpuPct: 12.5, ports: null } });
+    }
+    await expect(run({ ...full, [path]: json({}, 401) })).rejects.toMatchObject({ code: 'AUTH_INVALID' });
+    const pin = new PluginHttpError('TLS_PIN_MISMATCH', 'changed');
+    await expect(run({ ...full, [path]: pin })).rejects.toMatchObject({ code: 'TLS_PIN_MISMATCH' });
+  });
+
+  it('gives up on details when the console is slow with them, unless the run itself ended', async () => {
+    const slow = { ...full, [`/sites/${SITE}/devices/${GW}`]: new PluginHttpError('HTTP_TIMEOUT', 'no answer') };
+    const collector = Array.isArray(plugin.collectors) ? plugin.collectors[0] : undefined;
+    const { context, seen } = ctx(slow);
+    const result = await collector?.run(context);
+    expect(result?.entities[1]).toMatchObject({ name: 'AP Flur', status: 'ok', attrs: { cpuPct: 3, ports: null } });
+    expect(seen.map((s) => s.url).filter((url) => url.endsWith(AP))).toEqual([]);
+    const ended = { ...ctx(slow).context, signal: AbortSignal.abort() };
+    await expect(collector?.run(ended)).rejects.toMatchObject({ code: 'HTTP_TIMEOUT' });
+  });
+
+  it('keeps nonsense of a broken device out of the entity', async () => {
+    const odd = '\u0000\u202e'.repeat(40);
+    const port = { idx: 1, state: 'UP', connector: `${odd}RJ45`, speedMbps: 1000, maxSpeedMbps: 1.5 };
+    const ports = Array.from({ length: 100 }, (_, idx) => ({
+      idx,
+      connector: '"'.repeat(50),
+      maxSpeedMbps: 9_999_999,
+    }));
+    const result = await run({
+      ...full,
+      [`/sites/${SITE}/devices`]: page([{ ...devices[0], model: `${odd}UCG`, firmwareVersion: odd }, devices[1]]),
+      [`/sites/${SITE}/devices/${GW}`]: json({ interfaces: { ports: [port, ...ports] } }),
+      [`/sites/${SITE}/devices/${GW}/statistics/latest`]: json({ uptimeSec: 1e15 }),
+    });
+    const { attrs } = result.entities[0] ?? {};
+    expect(attrs).toMatchObject({ model: 'UCG', firmware: null, uptimeS: null });
+    expect(attrs?.ports).toHaveLength(63);
+    // The core refuses snapshots with more (apps/server/src/data/entities.ts).
+    expect(JSON.stringify(attrs).length).toBeLessThan(16_384);
+  });
+
+  it('leaves out the address of the gateway, which is the public one', async () => {
+    const attrs = (await run(full)).entities.map((e) => e.attrs?.ip);
+    expect(attrs.slice(0, 2)).toEqual([null, '192.168.2.3']);
+  });
+
+  it('stores numbers of clients only, no names or addresses', async () => {
+    const clients = page([
+      { type: 'WIRED', name: 'laptop-of-somebody', ipAddress: '192.168.2.77', uplinkDeviceId: GW },
+    ]);
+    const stored = JSON.stringify(await run({ ...full, [`/sites/${SITE}/clients`]: clients }));
+    expect(stored).not.toMatch(/somebody|192\.168\.2\.77/);
+  });
+
   it('finds the site by name, ignores bad statistics and maps unknown states', async () => {
     const result = await run(
       {
@@ -262,6 +375,75 @@ describe('unifi-network devices collector', () => {
     await expect(run({ ...full, [`/sites/${SITE}/devices`]: page([{ name: 'no id' }]) })).rejects.toMatchObject({
       code: 'INVALID_RESPONSE',
     });
+  });
+});
+
+describe('unifi-network client list', () => {
+  const query = plugin.queries?.['site.clients'];
+  if (!query) throw new Error('missing query');
+  const site = (externalId = `site/${SITE}`) => ({ kind: 'Service' as const, externalId, name: 'Default', attrs: {} });
+  const read = (answer: Answer) => query.run(ctx({ [`/sites/${SITE}/clients`]: answer }).context, site());
+
+  it('is for operators and reads nothing but the clients', () => {
+    expect(query).toMatchObject({
+      role: 'operator',
+      target: 'Service',
+      requests: [{ method: 'GET', path: `${P}/sites/*/clients` }],
+    });
+  });
+
+  it('gives name, address, kind and device, but no MAC', async () => {
+    const answer = await read(
+      page([
+        {
+          type: 'WIRELESS',
+          id: AP,
+          name: ' Laptop ',
+          ipAddress: '192.168.2.50',
+          macAddress: '74:ac:b9:00:00:99',
+          connectedAt: '2027-01-15T08:00:00Z',
+          uplinkDeviceId: AP,
+          access: { type: 'GUEST' },
+        },
+        { type: 'VPN', name: '', access: { type: 'DEFAULT' } },
+        { type: 'NEW', name: 'x'.repeat(300), connectedAt: 'never', uplinkDeviceId: '../x' },
+        { type: 1 },
+      ]),
+    );
+    const nothing = { ip: null, guest: false, connectedAt: null, deviceId: null };
+    expect(answer).toEqual({
+      total: 4,
+      clients: [
+        {
+          name: 'Laptop',
+          ip: '192.168.2.50',
+          type: 'wireless',
+          guest: true,
+          connectedAt: Date.UTC(2027, 0, 15, 8),
+          deviceId: AP,
+        },
+        { ...nothing, name: null, type: 'vpn' },
+        { ...nothing, name: 'x'.repeat(60), type: 'other' },
+      ],
+    });
+    expect(query.result.safeParse(answer).success).toBe(true);
+  });
+
+  it('fits the largest list into what the core accepts', async () => {
+    const client = { type: 'TELEPORT', name: 'ä'.repeat(200), ipAddress: 'f'.repeat(60), uplinkDeviceId: AP };
+    const { context } = ctx({});
+    context.http.request = async () => ({ ...page(Array(200).fill(client), 5000), headers: {}, durationMs: 1 });
+    const answer = await query.run(context, site());
+    expect(answer).toMatchObject({ total: 5000 });
+    expect(answer.clients).toHaveLength(2000);
+    expect(JSON.stringify(answer).length).toBeLessThan(512 * 1024);
+  });
+
+  it('refuses a target without a site id and a list it cannot read', async () => {
+    await expect(query.run(ctx({}).context, site('site/../x'))).rejects.toMatchObject({ code: 'TARGET_UNKNOWN' });
+    await expect(query.run(ctx({}).context, site('x'))).rejects.toMatchObject({ code: 'TARGET_UNKNOWN' });
+    await expect(read(page([{ type: 1 }]))).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(await read(page([]))).toEqual({ total: 0, clients: [] });
   });
 });
 

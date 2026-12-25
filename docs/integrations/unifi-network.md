@@ -253,10 +253,34 @@ Was umgesetzt ist:
     nur bei Geräten im Zustand `ONLINE`. Fehlercodes: `TARGET_UNKNOWN`, `TARGET_INVALID`, `DEVICE_OFFLINE`.
 - **Widget „UniFi-Geräte“:** Site-Zusammenfassung, dann Gateway, Switches und APs mit Zustand in Worten,
   CPU/RAM als Meter, Clients und Firmware-Hinweis. Den Neustart-Button sieht nur, wer ihn ausführen darf.
-- **Offen:** WAN/ISP-Daten, Clients-Seite, VLANs und Ports folgen mit den Detailseiten; offene Punkte 1–5
-  brauchen einen Test an der UCG Ultra.
+- **Offen:** WAN/ISP-Daten und VLANs; Ports und Clients kamen mit D5 (unten). Die offenen Punkte 1–5 brauchen
+  einen Test an der UCG Ultra.
 
 ## Alarmregeln in Schritt B9 (23.12.2026)
 
 - **Netzwerkgerät eingeschränkt** (Warnung, 15 min): Verbindung unterbrochen, oder ein Update dauert zu lange.
 - Offline meldet die Kernregel „Ausfall“. Weitere Vorschläge aus der Tabelle sind nicht umgesetzt.
+
+## Detailseiten in Schritt D5 (26.12.2026)
+
+Felder geprüft an den OpenAPI-Beschreibungen der Versionen 9.1.120, 9.5.21, 10.3.58 und 10.6.101
+(https://github.com/beezly/unifi-apis), nicht an einer echten Konsole.
+
+- **Ports und Funk:** Der Collector `devices` liest je Gerät im Zustand `ONLINE` zusätzlich
+  `GET /sites/*/devices/*` und legt in `attrs` ab:
+  - `uplinkId`: UniFi-ID des Geräts, an dem es hängt
+  - `ports` (höchstens 64): Nummer, `up`/`down`/`unknown`, Stecker, Geschwindigkeit, PoE
+    (`on`, `off`, `limited`, `disabled`, `unknown`, `null` ohne PoE)
+  - `radios` (höchstens 8): Band, Standard, Kanal, Kanalbreite
+
+  Liefert die Konsole diese Details nicht oder zu langsam (3 s je Gerät, 8 s zusammen), bleiben die drei Felder `null`
+  und das Gerät bleibt überwacht. Ein abgelehnter Key und ein geändertes Zertifikat beenden den Lauf wie bisher.
+- **Geräteseite** (Link am Namen im Widget): Zustand, Modell, IP, Firmware, Laufzeit, Uplink,
+  Ports als Tabelle, Funk und der Neustart-Knopf.
+- **Clients-Seite:** Name, IP, Art (Kabel, WLAN, VPN, Teleport, Gast), Gerät und Beginn der Verbindung, mit Suche und
+  Auswahl des Geräts. Diese Angaben sind personenbezogen (T15). Darum speichert der Collector nur Zahlen, und die Liste
+  kommt als Abfrage auf Wunsch (`site.clients`, ab Operator, mit Eintrag im Audit-Log). MAC-Adressen gibt sie nicht
+  weiter.
+- **WAN-IP:** Als `ip` meldet die API für das Gateway die öffentliche Adresse. Die speichert der Collector nicht mehr,
+  denn jede Rolle könnte sie lesen.
+- **Port zu Client:** Welcher Client an welchem Port hängt, gibt die Integration API nicht her.

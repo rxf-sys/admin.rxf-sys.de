@@ -13,6 +13,20 @@ export const recording: readonly RecordingRule[] = [
   },
   {
     method: 'GET',
+    path: `${BASE}/sites/*/devices/*`,
+    answer: {
+      model: 'keep',
+      state: 'keep',
+      firmwareVersion: 'keep',
+      uplink: {},
+      interfaces: {
+        ports: [{ state: 'keep', connector: 'keep', poe: { standard: 'keep', state: 'keep' } }],
+        radios: [{ wlanStandard: 'keep', frequencyGHz: 'keep' }],
+      },
+    },
+  },
+  {
+    method: 'GET',
     path: `${BASE}/sites/*/devices/*/statistics/latest`,
     answer: { uplink: {}, interfaces: { radios: [{}] } },
   },

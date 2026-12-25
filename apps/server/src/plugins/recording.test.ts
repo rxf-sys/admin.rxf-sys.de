@@ -299,6 +299,28 @@ const cases: Record<
           ],
         },
       },
+      [`GET /proxy/network/integration/v1/sites/${UUID(1)}/devices/${UUID(2)}`]: {
+        body: {
+          id: UUID(2),
+          name: 'geheim',
+          macAddress: '74:AC:B9:00:00:01',
+          ipAddress: '192.168.2.1',
+          state: 'ONLINE',
+          uplink: { deviceId: UUID(3) },
+          interfaces: {
+            ports: [
+              { idx: 1, state: 'UP', connector: 'SFPPLUS', maxSpeedMbps: 10000, speedMbps: 1000 },
+              {
+                idx: 2,
+                state: 'DOWN',
+                connector: 'RJ45',
+                poe: { standard: '802.3at', enabled: true, state: 'LIMITED' },
+              },
+            ],
+            radios: [{ wlanStandard: '802.11be', frequencyGHz: '2.4', channel: 6 }],
+          },
+        },
+      },
       [`GET /proxy/network/integration/v1/sites/${UUID(1)}/devices/${UUID(2)}/statistics/latest`]: {
         body: {
           uptimeSec: 10,

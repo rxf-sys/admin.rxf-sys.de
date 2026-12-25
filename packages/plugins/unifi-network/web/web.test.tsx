@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
 import type { ActionSummary, EntityResponse } from '@rxf/contracts';
-import type { ActionAccess, DataAccess, PluginConfig } from '@rxf/web-sdk';
+import type { ActionAccess, DataAccess, PageLinkProps, PageProps, PluginConfig } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import UnifiConfigForm from './config-form.tsx';
+import plugin from './index.ts';
+import ClientsPage from './pages/clients.tsx';
+import DevicePage from './pages/device.tsx';
 import DevicesWidget from './widgets/devices.tsx';
 
 afterEach(cleanup);
+
+const PageLink = ({ page, params, children }: PageLinkProps) => (
+  <a href={`#${page}?${params?.externalId ?? ''}`}>{children}</a>
+);
 
 const entity = (
   id: number,
@@ -73,7 +80,7 @@ function renderWidget(entities: Record<string, EntityResponse[]>, actions: Actio
   };
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DevicesWidget instanceId="i" size="L" data={data} actions={actions} locale={locale} PageLink={() => null} />
+      <DevicesWidget instanceId="i" size="L" data={data} actions={actions} locale={locale} PageLink={PageLink} />
     </QueryClientProvider>,
   );
 }
@@ -157,7 +164,7 @@ describe('DevicesWidget', () => {
           data={data}
           actions={{ available: async () => [], run: async () => null }}
           locale="en"
-          PageLink={() => null}
+          PageLink={PageLink}
         />
       </QueryClientProvider>,
     );
@@ -222,5 +229,168 @@ describe('DevicesWidget', () => {
     renderWidget({ NetworkDevice: [devices[0] as EntityResponse] }, actions, 'en');
     fireEvent.click(await screen.findByRole('button', { name: 'Neu starten (en): AP Flur' }));
     expect(await screen.findByText('Failed (DEVICE_OFFLINE)')).toBeTruthy();
+  });
+});
+
+describe('pages', () => {
+  const noActions: ActionAccess = { available: async () => [], run: async () => null };
+
+  function renderPage(
+    Page: (props: PageProps) => React.ReactNode,
+    entities: Record<string, EntityResponse[]>,
+    options: { params?: Record<string, string>; query?: DataAccess['query']; locale?: 'de' | 'en' } = {},
+  ) {
+    const query = vi.fn(options.query ?? (async () => ({})));
+    const data: DataAccess = {
+      entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+      links: async () => [],
+      series: async () => [],
+      query,
+      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Page
+          instanceId="i"
+          params={options.params ?? {}}
+          data={data}
+          actions={noActions}
+          locale={options.locale ?? 'de'}
+          PageLink={PageLink}
+        />
+      </QueryClientProvider>,
+    );
+    return query;
+  }
+
+  const gateway = entity(1, 'NetworkDevice', 'Gateway', 'ok', null, {
+    role: 'gateway',
+    model: 'UCG Ultra',
+    state: 'ONLINE',
+    deviceId: 'gw',
+    ip: null,
+    firmware: '4.1.13',
+    uptimeS: 0,
+    clients: 1,
+    uplinkId: null,
+    ports: [
+      { idx: 1, state: 'up', connector: 'RJ45', speedMbps: 2500, maxSpeedMbps: 2500, poe: 'on' },
+      { idx: 2, state: 'down', connector: 'RJ45', speedMbps: null, maxSpeedMbps: 1000, poe: 'disabled' },
+      { idx: 3, state: 'up', connector: null, speedMbps: null, maxSpeedMbps: null, poe: null },
+    ],
+    radios: [],
+  });
+  const ap = entity(2, 'NetworkDevice', 'AP Flur', 'ok', null, {
+    role: 'ap',
+    state: 'ONLINE',
+    deviceId: 'ap',
+    ip: '192.168.2.3',
+    firmwareUpdatable: true,
+    uplinkId: 'gw',
+    ports: [],
+    radios: [
+      { ghz: 2.4, standard: '802.11ax', channel: 6, widthMhz: 20 },
+      { ghz: 5, standard: null, channel: null, widthMhz: null },
+    ],
+  });
+  const off = entity(3, 'NetworkDevice', 'Keller', 'crit', 'DEVICE_OFFLINE', { role: 'switch', state: 'OFFLINE' });
+  const network = { NetworkDevice: [gateway, ap, off] };
+
+  it('registers a page per device and one for the clients', () => {
+    expect(plugin.pages?.map((page) => [page.path, page.title?.de])).toEqual([
+      ['devices/$externalId', undefined],
+      ['clients', 'Clients'],
+    ]);
+  });
+
+  it('shows the ports of a device with speed and PoE in words', async () => {
+    renderPage(DevicePage, network, { params: { externalId: gateway.externalId } });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Gateway' })).toBeTruthy();
+    expect(screen.getByText(/^Gateway · UCG Ultra · Firmware 4\.1\.13 · Läuft seit .* · 1 Clients/)).toBeTruthy();
+    expect(screen.getByText('2 von 3 Ports verbunden')).toBeTruthy();
+    const rows = screen.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ['Port', 'Verbindung', 'PoE'],
+      ['1 · RJ45', '2,5 Gbit/s', 'Liefert Strom'],
+      ['2 · RJ45', 'Frei', 'Aus'],
+      ['3', 'Verbunden', '–'],
+    ]);
+    expect(screen.queryByText('Funk')).toBeNull();
+  });
+
+  it('shows radios and what the device is connected to', async () => {
+    renderPage(DevicePage, network, { params: { externalId: ap.externalId }, locale: 'en' });
+    expect((await screen.findByRole('link', { name: 'Gateway' })).getAttribute('href')).toBe(
+      `#devices/$externalId?${gateway.externalId}`,
+    );
+    expect(screen.getByText('2.4 GHz').nextSibling?.textContent).toBe('802.11ax · Channel 6 · 20 MHz wide');
+    expect(screen.getByText('This device reports no ports.')).toBeTruthy();
+    expect(screen.getByText('Firmware update available')).toBeTruthy();
+  });
+
+  it('says that ports are unknown while a device is offline, and when a device is gone', async () => {
+    renderPage(DevicePage, network, { params: { externalId: off.externalId } });
+    expect(await screen.findByText(/^Ports und Funk sind gerade nicht bekannt/)).toBeTruthy();
+    cleanup();
+    renderPage(DevicePage, network, { params: { externalId: 'mac/none' } });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Gerät nicht gefunden' })).toBeTruthy();
+  });
+
+  const site = entity(9, 'Service', 'Default', 'ok', null, { kind: 'site', clients: 3 });
+  const nothing = { ip: null, guest: false, connectedAt: null, deviceId: null };
+  const list = {
+    total: 3,
+    clients: [
+      { ...nothing, name: null, type: 'vpn' },
+      { ...nothing, name: 'Laptop', ip: '192.168.2.50', type: 'wireless', guest: true, deviceId: 'ap' },
+      { ...nothing, name: 'Drucker', ip: '192.168.2.60', type: 'wired', deviceId: 'gw', connectedAt: 0 },
+    ],
+  };
+  const names = () => screen.getAllByRole('listitem').map((item) => item.firstChild?.textContent);
+
+  it('lists clients once, and filters by name, address and device without asking again', async () => {
+    const query = renderPage(ClientsPage, { ...network, Service: [site] }, { query: async () => list });
+    expect(await screen.findByText('3 von 3 Clients')).toBeTruthy();
+    expect(names()).toEqual(['Drucker', 'Laptop', 'Ohne Namen']);
+    expect(screen.getByText('192.168.2.50 · WLAN · Gast · AP Flur')).toBeTruthy();
+    expect(screen.getByText(/^192\.168\.2\.60 · Kabel · Gateway · verbunden seit /)).toBeTruthy();
+    const search = screen.getByLabelText('Suche nach Name oder IP');
+    fireEvent.change(search, { target: { value: ' LAP' } });
+    expect(names()).toEqual(['Laptop']);
+    fireEvent.change(search, { target: { value: '2.60' } });
+    expect(names()).toEqual(['Drucker']);
+    fireEvent.change(screen.getByLabelText('Gerät'), { target: { value: 'ap' } });
+    expect(screen.getByText('Kein Client passt zur Auswahl.')).toBeTruthy();
+    expect(query.mock.calls).toEqual([['i', 'site.clients', 9]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+  });
+
+  it('tells viewers why there is no list, and others why it failed', async () => {
+    const fail = (code: string) => async () => {
+      throw Object.assign(new Error('x'), { code });
+    };
+    renderPage(ClientsPage, { ...network, Service: [site] }, { query: fail('FORBIDDEN') });
+    expect(await screen.findByText('Namen und Adressen der Clients sehen nur Operatoren und Admins.')).toBeTruthy();
+    cleanup();
+    renderPage(ClientsPage, { ...network, Service: [site] }, { query: fail('HTTP_TIMEOUT') });
+    expect(await screen.findByText('Die UniFi-Konsole hat nicht rechtzeitig geantwortet.')).toBeTruthy();
+    cleanup();
+    const failing = renderPage(ClientsPage, { ...network, Service: [site] }, { query: fail('HTTP_STATUS') });
+    expect(await screen.findByText('Abruf fehlgeschlagen (HTTP_STATUS).')).toBeTruthy();
+    // Coming back to the tab must not ask the console again: each time is an entry in the audit log.
+    fireEvent(window, new Event('visibilitychange'));
+    fireEvent(window, new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles an empty network and a site that is not known yet', async () => {
+    renderPage(ClientsPage, { Service: [site] }, { query: async () => ({ total: 0, clients: [] }) });
+    expect(await screen.findByText('Gerade ist kein Client verbunden.')).toBeTruthy();
+    cleanup();
+    const query = renderPage(ClientsPage, {});
+    expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
+    expect(query).not.toHaveBeenCalled();
   });
 });
