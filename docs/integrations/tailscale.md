@@ -2,6 +2,43 @@
 
 > Stand: 17.10.2026 · Quellen: [D] Primärquelle · [A] Altcode · [S] nur Websuche · [?] unbestätigt
 
+## Umsetzung (Schritt C1, 24.12.2026)
+
+Umgesetzt als `packages/plugins/tailscale`, nur lesend (Owner-Entscheidung 24.12.2026). Wo die Analyse darunter
+abweicht, gilt dieser Abschnitt.
+
+- **Zugang:** nur OAuth-Client, keine API-Tokens. Das Plugin fordert immer nur den Scope `devices:core:read` an, auch wenn
+  der Client mehr dürfte. Tailnet ist immer `-`, das Ziel fest `api.tailscale.com`.
+- **Felder:** `clientId`, `clientSecret`, `watched` (wichtige Geräte: Name, voller MagicDNS-Name oder `tag:<name>`).
+- **Anlegen:** Admin-Konsole › Trust credentials › Credential › OAuth › Devices › Core › Read › Generate credential. Nötig
+  ist Owner, Admin, Network admin oder IT admin. Der Client läuft nicht ab, das Secret erscheint nur einmal.
+- **Gespeichert je Gerät:** Name, OS, online, zuletzt online, Version, Update, Resttage des Schlüssels, extern, wichtig.
+  Besitzer (E-Mail) und Adressen bewusst nicht.
+- **Status:**
+
+  | Lage | Wichtiges Gerät | Sonst |
+  |---|---|---|
+  | Offline (`DEVICE_OFFLINE`) | `crit` | `ok` |
+  | Schlüssel läuft in unter 14 Tagen ab (`KEY_ENDING`) | `warn` | `warn` |
+  | Schlüssel abgelaufen (`KEY_ENDED`) | `crit` | `warn` solange verbunden, danach `ok` |
+  | Tailnet Lock (`TAILNET_LOCK`) | `crit` | `warn` |
+  | Wartet auf Freigabe (`NOT_AUTHORIZED`) | `warn` | `warn` |
+  | Kein Gerät passt auf den Eintrag (`WATCHED_MISSING`) | `crit` | – |
+
+  Offline geht vor Freigabe. Von außen geteilte Geräte sind immer `ok`, „zuletzt online“ speichert das Dashboard bei
+  ihnen nicht. Entfernte Geräte löscht der Kern beim nächsten Lauf.
+- **Tags statt Namen:** Ein Name kann sich ändern oder auf ein anderes Gerät übergehen, einen Tag dürfen nur
+  die in `tagOwners` genannten Konten vergeben.
+  Fehlt eines von mehreren Geräten mit demselben Tag, fällt das aber nicht auf.
+- **Alarme:** `device-outage` (`crit`, 10 min) und `device-warning` (`warn`, sofort).
+- **Fehlercodes:** `TS_CLIENT_INVALID`, `TS_SCOPE`, `TS_TOKEN_REJECTED`, `TS_RATE_LIMITED`, `TS_UPSTREAM`,
+  `TS_INVALID_RESPONSE`, `TS_TOO_PERMISSIVE` (Token darf mehr als lesen); im Test zusätzlich `TS_WATCHED_UNKNOWN` (Eintrag passt auf kein Gerät).
+- **Bei Verdacht auf ein bekannt gewordenes Secret** den Client in der Tailscale-Konsole widerrufen. Pausieren oder
+  Ändern im Dashboard verwirft das Token nur hier; bei Tailscale gilt es bis zu eine Stunde weiter.
+- **Belegt:** Gerätefelder am offiziellen Go-Client v2.13.0, Anmeldung und Konsole über die Suche in der Tailscale-Doku
+  (https://tailscale.com/docs/features/oauth-clients, https://tailscale.com/docs/reference/trust-credentials).
+- **Offen:** Am echten Tailnet ist noch nichts geprüft. Dafür „Testdaten aufnehmen“ nutzen.
+
 ## Überblick
 
 - **Kategorie:** Netzwerk

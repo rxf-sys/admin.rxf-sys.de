@@ -28,6 +28,10 @@ export const pluginRegistry: readonly RegisteredPlugin[] = [
     load: () => import('@rxf/plugin-proxmox-ve/server'),
   },
   {
+    manifest: {"id":"tailscale","name":{"de":"Tailscale","en":"Tailscale"},"description":{"de":"Geräte in deinem Tailnet, ihre Schlüssel und Versionen.","en":"Devices in your tailnet, their keys and versions."},"version":"0.1.0","core":"^2.0.0","icon":"waypoints","category":"network","multiInstance":true,"docs":"docs/integrations/tailscale.md","alerts":[{"id":"device-outage","name":{"de":"Wichtiges Tailscale-Gerät gestört","en":"Important Tailscale device has a problem"},"severity":"crit","forSeconds":600,"condition":{"type":"outage","kinds":["Client"]}},{"id":"device-warning","name":{"de":"Tailscale-Gerät prüfen","en":"Check Tailscale device"},"severity":"warn","forSeconds":0,"condition":{"type":"outage","kinds":["Client"],"status":"warn"}}]},
+    load: () => import('@rxf/plugin-tailscale/server'),
+  },
+  {
     manifest: {"id":"unifi-network","name":{"de":"UniFi Network","en":"UniFi Network"},"description":{"de":"Gateway, Switches und Access Points: Status, Auslastung, Firmware und Clients.","en":"Gateway, switches and access points: status, load, firmware and clients."},"version":"0.1.0","core":"^2.0.0","icon":"wifi","category":"network","multiInstance":true,"docs":"docs/integrations/unifi-network.md","alerts":[{"id":"device-warning","name":{"de":"Netzwerkgerät eingeschränkt","en":"Network device degraded"},"severity":"warn","forSeconds":900,"condition":{"type":"outage","kinds":["NetworkDevice"],"status":"warn"}}]},
     load: () => import('@rxf/plugin-unifi-network/server'),
   },

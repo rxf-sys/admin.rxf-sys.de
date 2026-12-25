@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type HttpClient, type NetClient, type PluginContext, PluginHttpError } from '@rxf/sdk';
+import { createTokenCache, type HttpClient, type NetClient, type PluginContext, PluginHttpError } from '@rxf/sdk';
 import { describe, expect, it } from 'vitest';
 import plugin from './index.ts';
 
@@ -51,6 +51,7 @@ function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
     net,
     log: { info() {}, warn() {}, error() {} },
     now: () => NOW,
+    tokens: createTokenCache(() => NOW),
     signal: new AbortController().signal,
   };
   return { context, seen };

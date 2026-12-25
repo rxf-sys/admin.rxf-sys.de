@@ -1,4 +1,4 @@
-import type { ActionContext, ActionTarget, HttpClient, NetClient } from '@rxf/sdk';
+import { type ActionContext, type ActionTarget, createTokenCache, type HttpClient, type NetClient } from '@rxf/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './actions.ts';
 import type { PveConfig } from './config.ts';
@@ -33,6 +33,7 @@ function setup(replies: Reply[]) {
     net,
     log: { info() {}, warn() {}, error() {} },
     now: () => 0,
+    tokens: createTokenCache(() => 0),
     signal: controller.signal,
     progress: (p) => progress.push(p),
     refresh: () => {

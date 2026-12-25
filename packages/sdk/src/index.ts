@@ -62,3 +62,4 @@ export {
   tlsModes,
   tlsSettings,
 } from './targets.ts';
+export { type AccessToken, createTokenCache, type TokenCache } from './tokens.ts';

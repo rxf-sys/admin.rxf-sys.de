@@ -61,9 +61,9 @@ const codeOf = (error: unknown): string => {
  */
 export function leaks(recording: unknown, ctx: Pick<PluginContext<never>, 'config' | 'secrets'>): boolean {
   const text = JSON.stringify(recording);
-  const configured = Object.values(ctx.config as Record<string, unknown>).filter(
-    (value): value is string => typeof value === 'string' && identifying(value),
-  );
+  const configured = Object.values(ctx.config as Record<string, unknown>)
+    .flat()
+    .filter((value): value is string => typeof value === 'string' && identifying(value));
   // Compared in JSON form, so quotes and line breaks do not hide a value.
   return [...Object.values(ctx.secrets), ...configured].some(
     (value) => value.length >= 4 && text.includes(JSON.stringify(value).slice(1, -1)),

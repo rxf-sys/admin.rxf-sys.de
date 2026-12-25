@@ -5,6 +5,7 @@ import type { HttpClient, RequestRule, TlsInfo } from './http.ts';
 import type { LocalizedText } from './manifest.ts';
 import type { NetClient } from './net.ts';
 import type { Target } from './targets.ts';
+import type { TokenCache } from './tokens.ts';
 
 export interface PluginLogger {
   info(object: Record<string, unknown>, message: string): void;
@@ -20,6 +21,8 @@ export interface PluginContext<C> {
   http: HttpClient;
   /** TCP, TLS, DNS and ping probes under the same target rules as `http`. */
   net: NetClient;
+  /** Access token of the instance; kept between the runs of its collectors, empty for every other call. */
+  tokens: TokenCache;
   log: PluginLogger;
   now(): number;
   signal: AbortSignal;

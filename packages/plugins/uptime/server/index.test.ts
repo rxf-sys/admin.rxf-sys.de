@@ -1,4 +1,11 @@
-import { type Collector, type HttpClient, type NetClient, type PluginContext, PluginHttpError } from '@rxf/sdk';
+import {
+  type Collector,
+  createTokenCache,
+  type HttpClient,
+  type NetClient,
+  type PluginContext,
+  PluginHttpError,
+} from '@rxf/sdk';
 import { describe, expect, it } from 'vitest';
 import { statusMatches } from '../shared/status.ts';
 import plugin, { type UptimeCheck } from './index.ts';
@@ -50,6 +57,7 @@ function ctx(
     net: { ...noNet, ...net },
     log,
     now: () => NOW,
+    tokens: createTokenCache(() => NOW),
     signal: new AbortController().signal,
   };
 }
