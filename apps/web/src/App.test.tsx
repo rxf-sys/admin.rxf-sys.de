@@ -279,6 +279,23 @@ describe('language of the account', () => {
     expect(calls.map((c) => c.key)).toEqual(['GET /api/auth/session']);
   });
 
+  it('leaves an open page alone when the language changes on another device', async () => {
+    let session = signedIn('done');
+    on('GET', '/api/auth/session', () => json(session));
+    on('GET', '/api/instances', { instances: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <App router={createAppRouter(createMemoryHistory({ initialEntries: ['/'] }))} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    session = { ...session, user: { ...session.user, locale: 'en' } };
+    await client.invalidateQueries({ queryKey: ['session'] });
+    expect(localStorage.getItem('rxf.locale')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+  });
+
   it('saves the choice for the account and reports a refusal', async () => {
     on('GET', '/api/auth/session', signedIn('done'));
     on('GET', '/api/auth/sessions', { sessions: [] });

@@ -265,9 +265,10 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 
 ## Nachtrag: Sprache je Konto (26.12.2026)
 
-- **Migration `0010_user_locale`:** `users.locale` ist `de`, `en` oder `NULL`. `NULL` heißt: nichts gewählt, die
-  Oberfläche bleibt deutsch.
+- **Migration `0010_user_locale`:** `users.locale` ist `de`, `en` oder `NULL`. `NULL` heißt: nichts gewählt. Dann
+  gilt, was der Browser gespeichert hat, sonst Deutsch.
 - **`PUT /api/auth/locale`** ändert nur das eigene Konto und verlangt eine abgeschlossene Anmeldung. Der Wechsel steht
   nicht im Protokoll, weil er keinen Zugriff verändert.
 - **Im Browser** liegt eine Kopie in `localStorage` (`rxf.locale`), damit die Seite sofort in der richtigen Sprache
-  lädt und die Anmeldung sie auch zeigt. Weicht sie vom Konto ab, gilt das Konto und die Seite lädt einmal neu.
+  lädt und die Anmeldung sie auch zeigt. Weicht sie beim Anmelden oder beim Öffnen vom Konto ab, gilt
+  das Konto und die Seite lädt einmal neu. Offene Seiten bleiben, wie sie sind.

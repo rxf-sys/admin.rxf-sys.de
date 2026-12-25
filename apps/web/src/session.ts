@@ -1,14 +1,17 @@
 import { type SessionResponse, sessionResponse } from '@rxf/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { getJson, setCsrfToken } from './api.ts';
 import { followAccount, setTimeZone } from './i18n.ts';
 
 export const sessionKey = ['session'] as const;
 
-async function loadSession(): Promise<SessionResponse> {
+async function loadSession({ client }: { client: QueryClient }): Promise<SessionResponse> {
+  const before = client.getQueryData<SessionResponse>(sessionKey);
   const session = await getJson('/api/auth/session', sessionResponse);
-  // Before anything of the new stage renders: a reload later could lose backup codes that show only once.
-  if (session.authenticated && followAccount(session.user.locale)) {
+  // Only when an account appears, never on a refresh in an open tab: that would drop unsaved input, or backup
+  // codes and passwords that show only once.
+  const appeared = session.authenticated && !(before?.authenticated && before.user.id === session.user.id);
+  if (appeared && followAccount(session.user.locale)) {
     window.location.reload();
     return new Promise(() => undefined);
   }
