@@ -14,6 +14,13 @@ export default defineWebPlugin({
       component: () => import('./widgets/guests.tsx'),
     },
   },
+  pages: [
+    {
+      path: 'tasks',
+      title: { de: 'Aufgaben', en: 'Tasks' },
+      component: () => import('./pages/tasks.tsx'),
+    },
+  ],
   // The certificate is pinned by the core (`tofu` target): no trustCertificate hook needed.
   onboarding: { configForm: () => import('./config-form.tsx') },
 });

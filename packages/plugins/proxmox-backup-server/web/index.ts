@@ -14,6 +14,13 @@ export default defineWebPlugin({
       component: () => import('./widgets/datastores.tsx'),
     },
   },
+  pages: [
+    {
+      path: 'jobs',
+      title: { de: 'Jobs und Aufgaben', en: 'Jobs and tasks' },
+      component: () => import('./pages/jobs.tsx'),
+    },
+  ],
   // The certificate is pinned by the core (`tofu` target): no trustCertificate hook needed.
   onboarding: { configForm: () => import('./config-form.tsx') },
 });

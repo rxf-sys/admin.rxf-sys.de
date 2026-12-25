@@ -16,14 +16,15 @@ const base: Config = {
 type Answer = { status: number; data?: unknown; body?: string } | PluginHttpError;
 
 function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
-  const seen: { path: string; auth: string | undefined }[] = [];
+  const seen: { path: string; query: string; auth: string | undefined }[] = [];
   const unexpected = async (): Promise<never> => {
     throw new Error('unexpected');
   };
   const http: HttpClient = {
     async request(_method, url, init) {
-      const path = new URL(url).pathname.replace('/api2/json', '');
-      seen.push({ path, auth: init?.headers?.authorization });
+      const { pathname, search } = new URL(url);
+      const path = pathname.replace('/api2/json', '');
+      seen.push({ path, query: search, auth: init?.headers?.authorization });
       const answer = answers[path];
       if (!answer) throw new Error(`no answer for ${path}`);
       if (answer instanceof PluginHttpError) throw answer;
@@ -103,6 +104,7 @@ describe('proxmox-backup-server test()', () => {
       { id: 'version', status: 'ok', message: 'PBS 4.1.0' },
       { id: 'datastores', status: 'ok' },
       { id: 'host', status: 'ok' },
+      { id: 'tasks', status: 'missing', code: 'PERM_TASKS', message: 'Audit on /system/tasks' },
       { id: 'read-only', status: 'excessive', code: 'TOKEN_TOO_POWERFUL', message: 'Datastore.Read' },
     ]);
     expect(seen[0]?.auth).toBe('PBSAPIToken=rxf-dashboard@pbs!monitor:s3cret');
@@ -118,6 +120,7 @@ describe('proxmox-backup-server test()', () => {
       ['version', 'unsupported', 'VERSION_UNSUPPORTED'],
       ['datastores', 'missing', 'PERM_DATASTORE'],
       ['host', 'missing', 'PERM_HOST'],
+      ['tasks', 'ok', undefined],
     ]);
     const none = await plugin.test(ctx({ '/version': ok({ version: '4.0' }), '/access/permissions': ok({}) }).context);
     expect(none.capabilities.at(-1)).toMatchObject({ code: 'NO_ACL' });
@@ -236,5 +239,152 @@ describe('proxmox-backup-server collectors', () => {
     await expect(
       collector('datastores').run(ctx({ '/status/datastore-usage': { status: 403 } }).context),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+
+describe('proxmox-backup-server jobs', () => {
+  const at = (hours: number) => (NOW + hours * HOUR) / 1000;
+  const run = (verify: unknown[], prune: unknown[] = [], gc: unknown[] = []) =>
+    collector('jobs').run(ctx({ '/admin/verify': ok(verify), '/admin/prune': ok(prune), '/admin/gc': ok(gc) }).context);
+
+  it('reports the last run of verify, prune and garbage collection', async () => {
+    const result = await run(
+      [
+        {
+          id: 'v-1',
+          store: 'main',
+          comment: 'weekly',
+          schedule: 'sat 03:00',
+          'next-run': at(48),
+          'last-run-state': 'OK',
+          'last-run-endtime': at(-120),
+          'last-run-upid': 'UPID:x',
+        },
+        {
+          id: 'v-2',
+          store: 'offsite',
+          'last-run-state': 'verification failed\n- please check the log',
+          'last-run-endtime': at(-3),
+        },
+      ],
+      [
+        { id: 'p-1', store: 'main', schedule: 'daily', 'last-run-state': 'mount failed', 'last-run-endtime': at(-5) },
+        { id: 'p-2', store: 'main', schedule: 'daily', disable: true, 'last-run-state': 'mount failed' },
+      ],
+      [
+        {
+          store: 'main',
+          upid: 'UPID:y',
+          'last-run-state': 'WARNINGS: 2',
+          'last-run-endtime': at(-6),
+          'removed-bytes': 5,
+          'pending-bytes': 7,
+          'disk-bytes': 100,
+          'index-data-bytes': 842,
+        },
+        { store: 'offsite', upid: null, 'disk-bytes': 0, 'index-data-bytes': 0 },
+      ],
+    );
+    expect(result.entities.map((e) => [e.kind, e.externalId, e.name, e.status, e.statusReason])).toEqual([
+      ['Backup', 'job/verify/v-1', 'Verify main (weekly)', 'ok', undefined],
+      ['Backup', 'job/verify/v-2', 'Verify offsite', 'crit', 'JOB_FAILED'],
+      ['Backup', 'job/prune/p-1', 'Prune main', 'warn', 'JOB_FAILED'],
+      ['Backup', 'job/prune/p-2', 'Prune main', 'ok', undefined],
+      ['Backup', 'job/gc/main', 'GC main', 'warn', 'JOB_WARNINGS'],
+      ['Backup', 'job/gc/offsite', 'GC offsite', 'ok', undefined],
+    ]);
+    const attrs = result.entities.map((e) => e.attrs);
+    expect(attrs[0]).toMatchObject({ state: 'ok', message: null, nextRun: NOW + 48 * HOUR, lastRun: NOW - 120 * HOUR });
+    expect(attrs[1]).toMatchObject({ state: 'failed', message: 'verification failed - please check the log' });
+    expect(attrs[3]).toMatchObject({ state: 'disabled', message: null, nextRun: null });
+    expect(attrs[4]).toMatchObject({ removedBytes: 5, pendingBytes: 7, dedupFactor: 8.4 });
+    expect(attrs[5]).toMatchObject({ state: 'never', dedupFactor: null });
+  });
+
+  it('leaves the state open while a job runs and warns when a run ended without a result', async () => {
+    const result = await run(
+      [{ id: 'v-1', store: 'main', 'last-run-upid': 'UPID:x' }],
+      [{ id: 'p-1', store: 'main', 'last-run-state': 'unknown' }],
+      [{ store: 'main', upid: 'UPID:y' }],
+    );
+    expect(result.entities.map((e) => [e.status, e.statusReason])).toEqual([
+      ['unknown', 'JOB_RUNNING'],
+      ['warn', 'JOB_NO_RESULT'],
+      ['unknown', 'JOB_RUNNING'],
+    ]);
+  });
+
+  it('does without a list an older server does not have, but not without an answer', async () => {
+    const answers = { '/admin/verify': ok([]), '/admin/prune': ok([]) };
+    const old = await collector('jobs').run(ctx({ ...answers, '/admin/gc': { status: 404 } }).context);
+    expect(old.entities).toEqual([]);
+    for (const [answer, code] of [
+      [{ status: 500 }, 'HTTP_STATUS'],
+      [ok('x'), 'INVALID_RESPONSE'],
+    ] as const) {
+      const failing = collector('jobs').run(ctx({ ...answers, '/admin/gc': answer }).context);
+      await expect(failing).rejects.toMatchObject({ code });
+    }
+  });
+});
+
+describe('proxmox-backup-server failed tasks', () => {
+  const audit = ok({ '/system/tasks': { 'Sys.Audit': false } });
+  const task = (hoursAgo: number, status: string | undefined, id: string | null = 'main:vm/101') => ({
+    upid: 'UPID:x',
+    user: 'root@pam',
+    worker_type: 'backup',
+    worker_id: id,
+    starttime: (NOW - hoursAgo * HOUR) / 1000 - 60,
+    ...(status === undefined ? {} : { status, endtime: (NOW - hoursAgo * HOUR) / 1000 }),
+  });
+
+  it('lists them newest first, without running ones and without who started them', async () => {
+    const { context, seen } = ctx({
+      '/access/permissions': audit,
+      '/nodes/localhost/tasks': ok([
+        task(0, undefined),
+        task(9, 'unknown', null),
+        task(2, `connection\u0000error: ${'x'.repeat(300)}`),
+        task(30, 'WARNINGS: 1'),
+      ]),
+    });
+    const result = await collector('tasks').run(context);
+    expect(result.entities).toHaveLength(1);
+    const [entity] = result.entities;
+    expect(entity).toMatchObject({ kind: 'Service', externalId: 'tasks', status: 'ok' });
+    expect(entity?.attrs).toMatchObject({ days: 7, complete: true, more: false });
+    const failed = entity?.attrs?.failed as { id: string; result: string; message: string | null }[];
+    expect(failed.map((f) => [f.id, f.result])).toEqual([
+      ['main:vm/101', 'failed'],
+      [null, 'unknown'],
+      ['main:vm/101', 'warning'],
+    ]);
+    expect(failed[0]?.message).toMatch(/^connection error: x+$/);
+    expect(failed[0]?.message).toHaveLength(160);
+    expect(JSON.stringify(entity)).not.toContain('root@pam');
+    expect(seen.map((s) => s.path + s.query)).toEqual([
+      '/access/permissions?path=/system/tasks',
+      `/nodes/localhost/tasks?errors=true&since=${NOW / 1000 - 7 * 86_400}&limit=50`,
+    ]);
+  });
+
+  it('says when the token cannot see all of them, and when there are more', async () => {
+    const limited = await collector('tasks').run(
+      ctx({ '/access/permissions': ok({}), '/nodes/localhost/tasks': ok([]) }).context,
+    );
+    expect(limited.entities[0]?.attrs).toMatchObject({ complete: false, failed: [] });
+    const many = await collector('tasks').run(
+      ctx({
+        '/access/permissions': audit,
+        '/nodes/localhost/tasks': ok(Array.from({ length: 40 }, (_, i) => task(i, 'a"'.repeat(200), 'a"'.repeat(200)))),
+      }).context,
+    );
+    expect(many.entities[0]?.attrs).toMatchObject({ more: true });
+    // The core refuses attributes above 16 KB, and then the whole run.
+    expect(JSON.stringify(many.entities[0]?.attrs).length).toBeLessThan(16 * 1024);
+    await expect(
+      collector('tasks').run(ctx({ '/access/permissions': audit, '/nodes/localhost/tasks': ok('x') }).context),
+    ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 });

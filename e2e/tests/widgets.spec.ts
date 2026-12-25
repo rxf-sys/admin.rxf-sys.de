@@ -60,6 +60,12 @@ async function serveBoards(page: Page): Promise<string[]> {
   return unknown;
 }
 
+/** Nothing may stick out sideways (WCAG 1.4.10). */
+async function expectToFit(page: Page) {
+  const width = page.viewportSize()?.width ?? 0;
+  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+}
+
 test('every widget shows its data, is accessible and fits the screen', async ({ page }, testInfo) => {
   // A new plugin has to come with fixtures; channels have no widgets.
   const withWidgets = readdirSync(PLUGINS).filter(
@@ -84,10 +90,33 @@ test('every widget shows its data, is accessible and fits the screen', async ({ 
     await expect(frame.getByText(/Wird geladen|konnten? nicht geladen werden/)).toHaveCount(0);
   }
 
-  // Nothing may stick out sideways (WCAG 1.4.10).
-  const width = page.viewportSize()?.width ?? 0;
-  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+  await expectToFit(page);
   await expectAccessible(page);
   await shoot(page, 'widgets', testInfo);
   expect(unknown).toEqual([]);
 });
+
+for (const { instance, pages } of boards) {
+  const titles = Object.keys(pages);
+  if (titles.length === 0) continue;
+  test(`the pages of ${instance.name} show their data, are accessible and fit the screen`, async ({
+    page,
+  }, testInfo) => {
+    const unknown = await serveBoards(page);
+    await page.goto(`/`);
+    const frame = page.getByRole('region', { name: instance.name, exact: true });
+    await frame.scrollIntoViewIfNeeded();
+    // A new page has to come with expectations.
+    const nav = page.getByRole('navigation', { name: `Seiten von ${instance.name}` });
+    await expect(nav.getByRole('link')).toHaveText(titles);
+    for (const [index, [title, texts]] of Object.entries(pages).entries()) {
+      await nav.getByRole('link', { name: title, exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+      for (const text of texts) await expect(page.getByText(text).first()).toBeVisible();
+      await expectToFit(page);
+      await expectAccessible(page);
+      await shoot(page, `page-${instance.pluginId}-${index + 1}`, testInfo);
+    }
+    expect(unknown).toEqual([]);
+  });
+}

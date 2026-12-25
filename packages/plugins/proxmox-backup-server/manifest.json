@@ -18,8 +18,8 @@
     {
       "id": "backup",
       "name": {
-        "de": "Backup lange überfällig",
-        "en": "Backup long overdue"
+        "de": "Backup lange überfällig oder Verify fehlgeschlagen",
+        "en": "Backup long overdue or verification failed"
       },
       "severity": "crit",
       "forSeconds": 0,
@@ -31,8 +31,8 @@
     {
       "id": "backup-warning",
       "name": {
-        "de": "Backup überfällig oder fehlt",
-        "en": "Backup overdue or missing"
+        "de": "Backup überfällig oder Job mit Fehler",
+        "en": "Backup overdue or job with an error"
       },
       "severity": "warn",
       "forSeconds": 0,

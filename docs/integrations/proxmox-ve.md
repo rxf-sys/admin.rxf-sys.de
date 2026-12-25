@@ -291,7 +291,7 @@ Herunterfahren, Neustart, Hart-Stopp (`high`, nur Admin). Eine Snapshot-Aktion g
 - **Tests:** anonymisierte Antworten im Format der PVE-API (`server/fixtures`), darunter ein Knoten
   offline, geteilter Speicher, eine Vorlage, ein pausierter Gast, RAM über dem Limit sowie
   401/403/596-Antworten. Aufzeichnungen vom echten Knoten können sie später ersetzen.
-- **Offen:** RRD-Diagramme, Gast-IPs, Tasks, Backup-Lücken, HA-Status und SMART folgen mit den
+- **Offen:** RRD-Diagramme, Gast-IPs, Backup-Lücken, HA-Status und SMART folgen mit den
   Detailseiten (Phase 6).
 
 ## Umsetzung in Phase 5.3b (17.12.2026)
@@ -326,4 +326,18 @@ Herunterfahren, Neustart, Hart-Stopp (`high`, nur Admin). Eine Snapshot-Aktion g
 - **Speicher voll oder gestört** (kritisch, 5 min) und **Speicher fast voll** (Warnung, 5 min), nach dem Status der Entität (85 % / 95 %).
 - **CPU dauerhaft ausgelastet** (Warnung): `pve.cpu_pct` über 90 für 15 min, Knoten und Gäste. RAM ist nicht dabei: Der Seitencache von Gästen zählt als belegt, die Regel würde ständig melden.
 - Knoten offline meldet die Kernregel „Ausfall“.
-- **Nicht umgesetzt**, weil das Plugin die Daten noch nicht abfragt: Quorum, HA, Tasks, Gäste ohne Backup-Job, Snapshots, SMART. „Unerwartet gestoppt“ fehlt ebenfalls.
+- **Nicht umgesetzt**, weil das Plugin die Daten noch nicht abfragt: Quorum, HA, Gäste ohne Backup-Job, Snapshots, SMART. „Unerwartet gestoppt“ fehlt ebenfalls.
+
+## Detailseite in Schritt D4 (25.12.2026)
+
+Seite „Aufgaben“: fehlgeschlagene Tasks der letzten 7 Tage, nur lesend. Felder und Rechte sind am Quelltext von PVE geprüft
+(`PVE/API2/Tasks.pm`, `PVE/UPID.pm`), nicht an einem echten Knoten.
+
+- **Collector `tasks`** (1 min / 15 min): Knoten aus `/cluster/resources?type=node`, dann je Knoten
+  `/nodes/<node>/tasks?errors=1`. `/cluster/tasks` kennt nur die letzten Tasks und reicht dafür nicht.
+- **Rechte:** `Sys.Audit` auf `/nodes`, das der Verbindungstest schon verlangt. Es ist kein neues Recht nötig.
+- **Entität:** `Service` `tasks`, immer `ok`, mit den neuesten 25 in `attrs.failed`. Knoten, die offline sind oder nicht
+  antworten, stehen in `attrs.skipped`, und die Seite nennt sie.
+- **Datenschutz:** Wer einen Task gestartet hat, wird nicht gespeichert. Die Fehlermeldung (eine Zeile, gekürzt) sieht jede
+  Rolle.
+- **Offen:** Alarm für fehlgeschlagene `vzdump`-Tasks, Task-Log, Gäste ohne Backup-Job.

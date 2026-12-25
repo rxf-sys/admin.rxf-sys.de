@@ -9,4 +9,17 @@ export const recording: readonly RecordingRule[] = [
     path: '/api2/json/nodes/localhost/status',
     answer: { data: { memory: {}, root: {}, swap: {} } },
   },
+  { method: 'GET', path: '/api2/json/admin/verify', answer: { data: [{ 'last-run-state': 'result' }] } },
+  { method: 'GET', path: '/api2/json/admin/prune', answer: { data: [{ 'last-run-state': 'result' }] } },
+  {
+    method: 'GET',
+    path: '/api2/json/admin/gc',
+    answer: { data: [{ 'last-run-state': 'result', 'cache-stats': {} }] },
+  },
+  { method: 'GET', path: '/api2/json/access/permissions', answer: { data: { '/system/tasks': {} } } },
+  {
+    method: 'GET',
+    path: '/api2/json/nodes/localhost/tasks',
+    answer: { data: [{ worker_type: 'keep', status: 'result' }] },
+  },
 ];

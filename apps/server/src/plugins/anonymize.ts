@@ -55,10 +55,14 @@ export function identifying(value: string): boolean {
   return IDENTIFYING.some((pattern) => pattern.test(value));
 }
 
+/** How PVE and PBS say that a task ended without an error of its own; anything else is a message. */
+const TASK_RESULT = /^(?:OK|unknown|unexpected status|WARNINGS: \d{1,6})$/;
+
 /** What a shape lets through, or null. `keep` has a second lock: nothing long and nothing identifying. */
 function released(value: string, shape: RecordingShape | undefined): string | null {
   if (shape === 'keep') return value.length <= MAX_KEPT && !identifying(value) ? value : null;
   if (shape === 'number') return /^\d{1,6}$/.test(value) ? value : null;
+  if (shape === 'result') return TASK_RESULT.test(value) ? value : null;
   const day = shape === 'day' ? INSTANT.exec(value)?.[1] : undefined;
   return day ? `${day}T00:00:00Z` : null;
 }

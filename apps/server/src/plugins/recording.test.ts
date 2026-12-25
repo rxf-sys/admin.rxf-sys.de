@@ -161,6 +161,22 @@ const cases: Record<
           ],
         },
       },
+      'GET /api2/json/nodes/geheim/tasks': {
+        body: {
+          data: [
+            {
+              upid: 'UPID:geheim:0001:0002:69000000:vzdump:101:geheim@pam:',
+              node: 'geheim',
+              user: 'geheim@pam',
+              type: 'vzdump',
+              id: '101',
+              starttime: 1,
+              endtime: NOW / 1000 - 60,
+              status: 'mount /geheim failed',
+            },
+          ],
+        },
+      },
     },
   },
   'proxmox-backup-server': {
@@ -192,6 +208,48 @@ const cases: Record<
       'GET /api2/json/admin/datastore/geheim2/groups': { body: { data: [] } },
       'GET /api2/json/nodes/localhost/status': {
         body: { data: { cpu: 0.2, memory: { total: 4, used: 1 }, uptime: 5, info: { fingerprint: 'geheim' } } },
+      },
+      'GET /api2/json/admin/verify': {
+        body: {
+          data: [
+            { id: 'v-geheim', store: 'geheim', comment: 'geheim', schedule: 'daily', 'last-run-state': 'OK' },
+            { id: 'v-geheim2', store: 'geheim2', ns: 'geheim', 'last-run-state': 'mount /geheim failed' },
+          ],
+        },
+      },
+      'GET /api2/json/admin/prune': {
+        body: { data: [{ id: 'p-geheim', store: 'geheim', 'keep-last': 3, 'last-run-state': 'WARNINGS: 2' }] },
+      },
+      'GET /api2/json/admin/gc': {
+        body: {
+          data: [
+            {
+              store: 'geheim',
+              upid: 'UPID:geheim:geheim@pam:',
+              'disk-bytes': 10,
+              'index-data-bytes': 20,
+              'last-run-state': 'unknown',
+              'cache-stats': { hits: 1, misses: 2 },
+            },
+          ],
+        },
+      },
+      'GET /api2/json/access/permissions': { body: { data: { '/system/tasks': { 'Sys.Audit': true } } } },
+      'GET /api2/json/nodes/localhost/tasks': {
+        body: {
+          data: [
+            {
+              upid: 'UPID:geheim:geheim@pbs!geheim:',
+              node: 'localhost',
+              user: 'geheim@pbs!geheim',
+              worker_type: 'backup',
+              worker_id: 'geheim:vm/101',
+              starttime: 1,
+              endtime: NOW / 1000 - 60,
+              status: 'mount /geheim failed',
+            },
+          ],
+        },
       },
     },
   },
@@ -386,6 +444,9 @@ const cases: Record<
   },
 };
 
+/** Two collectors of these start from the same list. */
+const ASKED_TWICE = ['proxmox-ve', 'proxmox-backup-server'];
+
 describe('recordings of the real plugins', () => {
   for (const [id, { config, replayConfig, samples }] of Object.entries(cases)) {
     it(`${id}: nothing personal is left, and the replay behaves like the device`, async () => {
@@ -396,7 +457,7 @@ describe('recordings of the real plugins', () => {
       const recorded = await recordCollectors(rules, collectors, context(config, device(samples)));
 
       expect(recorded.collectors).toEqual(collectors.map((collector) => ({ id: collector.id, ok: true })));
-      expect(recorded.exchanges).toHaveLength(Object.keys(samples).length + (id === 'proxmox-backup-server' ? 1 : 0));
+      expect(recorded.exchanges).toHaveLength(Object.keys(samples).length + (ASKED_TWICE.includes(id) ? 1 : 0));
       const text = JSON.stringify(recorded).toLowerCase();
       for (const value of PERSONAL) expect(text).not.toContain(value.toLowerCase());
 

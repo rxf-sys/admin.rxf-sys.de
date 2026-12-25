@@ -239,7 +239,8 @@ recording: [
   Format. Zahlen, Ja/Nein und `null` bleiben (Owner-Entscheidung 24.12.2026).
 - **`keep`** gibt den Text an genau dieser Stelle frei: nur für Zustände, Typen und Versionen, nie für Namen, Orte
   oder freie Texte. Enthält er eine Adresse, eine ID, einen Hostnamen oder `@`, oder ist er länger als 100 Zeichen,
-  ersetzt der Kern ihn trotzdem. `number` lässt Ziffern in Textform stehen, `day` einen Zeitpunkt, auf den Tag gerundet.
+  ersetzt der Kern ihn trotzdem. `number` lässt Ziffern in Textform stehen, `day` einen Zeitpunkt, auf den Tag gerundet,
+  `result` das Ergebnis eines Proxmox-Tasks (`OK`, `WARNINGS: 2`), aber keine Fehlermeldung.
 - **Fehlerantworten** (nicht 2xx): Dort bleibt kein Text, die Schlüssel folgen derselben Form.
 - **Schlüssel** eines beschriebenen Objekts bleiben, auch unbekannte. Mit `'*'` ist es eine Map mit freien Schlüsseln
   (Labels, Netzwerke): Dort bleiben nur die aufgeführten. In nicht beschriebenen Objekten wird jeder Schlüssel ersetzt.

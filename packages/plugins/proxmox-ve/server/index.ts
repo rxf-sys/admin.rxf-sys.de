@@ -4,6 +4,7 @@ import { PveError, permissions, pveGet, version } from './api.ts';
 import { collectResources } from './collect.ts';
 import { config, originOfConfig } from './config.ts';
 import { recording } from './recording.ts';
+import { collectTasks } from './tasks.ts';
 
 /** What the read-only token needs per area (PVEAuditor, docs/integrations/proxmox-ve.md). */
 const AREAS = [
@@ -40,6 +41,7 @@ export default defineServerPlugin({
       { method: 'GET', path: '/api2/json/version' },
       { method: 'GET', path: '/api2/json/access/permissions' },
       { method: 'GET', path: '/api2/json/cluster/resources' },
+      { method: 'GET', path: '/api2/json/nodes/*/tasks' },
     ],
   },
   recording,
@@ -119,5 +121,6 @@ export default defineServerPlugin({
       timeoutMs: 15_000,
       run: collectResources,
     },
+    { id: 'tasks', interval: { activeMs: 60_000, backgroundMs: 900_000 }, timeoutMs: 30_000, run: collectTasks },
   ],
 });

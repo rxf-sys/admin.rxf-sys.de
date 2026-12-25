@@ -2,6 +2,7 @@ import { type Capability, defineServerPlugin, PluginHttpError, type TlsInfo } fr
 import { PbsError, pbsGet, permissions, version } from './api.ts';
 import { collectDatastores, collectGroups, collectHost } from './collect.ts';
 import { config, originOfConfig } from './config.ts';
+import { collectJobs, collectTasks, seesAllTasks } from './jobs.ts';
 import { recording } from './recording.ts';
 
 /**
@@ -40,11 +41,15 @@ export default defineServerPlugin({
       { method: 'GET', path: '/api2/json/status/datastore-usage' },
       { method: 'GET', path: '/api2/json/admin/datastore/*/groups' },
       { method: 'GET', path: '/api2/json/nodes/localhost/status' },
+      { method: 'GET', path: '/api2/json/admin/verify' },
+      { method: 'GET', path: '/api2/json/admin/prune' },
+      { method: 'GET', path: '/api2/json/admin/gc' },
+      { method: 'GET', path: '/api2/json/nodes/localhost/tasks' },
     ],
   },
   recording,
 
-  /** Version, then the token's rights: datastores are required, the host status is optional. */
+  /** Version, then the token's rights: datastores are required, the host status and the tasks are optional. */
   async test(ctx) {
     const capabilities: Capability[] = [];
     const tls: TlsInfo[] = [];
@@ -71,6 +76,11 @@ export default defineServerPlugin({
           hasAny(map, '/system/status', 'Sys.Audit')
             ? { id: 'host', status: 'ok' }
             : { id: 'host', status: 'missing', code: 'PERM_HOST', message: 'Audit on /system/status' },
+        );
+        capabilities.push(
+          (await seesAllTasks(ctx))
+            ? { id: 'tasks', status: 'ok' }
+            : { id: 'tasks', status: 'missing', code: 'PERM_TASKS', message: 'Audit on /system/tasks' },
         );
         const extra = Object.values(map).flatMap((privs) => Object.keys(privs).filter((p) => WRITE_PRIVILEGES.test(p)));
         if (extra.length > 0) {
@@ -113,5 +123,14 @@ export default defineServerPlugin({
     },
     { id: 'groups', interval: { activeMs: 120_000, backgroundMs: 900_000 }, timeoutMs: 30_000, run: collectGroups },
     { id: 'host', interval: { activeMs: 30_000, backgroundMs: 300_000 }, timeoutMs: 10_000, run: collectHost },
+    {
+      id: 'jobs',
+      interval: { activeMs: 300_000, backgroundMs: 1_800_000 },
+      timeoutMs: 30_000,
+      // The lists are complete, so a job that is gone was removed.
+      onMissing: 'delete',
+      run: collectJobs,
+    },
+    { id: 'tasks', interval: { activeMs: 120_000, backgroundMs: 900_000 }, timeoutMs: 15_000, run: collectTasks },
   ],
 });

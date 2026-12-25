@@ -17,9 +17,12 @@ export interface Board {
   actions: ActionSummary[];
   /** Every widget of the plugin by its title, with texts that only appear once its data arrived. */
   widgets: Record<string, string[]>;
+  /** Every page with a title, by that title. */
+  pages: Record<string, string[]>;
 }
 
 const GB = 1024 ** 3;
+const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 24, 12);
 const LONG = 'paperless-ngx-documents-and-scans-production';
 let lastId = 0;
@@ -33,6 +36,7 @@ function board(
   rows: Row[],
   actions: ActionSummary[],
   widgets: Board['widgets'],
+  pages: Board['pages'] = {},
 ): Board {
   lastId += 1;
   const instanceId = `00000000-0000-4000-8000-${String(lastId).padStart(12, '0')}`;
@@ -65,7 +69,7 @@ function board(
       updatedAt: NOW,
     };
   });
-  return { instance, entities, actions, widgets };
+  return { instance, entities, actions, widgets, pages };
 }
 
 const action = (
@@ -140,6 +144,31 @@ const proxmoxVe = board(
       { type: 'lxc', vmid: 301, state: 'unknown', cpuPct: null, memUsed: null, memTotal: 8 * GB },
       'NODE_OFFLINE',
     ],
+    [
+      'Service',
+      'Tasks',
+      'ok',
+      {
+        externalId: 'tasks',
+        days: 7,
+        nodes: 3,
+        skipped: ['pve3'],
+        more: true,
+        failed: [
+          { node: 'pve1', type: 'vzdump', id: '101', endedAt: NOW - 9 * HOUR, result: 'failed', message: 'job errors' },
+          {
+            node: 'pve2',
+            type: 'vzstart',
+            id: '102',
+            endedAt: NOW - 30 * HOUR,
+            result: 'failed',
+            message: `mount: /mnt/${LONG}/${LONG}: special device does not exist`,
+          },
+          { node: 'pve1', type: 'vzdump', id: null, endedAt: NOW - 33 * HOUR, result: 'warning', message: null },
+          { node: 'pve1', type: 'aptupdate', id: null, endedAt: NOW - 50 * HOUR, result: 'unknown', message: null },
+        ],
+      },
+    ],
   ],
   [
     action('guest.start', 'Starten', 'low', 'Guest'),
@@ -151,6 +180,7 @@ const proxmoxVe = board(
     'Knoten und Speicher': ['2 von 3 Knoten online', 'Hohe Last', 'Offline', 'Nicht verfügbar'],
     'VMs und Container': ['2 von 5 Gästen laufen', 'Gestoppt', 'Pausiert', 'Herunterfahren'],
   },
+  { Aufgaben: ['Nicht erreichbar: pve3', `Sicherung · ${LONG} (101)`, 'job errors', 'Mit Warnungen', 'Ohne Ergebnis'] },
 );
 
 const backupServer = board(
@@ -179,11 +209,94 @@ const backupServer = board(
     ],
     ['StoragePool', 'archive', 'crit', { used: 950 * GB, total: 1000 * GB, fullAt: null }, 'DATASTORE_FULL'],
     ['StoragePool', 'usb', 'crit', { used: null, total: null, fullAt: null }, 'DATASTORE_ERROR'],
+    [
+      'Backup',
+      'Verify main (weekly)',
+      'ok',
+      {
+        job: 'verify',
+        store: 'main',
+        comment: 'weekly',
+        state: 'ok',
+        schedule: 'sat 03:00',
+        lastRun: NOW - 120 * HOUR,
+        nextRun: NOW + 48 * HOUR,
+      },
+    ],
+    [
+      'Backup',
+      'Verify offsite',
+      'crit',
+      {
+        job: 'verify',
+        store: 'offsite',
+        state: 'failed',
+        message: 'verification failed - please check the log for details',
+        lastRun: NOW - 3 * HOUR,
+      },
+      'JOB_FAILED',
+    ],
+    [
+      'Backup',
+      'Prune main',
+      'unknown',
+      { job: 'prune', store: 'main', state: 'running', schedule: 'daily', nextRun: NOW + 12 * HOUR },
+      'JOB_RUNNING',
+    ],
+    ['Backup', 'Prune usb', 'ok', { job: 'prune', store: 'usb', state: 'disabled', schedule: 'daily' }],
+    [
+      'Backup',
+      'GC main',
+      'ok',
+      {
+        job: 'gc',
+        store: 'main',
+        state: 'ok',
+        schedule: 'daily',
+        lastRun: NOW - 12 * HOUR,
+        nextRun: NOW + 12 * HOUR,
+        removedBytes: 12 * GB,
+        pendingBytes: 3 * GB,
+        dedupFactor: 8.4,
+      },
+    ],
+    ['Backup', 'GC usb', 'ok', { job: 'gc', store: 'usb', state: 'never', removedBytes: 0, pendingBytes: 0 }],
+    [
+      'Service',
+      'Tasks',
+      'ok',
+      {
+        externalId: 'tasks',
+        days: 7,
+        complete: false,
+        more: false,
+        failed: [
+          {
+            type: 'backup',
+            id: 'main:ct/102',
+            endedAt: NOW - 200 * HOUR,
+            result: 'failed',
+            message: 'connection error: Connection reset by peer (os error 104)',
+          },
+        ],
+      },
+    ],
   ],
   [],
   {
     Sicherungen: ['3 von 4 Sicherungen überfällig', 'vor 8 Tagen', 'nie gesichert'],
     'Backup-Server und Datastores': ['Hohe Last', 'voll etwa am 12.01.2027', 'Fehler'],
+  },
+  {
+    'Jobs und Aufgaben': [
+      'main · weekly',
+      'verification failed',
+      'Läuft',
+      'Abgeschaltet',
+      'Deduplizierung 8,4-fach',
+      'Das Token sieht nicht alle Aufgaben',
+      'Sicherung · main:ct/102',
+    ],
   },
 );
 
