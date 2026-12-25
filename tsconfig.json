@@ -35,6 +35,9 @@
       "path": "packages/plugins/tailscale"
     },
     {
+      "path": "packages/plugins/fritzbox"
+    },
+    {
       "path": "apps/server"
     }
   ]

@@ -104,6 +104,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'dashboard.failing': 'Requests are failing',
   'dashboard.breakerOpen': 'Requests suspended, a new attempt follows automatically',
   'dashboard.certificateChanged': 'Certificate changed, requests stopped',
+  'dashboard.credentialsRejected': 'Sign-in refused, requests stopped. Please check the credentials.',
   'trust.open': 'Review certificate',
   'trust.title': 'Review the certificate of {name}',
   'trust.intro':
@@ -311,6 +312,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'alerts.rule.core/failing': 'Requests are failing',
   'alerts.rule.core/stopped': 'Integration does not start',
   'alerts.rule.core/certificate-changed': 'Certificate has changed',
+  'alerts.rule.core/credentials-rejected': 'Sign-in refused',
   'alerts.rule.core/insecure': 'Access allows too much',
   'alerts.expires': 'Days until expiry: {days}',
   'alerts.expired': 'Expired',
@@ -371,6 +373,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'rules.problem.failing': 'For example because the device cannot be reached',
   'rules.problem.stopped': 'The stored configuration is invalid or incomplete',
   'rules.problem.certificate-changed': 'The integration rests until an admin trusts the new certificate',
+  'rules.problem.credentials-rejected': 'The integration rests until an admin corrects the credentials',
   'rules.problem.insecure': 'The integration does not use it until its rights are reduced',
   'rules.metric': 'Measurement',
   'rules.noMetrics': 'No measurements yet. Set up an integration first.',

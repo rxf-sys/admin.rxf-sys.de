@@ -354,3 +354,12 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
 - **Schutz:** Der Kern filtert die Antwort durch das Schema, speichert sie nicht und schreibt je Abruf eine Zeile ins
   Audit-Log, ohne Inhalt.
 - **`PageLink`** gibt es jetzt auch in Widgets, damit eine Zeile zu ihrer Detailseite führt.
+
+## Nachtrag: Abgelehnte Zugangsdaten (Schritt C6, 26.12.2026)
+
+- **Anlass:** Die FRITZ!Box sperrt Anmeldungen nach Fehlversuchen, jeweils länger. Die Wiederholungen des Schedulers würden
+  das eigene Konto aussperren.
+- **`CredentialsRejectedError`** im SDK: Wirft ihn ein Collector, stoppt der Kern die Instanz sofort, bis ein Admin sie ändert
+  oder neu startet (`health: credentials-rejected`, dazu eine Kernregel), wie bei einem geänderten Zertifikat.
+- **Nur bei Gewissheit:** Plugins werfen ihn, wenn das Gerät eindeutig das Kennwort ablehnt, nicht bei abgelaufenen
+  Sitzungen.
