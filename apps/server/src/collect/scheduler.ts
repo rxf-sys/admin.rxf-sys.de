@@ -3,11 +3,13 @@ import {
   type Collector,
   createHttpClient,
   createNetClient,
+  createTokenCache,
   ExcessiveAccessError,
   type HttpClient,
   type NetClient,
   PluginHttpError,
   type ServerPlugin,
+  type TokenCache,
 } from '@rxf/sdk';
 import type { FastifyBaseLogger } from 'fastify';
 import { type EntityStore, InvalidSnapshotError } from '../data/entities.ts';
@@ -48,6 +50,7 @@ interface Runtime {
   secrets: Readonly<Record<string, string>>;
   http: HttpClient;
   net: NetClient;
+  tokens: TokenCache;
   controller: AbortController;
   limiter: Semaphore | null;
   collectors: CollectorState[];
@@ -187,6 +190,7 @@ export class Scheduler {
       secrets: secretValues,
       http: createHttpClient({ targets, requests: plugin.requests.collect, timeoutMs, allowBlockedAddresses }),
       net: createNetClient({ targets, timeoutMs, allowBlockedAddresses }),
+      tokens: createTokenCache(this.#deps.now),
       controller: new AbortController(),
       limiter: plugin.maxConcurrent ? new Semaphore(plugin.maxConcurrent) : null,
       collectors: collectors.map((def) => ({ def, timer: null, running: false, last: null })),
@@ -334,6 +338,7 @@ export class Scheduler {
         secrets: runtime.secrets,
         http: runtime.http,
         net: runtime.net,
+        tokens: runtime.tokens,
         log,
         now: this.#deps.now,
         signal,

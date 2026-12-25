@@ -2,6 +2,7 @@ import type { RecordingResponse } from '@rxf/contracts';
 import {
   type Collector,
   type CollectResult,
+  createTokenCache,
   type HttpClient,
   type HttpResponse,
   matchesRule,
@@ -37,6 +38,7 @@ function context(config: Record<string, unknown>, request: HttpClient['request']
     net,
     log: { info() {}, warn() {}, error() {} },
     now: () => NOW,
+    tokens: createTokenCache(() => NOW),
     signal: new AbortController().signal,
   };
 }
@@ -90,7 +92,22 @@ const cf = (result: unknown): Sample => ({
 });
 
 /** Everything personal in the samples contains one of these. */
-const PERSONAL = ['geheim', '192.168.', '74:ac:b9', '88f7af54', ACCOUNT, ZONE, '1c1c', '2c2c', 'FRA'];
+const PERSONAL = [
+  'geheim',
+  '192.168.',
+  '74:ac:b9',
+  '88f7af54',
+  ACCOUNT,
+  ZONE,
+  '1c1c',
+  '2c2c',
+  'FRA',
+  '100.64.',
+  'tail1234',
+];
+
+/** A query and a login: neither changes anything at the service. */
+const READING_POSTS = ['/client/v4/graphql', '/api/v2/oauth/token'];
 
 const cases: Record<
   string,
@@ -324,6 +341,49 @@ const cases: Record<
       ]),
     },
   },
+  tailscale: {
+    config: { clientId: 'geheimCNTRL' },
+    samples: {
+      'POST /api/v2/oauth/token': {
+        body: { access_token: 'tskey-api-geheim', token_type: 'Bearer', expires_in: 3600, scope: 'devices:core:read' },
+      },
+      'GET /api/v2/tailnet/-/devices': {
+        body: {
+          devices: [
+            {
+              addresses: ['100.64.0.7', 'fd7a:115c:a1e0::7'],
+              id: '5005',
+              nodeId: 'nGeheim1CNTRL',
+              name: 'geheim-nas.tail1234.ts.net',
+              hostname: 'geheim-nas',
+              user: 'geheim@geheim.de',
+              tags: ['tag:geheim'],
+              os: 'linux',
+              clientVersion: '1.92.3-t0123456789-gabcdef012',
+              updateAvailable: true,
+              authorized: true,
+              connectedToControl: true,
+              nodeKey: `nodekey:${ACCOUNT}${ZONE}`,
+              created: '2025-01-01T10:20:30Z',
+              expires: '2025-07-01T10:20:30Z',
+              keyExpiryDisabled: true,
+            },
+            {
+              nodeId: 'nGeheim2CNTRL',
+              name: 'geheim-phone.tail1234.ts.net',
+              os: 'iOS',
+              clientVersion: '1.92.0',
+              authorized: true,
+              connectedToControl: false,
+              lastSeen: '2026-12-20T18:30:00Z',
+              expires: '2026-12-29T10:20:30Z',
+              keyExpiryDisabled: false,
+            },
+          ],
+        },
+      },
+    },
+  },
 };
 
 describe('recordings of the real plugins', () => {
@@ -353,7 +413,7 @@ describe('recordings of the real plugins', () => {
       const plugin = await load(manifest.id);
       expect(plugin.recording !== undefined, manifest.id).toBe(manifest.id in cases);
       for (const rule of plugin.recording ?? []) {
-        expect(rule.method === 'GET' || rule.path === '/client/v4/graphql', rule.path).toBe(true);
+        expect(rule.method === 'GET' || READING_POSTS.includes(rule.path), rule.path).toBe(true);
       }
     }
   });
@@ -489,6 +549,7 @@ describe('recordCollectors', () => {
     expect(leaks({ 'to"ken': 1 }, ctx({}, { token: 'to"ken' }))).toBe(true);
     expect(leaks({ a: 'on nas.example.de' }, ctx({ host: 'nas.example.de' }))).toBe(true);
     expect(leaks({ a: `x${ACCOUNT}` }, ctx({ accountId: ACCOUNT }))).toBe(true);
+    expect(leaks({ a: 'nas.example.de' }, ctx({ watched: ['box', 'nas.example.de'] }))).toBe(true);
     // Plain words such as `system` occur in answers as well.
     expect(leaks({ a: 'system' }, ctx({ tlsMode: 'system', port: 1 }, { token: 'token-1', empty: '' }))).toBe(false);
   });

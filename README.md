@@ -8,7 +8,7 @@ raises alerts and runs a few carefully scoped actions.
 ## Features
 
 - **Integrations as plugins:** Uptime (HTTP, TCP, TLS, DNS, ping), Proxmox VE, Proxmox Backup Server, Cloudflare,
-  UniFi Network and Docker. Each is set up in the browser with a connection test that also reports missing or
+  UniFi Network, Docker and Tailscale. Each is set up in the browser with a connection test that also reports missing or
   excessive permissions. Tailscale, Home Assistant and FRITZ!Box follow.
 - **Live dashboard:** widgets update through server-sent events; history is kept for up to a year.
 - **Alerts:** rules for outages, thresholds and expiry, with templates per plugin and e-mail as the first channel.
@@ -20,7 +20,7 @@ raises alerts and runs a few carefully scoped actions.
 ```text
 Browser ─▶ Cloudflare ─▶ cloudflared (CT 110) ─▶ CT 101 :80 ─▶ web (Caddy) ─▶ server (Fastify, SQLite)
                                                                                   │
-                                            Proxmox VE, PBS, UniFi, Docker, Cloudflare, uptime targets
+                                            Proxmox VE, PBS, UniFi, Docker, Cloudflare, Tailscale, uptime targets
 ```
 
 A pnpm monorepo in TypeScript:

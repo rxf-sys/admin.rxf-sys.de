@@ -14,6 +14,7 @@
     "@rxf/plugin-cloudflare": "workspace:*",
     "@rxf/plugin-docker": "workspace:*",
     "@rxf/plugin-email": "workspace:*",
+    "@rxf/plugin-tailscale": "workspace:*",
     "@rxf/plugin-unifi-network": "workspace:*",
     "@rxf/plugin-proxmox-backup-server": "workspace:*",
     "@rxf/plugin-proxmox-ve": "workspace:*",

@@ -398,7 +398,58 @@ const uptime = board(
   },
 );
 
-export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, uptime];
+const tailnetDevice = (os: string, version: string, more: Record<string, unknown> = {}) => ({
+  os,
+  online: true,
+  lastSeenAt: null,
+  version,
+  updateAvailable: false,
+  keyDaysLeft: null,
+  external: false,
+  watched: false,
+  ...more,
+});
+
+const tailscale = board(
+  'tailscale',
+  'network',
+  'Tailscale',
+  [
+    ['Client', 'nas', 'ok', tailnetDevice('linux', '1.92.3', { watched: true })],
+    ['Client', LONG, 'ok', tailnetDevice('linux', '1.90.6', { updateAvailable: true, keyDaysLeft: 90 })],
+    [
+      'Client',
+      'backup',
+      'crit',
+      tailnetDevice('linux', '1.92.3', { online: false, lastSeenAt: NOW - 7_200_000, watched: true }),
+      'DEVICE_OFFLINE',
+    ],
+    ['Client', 'tag:server', 'crit', { missing: true, watched: true }, 'WATCHED_MISSING'],
+    ['Client', 'laptop', 'warn', tailnetDevice('windows', '1.92.3', { keyDaysLeft: 9 }), 'KEY_ENDING'],
+    ['Client', 'tablet', 'warn', tailnetDevice('iOS', '1.92.0'), 'NOT_AUTHORIZED'],
+    [
+      'Client',
+      'old-phone',
+      'ok',
+      tailnetDevice('android', '1.70.0', { online: false, lastSeenAt: Date.UTC(2026, 5, 1, 12), keyDaysLeft: -40 }),
+    ],
+    ['Client', 'hello', 'ok', tailnetDevice('linux', '', { external: true })],
+  ],
+  [],
+  {
+    'Tailnet-Geräte': [
+      '5 von 7 Geräten online',
+      'Updates verfügbar: 1',
+      'Schlüssel läuft in 9 Tagen ab',
+      'wartet auf Freigabe',
+      'Schlüssel abgelaufen',
+      'umbenannt, entfernt oder vertippt',
+      'geteilt von außen',
+    ],
+  },
+);
+
+export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, tailscale, uptime];
 
 const alert = (
   id: number,

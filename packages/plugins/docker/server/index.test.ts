@@ -1,4 +1,11 @@
-import { ExcessiveAccessError, type HttpClient, type NetClient, type PluginContext, PluginHttpError } from '@rxf/sdk';
+import {
+  createTokenCache,
+  ExcessiveAccessError,
+  type HttpClient,
+  type NetClient,
+  type PluginContext,
+  PluginHttpError,
+} from '@rxf/sdk';
 import { describe, expect, it } from 'vitest';
 import { atLeast } from './api.ts';
 import plugin from './index.ts';
@@ -40,6 +47,7 @@ function ctx(answers: Record<string, Answer>, config: Partial<Config> = {}) {
     net,
     log: { info() {}, warn() {}, error() {} },
     now: () => NOW,
+    tokens: createTokenCache(() => NOW),
     signal: new AbortController().signal,
   };
   const action = {

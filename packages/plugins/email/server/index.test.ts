@@ -4,7 +4,7 @@ import { type AddressInfo, createServer, type Server, type Socket } from 'node:n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSecureContext, getCACertificates, setDefaultCACertificates, TLSSocket } from 'node:tls';
-import { createNetClient, type HttpClient, type PluginContext } from '@rxf/sdk';
+import { createNetClient, createTokenCache, type HttpClient, type PluginContext } from '@rxf/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { EmailConfig } from './config.ts';
 import plugin from './index.ts';
@@ -132,6 +132,7 @@ function ctx(over: Partial<EmailConfig> = {}, password = PASSWORD, signal = new 
     }),
     log: { info() {}, warn() {}, error() {} },
     now: () => 0,
+    tokens: createTokenCache(() => 0),
     signal,
   };
   return { context };

@@ -223,6 +223,9 @@ importers:
       '@rxf/plugin-proxmox-ve':
         specifier: workspace:*
         version: link:../../packages/plugins/proxmox-ve
+      '@rxf/plugin-tailscale':
+        specifier: workspace:*
+        version: link:../../packages/plugins/tailscale
       '@rxf/plugin-unifi-network':
         specifier: workspace:*
         version: link:../../packages/plugins/unifi-network
@@ -284,6 +287,9 @@ importers:
       '@rxf/plugin-proxmox-ve':
         specifier: workspace:*
         version: link:../../packages/plugins/proxmox-ve
+      '@rxf/plugin-tailscale':
+        specifier: workspace:*
+        version: link:../../packages/plugins/tailscale
       '@rxf/plugin-unifi-network':
         specifier: workspace:*
         version: link:../../packages/plugins/unifi-network
@@ -488,6 +494,40 @@ importers:
         version: 19.3.1(react@19.3.1)
 
   packages/plugins/proxmox-ve:
+    dependencies:
+      '@rxf/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@rxf/i18n':
+        specifier: workspace:*
+        version: link:../../i18n
+      '@rxf/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+      '@rxf/web-sdk':
+        specifier: workspace:*
+        version: link:../../web-sdk
+      '@tanstack/react-query':
+        specifier: 5.108.7
+        version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  packages/plugins/tailscale:
     dependencies:
       '@rxf/contracts':
         specifier: workspace:*

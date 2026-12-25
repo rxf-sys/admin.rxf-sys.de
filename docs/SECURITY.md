@@ -69,7 +69,7 @@ Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 | V7 Session Management | umgesetzt | 256-Bit-Token, Hash in DB, Rotation, Timeouts, Widerruf, Re-Auth-Fenster |
 | V8 Authorization | umgesetzt | Default deny je Route, Rollen nur serverseitig, Aktionen je Instanz freischaltbar mit Mindestrolle (5.2a); Kontenverwaltung und Audit-Log nur für Admins, letzter aktiver Admin geschützt (B4, B5) |
 | V9 Self-contained Tokens | nicht anwendbar | keine JWTs |
-| V10 OAuth and OIDC | später | Tailscale-Plugin als OAuth-Client (Phase 5) |
+| V10 OAuth and OIDC | umgesetzt | nur als OAuth-Client: Tailscale mit Client Credentials, Scope `devices:core:read`; Token nur im Speicher der Instanz (`packages/sdk/src/tokens.ts`), nie in DB, Log oder Antwort |
 | V11 Cryptography | umgesetzt | AES-256-GCM (`node:crypto`), zufällige IVs, Schlüssel-ID; Rotation mit `rxf rotate-key` |
 | V12 Secure Communication | umgesetzt | TLS endet bei Cloudflare; zu Geräten TLS mit Pinning; kein globales Abschalten der Prüfung |
 | V13 Configuration | umgesetzt | Secrets nie in ENV (Produktion), Header zentral, keine Debug-Endpunkte, Images gehärtet |

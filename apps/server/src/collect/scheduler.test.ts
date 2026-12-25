@@ -262,6 +262,23 @@ describe('Scheduler', () => {
     await scheduler.stopAll();
   });
 
+  it('keeps the access token between runs and forgets it on restart', async () => {
+    const { scheduler, row } = setup();
+    const tokens: string[] = [];
+    const run: Behaviour = async (ctx) => {
+      tokens.push(await ctx.tokens.get(async () => ({ value: `token-${calls}`, expiresInMs: 3_600_000 })));
+      return snapshot();
+    };
+    behaviours = [run, run, run];
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await scheduler.restart(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tokens).toEqual(['token-1', 'token-1', 'token-3']);
+    await scheduler.stopAll();
+  });
+
   it('does not start an instance that was paused, removed or started while the plugin was loading', async () => {
     const { scheduler, row } = setup();
     const starting = scheduler.start(row);

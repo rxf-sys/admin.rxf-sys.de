@@ -134,6 +134,25 @@ export default defineServerPlugin({
   `ping` pingt die geprüfte, aufgelöste Adresse, nie den Namen (DNS-Rebinding). `ctx.http.inspectTls`
   liest auch Zertifikate von `tls://`-Zielen.
 
+### Zugangstoken auf Zeit (OAuth)
+
+Dienste mit Client Credentials geben ein Token auf Zeit aus. `ctx.tokens` behält es zwischen den Läufen einer Instanz.
+Referenz: `packages/plugins/tailscale`.
+
+```ts
+const token = await ctx.tokens.get(() => requestToken(ctx)); // { value, expiresInMs }
+if (res.status === 401) ctx.tokens.drop(token);              // widerrufen: beim nächsten get() ein neues
+```
+
+- Das Token bleibt im Speicher und endet mit Pausieren, Ändern oder Neustart der Instanz. Es gehört nie in `attrs`,
+  Log oder Fehlermeldungen.
+- Erneuert wird 5 min vor Ablauf. Gleichzeitige Läufe teilen sich eine Anfrage, auch wenn sie scheitert oder der Lauf
+  endet, der sie gestartet hat.
+- `test()`, Aktionen und Aufnahmen beginnen ohne Token, prüfen die Zugangsdaten also wirklich.
+- Den kleinsten Scope anfordern, auch wenn der Client mehr dürfte. Darf das Token trotzdem mehr, `ExcessiveAccessError`
+  werfen. Der Token-Endpunkt gehört in `requests.collect`
+  und in `recording`.
+
 ### Kanäle (Benachrichtigungen)
 
 Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { title, text })`. Referenz:
@@ -159,6 +178,8 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
   Zertifikate und fehlgeschlagene Läufe.
 - Lieber den Status der Entität prüfen (`outage`, mit `status: 'warn'` für Warnungen) als einen festen Grenzwert:
   So gilt die Schwelle aus der Konfiguration.
+- Der Ablaufalarm des Kerns gilt für Metriken auf `days_left` und merkt sich den letzten Wert. Kann ein Ablauf auch
+  abgeschaltet werden (Schlüssel bei Tailscale), gehört er in den Status, sonst bleibt der Alarm stehen.
 - `id` nie ändern, sonst entsteht eine zweite Regel und die Anpassungen des Admins bleiben an der alten hängen.
 - Nach Änderungen `pnpm generate:plugins` ausführen.
 - Erlaubt der Zugang mehr als nötig, wirft das Plugin `ExcessiveAccessError` (Test und jeder Lauf). Der Kern meldet
@@ -185,7 +206,8 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
 
   Entitäten, die fehlen, werden nach zwei Hintergrundintervallen `unknown`. Mit `onMissing: 'delete'`
   löscht der Kern sie sofort samt Messreihen. Das passt nur, wenn der Schnappschuss allein aus der
-  Konfiguration folgt (Uptime-Checks): Dort heißt „fehlt“, dass der Admin den Eintrag entfernt hat.
+  Konfiguration folgt (Uptime-Checks): Dort heißt „fehlt“, dass der Admin den Eintrag entfernt hat. Ebenso
+  bei vollständigen Listen eines Dienstes (Tailscale), wenn das Plugin wichtige fehlende Einträge selbst meldet.
 - **`collectors`** ist eine feste Liste oder eine Funktion der Konfiguration, zum Beispiel ein Collector je
   Intervall. Die IDs müssen stabil sein: Verschwindet ein Collector, löscht der Kern beim nächsten Start
   der Instanz alle Entitäten, die ihm gehörten.

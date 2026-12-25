@@ -1,0 +1,46 @@
+{
+  "id": "tailscale",
+  "name": {
+    "de": "Tailscale",
+    "en": "Tailscale"
+  },
+  "description": {
+    "de": "Geräte in deinem Tailnet, ihre Schlüssel und Versionen.",
+    "en": "Devices in your tailnet, their keys and versions."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "waypoints",
+  "category": "network",
+  "multiInstance": true,
+  "docs": "docs/integrations/tailscale.md",
+  "alerts": [
+    {
+      "id": "device-outage",
+      "name": {
+        "de": "Wichtiges Tailscale-Gerät gestört",
+        "en": "Important Tailscale device has a problem"
+      },
+      "severity": "crit",
+      "forSeconds": 600,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Client"]
+      }
+    },
+    {
+      "id": "device-warning",
+      "name": {
+        "de": "Tailscale-Gerät prüfen",
+        "en": "Check Tailscale device"
+      },
+      "severity": "warn",
+      "forSeconds": 0,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Client"],
+        "status": "warn"
+      }
+    }
+  ]
+}

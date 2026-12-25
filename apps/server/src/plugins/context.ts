@@ -1,6 +1,7 @@
 import {
   createHttpClient,
   createNetClient,
+  createTokenCache,
   type PluginContext,
   type RequestRule,
   type ServerPlugin,
@@ -39,6 +40,7 @@ export function callContext(
       secrets: secretValues,
       http: createHttpClient({ targets, requests, timeoutMs, allowBlockedAddresses }),
       net: createNetClient({ targets, timeoutMs, allowBlockedAddresses }),
+      tokens: createTokenCache(now),
       log: log.child({ instanceId: row.id, pluginId: row.pluginId }),
       now,
       signal,
