@@ -39,6 +39,7 @@ const entity = (
 const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
   entities: async (_id, kind) => entities[kind ?? ''] ?? [],
   series: async () => [],
+  query: async () => ({}),
   points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
 });
 
@@ -46,7 +47,7 @@ function renderWidget(Widget: typeof NodesWidget, entities: Record<string, Entit
   const data = access(entities);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" />
+      <Widget instanceId="i" size="L" data={data} actions={noActions} locale="de" PageLink={() => null} />
     </QueryClientProvider>,
   );
 }
@@ -216,11 +217,12 @@ describe('guest actions', () => {
         entity(3, 'Guest', 'lab', 'unknown', 'NODE_OFFLINE', { type: 'qemu', vmid: 300, state: 'unknown' }),
       ],
       series: async () => [],
+      query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <GuestsWidget instanceId="i" size="L" data={data} actions={actions} locale="de" />
+        <GuestsWidget instanceId="i" size="L" data={data} actions={actions} locale="de" PageLink={() => null} />
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Starten: pbs' }));

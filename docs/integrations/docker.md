@@ -348,11 +348,11 @@ Was umgesetzt ist:
   Zustand in Worten, CPU-Meter, RAM und Hinweis „geschützt“. Den Neustart-Button sieht nur, wer ihn
   ausführen darf.
 - **Offen:**
-  - Log-Auszug, Events-Stream und Container-Detailseite folgen mit den Detailseiten. Dafür braucht es die
-    Entscheidung zu Punkt 5 (Logs für `viewer`).
+  - Events-Stream (Schritt C3).
   - Die Liste der Docker-Hosts fehlt noch (Punkt 1).
   - **Restrisiko Variante B:** `CONTAINERS=1` erlaubt jedem, der Port 2375 erreicht, auch
-    `GET /containers/{id}/json` mit den Umgebungsvariablen (oft Secrets). Das Plugin liest sie nie. Schutz
+    `GET /containers/{id}/json` mit den Umgebungsvariablen (oft Secrets). Das Plugin ruft den Endpunkt nur für den
+    Health-Verlauf ab und verwirft alles andere. Schutz
     bietet allein die Firewall-Regel: Port 2375 nur von CT 101 zulassen.
 
 ## Alarmregeln in Schritt B9 (23.12.2026)
@@ -360,3 +360,24 @@ Was umgesetzt ist:
 - **Container läuft nicht richtig** (Warnung, 15 min): startet ständig neu, hängt beim Start oder ist angehalten.
 - `unhealthy` und mit Fehler beendet meldet die Kernregel „Ausfall“, einen zu offenen Proxy „Zugang erlaubt zu viel“.
 - Weitere Vorschläge aus der Tabelle sind nicht umgesetzt.
+
+## Container-Seite in Schritt D3 (25.12.2026)
+
+Der Name im Widget führt zur Seite des Containers. Zustand, Image, CPU und RAM kommen aus dem letzten Lauf und sind für
+jede Rolle sichtbar. Der Rest kommt auf Abruf vom Docker-Host, ab Operator (offener Punkt 5, Owner-Entscheidung
+24.12.2026), und wird nicht gespeichert. Jeder Abruf steht im Protokoll.
+
+- **Health-Verlauf** (`container.health`): `GET /containers/{id}/json`, daraus nur `State.Health` mit den letzten
+  Prüfungen (Docker hebt fünf auf): Zeit, Dauer, Exit-Code, Ausgabe bis 500 Zeichen. Alles andere, auch `Config.Env`,
+  verwirft der Server.
+- **Log** (`container.logs`): `GET /containers/{id}/logs` mit `tail=200` und Zeitstempeln, nie `follow`. Lädt erst auf
+  Knopfdruck. Ist die Antwort länger als 1 MiB, fragt das Plugin noch einmal nach 40 Zeilen, weil sonst die neuesten
+  fehlen. Zeilen ab 1.000 Zeichen werden gekürzt, Farbcodes und Steuerzeichen entfernt.
+- **Voraussetzung:** `ALLOW_LOGS=1` am Socket-Proxy (linuxserver ab 18.08.2026). Der Verbindungstest zeigt, ob es gesetzt
+  ist. Fehlt es, funktioniert alles andere weiter.
+- **Fehlercodes:** `PROXY_DENIED_LOGS`, `CONTAINER_NOT_FOUND`, `LOGS_UNSUPPORTED` (Log-Treiber `none`),
+  `LOGS_TOO_LARGE`, `TARGET_UNKNOWN`.
+- **Weggelassen:** `logsEnabled` und `logTailLines` aus dem Vorschlag oben. Der Schalter sitzt am Proxy. Achtung bei
+  `tecnativa/docker-socket-proxy`: Dort gehören Logs zu `CONTAINERS=1`, Operatoren sehen sie also ohne weiteres Zutun.
+- **Auch geschützte Container** zeigen ihr Log ab Operator. Der Schutz gilt dem Neustart.
+- **Noch zu prüfen:** an einem echten Docker-Host.

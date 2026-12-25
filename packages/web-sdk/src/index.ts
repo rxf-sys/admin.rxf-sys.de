@@ -18,11 +18,16 @@ export type Locale = 'de' | 'en';
 export type LocalizedText = Readonly<Record<Locale, string>>;
 export type WidgetSize = 'S' | 'M' | 'L' | 'XL';
 
-/** Widgets read through the core API only, never from the device (ADR 0003). */
+/** Widgets and pages read through the core API only, never from the device (ADR 0003). */
 export interface DataAccess {
   entities(instanceId: string, kind?: EntityKind): Promise<EntityResponse[]>;
   series(entityId: number): Promise<MetricSeriesListResponse['series']>;
   points(seriesId: number, range: { from: number; to: number }): Promise<MetricPointsResponse>;
+  /**
+   * Runs one of the plugin's `queries` for an entity; each call asks the device and is audited, so ask once and
+   * not on a timer. Rejects with an error whose `code` is stable, e.g. `FORBIDDEN` for a role that is too low.
+   */
+  query(instanceId: string, queryId: string, entityId: number): Promise<Record<string, unknown>>;
 }
 
 /**
@@ -40,20 +45,6 @@ export interface ActionAccess {
   ): Promise<ActionRunResponse | null>;
 }
 
-export interface WidgetProps {
-  instanceId: string;
-  size: WidgetSize;
-  data: DataAccess;
-  actions: ActionAccess;
-  locale: Locale;
-}
-
-export interface WidgetDefinition {
-  title: LocalizedText;
-  sizes: readonly WidgetSize[];
-  component: () => Promise<{ default: ComponentType<WidgetProps> }>;
-}
-
 /** Values of the `$name` segments of a page's path, decoded. */
 export type PageParams = Readonly<Record<string, string>>;
 
@@ -64,6 +55,22 @@ export interface PageLinkProps {
   /** Replaces the look of a text link. */
   className?: string;
   children: ReactNode;
+}
+
+export interface WidgetProps {
+  instanceId: string;
+  size: WidgetSize;
+  data: DataAccess;
+  actions: ActionAccess;
+  locale: Locale;
+  /** Links to a page of this instance; encodes the parameters, so ids may contain slashes. */
+  PageLink: ComponentType<PageLinkProps>;
+}
+
+export interface WidgetDefinition {
+  title: LocalizedText;
+  sizes: readonly WidgetSize[];
+  component: () => Promise<{ default: ComponentType<WidgetProps> }>;
 }
 
 export interface PageProps {

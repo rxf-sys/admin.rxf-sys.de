@@ -54,6 +54,9 @@ async function serveBoards(page: Page): Promise<string[]> {
       });
       return answer({ seriesId: Number(seriesId), resolution: '5m', stepMs, points });
     }
+    const [, askedOf, queryId = ''] = /^\/api\/instances\/([^/]+)\/queries\/([^/]+)$/.exec(pathname) ?? [];
+    const result = boards.find((b) => b.instance.id === askedOf)?.detail?.queries[queryId];
+    if (result) return answer({ result });
     unknown.push(`${route.request().method()} ${pathname}`);
     return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'not in the fixtures' } } });
   });
@@ -117,6 +120,26 @@ for (const { instance, pages } of boards) {
       await expectAccessible(page);
       await shoot(page, `page-${instance.pluginId}-${index + 1}`, testInfo);
     }
+    expect(unknown).toEqual([]);
+  });
+}
+
+for (const { instance, detail } of boards) {
+  if (!detail) continue;
+  test(`the detail page of ${instance.name} shows its data, is accessible and fits the screen`, async ({
+    page,
+  }, testInfo) => {
+    const unknown = await serveBoards(page);
+    await page.goto('/');
+    const frame = page.getByRole('region', { name: instance.name, exact: true });
+    await frame.scrollIntoViewIfNeeded();
+    await frame.getByRole('link', { name: detail.link, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: detail.link, exact: true })).toBeVisible();
+    for (const name of detail.press) await page.getByRole('button', { name, exact: true }).click();
+    for (const text of detail.texts) await expect(page.getByText(text).first()).toBeVisible();
+    await expectToFit(page);
+    await expectAccessible(page);
+    await shoot(page, `page-${instance.pluginId}-detail`, testInfo);
     expect(unknown).toEqual([]);
   });
 }

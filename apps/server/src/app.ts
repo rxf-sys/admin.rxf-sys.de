@@ -20,6 +20,7 @@ import { AppError, registerErrorHandling } from './http/errors.ts';
 import { registerRouteGuard } from './http/route-auth.ts';
 import { PluginHost } from './plugins/host.ts';
 import { InstanceStore } from './plugins/instances.ts';
+import { registerQueryRoutes } from './plugins/queries.ts';
 import { registerPluginRoutes } from './plugins/routes.ts';
 import { pluginRegistry, type RegisteredPlugin } from './plugins.generated.ts';
 import { registerSettingsRoutes } from './settings.ts';
@@ -119,6 +120,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     enabled: collectors,
   });
   registerPluginRoutes(app, { db, store, host, scheduler, dispatcher, entities, bus, now });
+  registerQueryRoutes(app, { db, store, host, entities, now });
   const runner = new ActionRunner({ db, instances: store, scheduler, bus, log: app.log, now });
   registerActionRoutes(app, { db, store, host, entities, runner, now });
   app.addHook('onReady', async () => {

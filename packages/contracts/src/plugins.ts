@@ -44,6 +44,11 @@ export const optionsResponse = z.object({
   options: z.array(z.object({ value: z.string(), label: z.string() })),
 });
 
+export const pluginQueryRequest = z.object({ entityId: z.number().check(z.int(), z.positive()) });
+
+/** What the plugin's own schema let through; its web part knows the fields. */
+export const pluginQueryResponse = z.object({ result: z.record(z.string(), z.unknown()) });
+
 /** Answers of a device as test data: anonymized by the server, and neither host nor credentials in it. */
 export const recordingResponse = z.object({
   format: z.literal(1),

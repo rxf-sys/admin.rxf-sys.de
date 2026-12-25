@@ -13,6 +13,7 @@ import { AlertsWidget } from './alerts.tsx';
 import { PluginBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
+import { InstanceId, PageLink } from './page-link.tsx';
 import { PageNav } from './plugin-page.tsx';
 import { ReviewCertificate } from './trust.tsx';
 
@@ -90,7 +91,16 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
             <h3 className={styles.widgetTitle}>{definition.title.de}</h3>
             <PluginBoundary message={t('dashboard.widgetError')}>
               <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-                <Widget instanceId={instance.id} size="L" data={dataAccess} actions={actions} locale="de" />
+                <InstanceId value={instance.id}>
+                  <Widget
+                    instanceId={instance.id}
+                    size="L"
+                    data={dataAccess}
+                    actions={actions}
+                    locale="de"
+                    PageLink={PageLink}
+                  />
+                </InstanceId>
               </Suspense>
             </PluginBoundary>
           </div>

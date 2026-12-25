@@ -1,5 +1,5 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { buildApp } from './app.ts';
+import { type AppOptions, buildApp } from './app.ts';
 import { generateMasterKey, type MasterKey, parseMasterKey } from './crypto/master-key.ts';
 import { type DatabaseHandle, openDatabase } from './db/database.ts';
 import { migrateDatabase } from './db/migrate.ts';
@@ -30,7 +30,7 @@ export interface TestApp {
 export function testApp(
   start = Date.UTC(2026, 10, 16, 12),
   plugins?: readonly RegisteredPlugin[],
-  options: { collectors?: boolean; heartbeatMs?: number } = {},
+  options: { collectors?: boolean; heartbeatMs?: number; logger?: AppOptions['logger'] } = {},
 ): TestApp {
   const database = testDatabase();
   const masterKey = testMasterKey();
@@ -43,6 +43,7 @@ export function testApp(
     now: () => clock.now,
     collectors: options.collectors ?? false,
     ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}),
+    ...(options.logger ? { logger: options.logger } : {}),
     ...(plugins ? { plugins } : {}),
   });
   return { app, database, masterKey, clock };

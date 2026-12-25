@@ -103,6 +103,8 @@ export {
   instanceResponse,
   instanceStatus,
   optionsResponse,
+  pluginQueryRequest,
+  pluginQueryResponse,
   pluginSummary,
   type RecordingResponse,
   recordingResponse,

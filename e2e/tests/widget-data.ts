@@ -19,6 +19,8 @@ export interface Board {
   widgets: Record<string, string[]>;
   /** Every page with a title, by that title. */
   pages: Record<string, string[]>;
+  /** A page behind a link in a widget: the link, what its queries answer, buttons to press and texts to expect. */
+  detail?: { link: string; queries: Record<string, unknown>; press: string[]; texts: string[] };
 }
 
 const GB = 1024 ** 3;
@@ -373,57 +375,83 @@ const container = (image: string, state: string, more: Record<string, unknown> =
   ...more,
 });
 
-const docker = board(
-  'docker',
-  'container',
-  'Docker',
-  [
-    ['Host', 'docker', 'ok', { type: 'docker', engineVersion: '29.1.3' }],
+const docker: Board = {
+  ...board(
+    'docker',
+    'container',
+    'Docker',
     [
-      'Guest',
-      LONG,
-      'ok',
-      container(`ghcr.io/example/${LONG}@sha256:${'0a'.repeat(32)}`, 'running', {
-        health: 'healthy',
-        cpuPct: 2.5,
-        memBytes: 0.4 * GB,
-      }),
+      ['Host', 'docker', 'ok', { type: 'docker', engineVersion: '29.1.3' }],
+      [
+        'Guest',
+        LONG,
+        'ok',
+        container(`ghcr.io/example/${LONG}@sha256:${'0a'.repeat(32)}`, 'running', {
+          health: 'healthy',
+          cpuPct: 2.5,
+          memBytes: 0.4 * GB,
+        }),
+      ],
+      [
+        'Guest',
+        'cloudflared',
+        'ok',
+        container('cloudflare/cloudflared:2026.12.0', 'running', {
+          protected: true,
+          cpuPct: 0.3,
+          memBytes: 0.03 * GB,
+        }),
+      ],
+      [
+        'Guest',
+        'immich',
+        'crit',
+        container('ghcr.io/immich-app/server', 'running', { health: 'unhealthy', cpuPct: 95, memBytes: 3 * GB }),
+        'CONTAINER_UNHEALTHY',
+      ],
+      ['Guest', 'worker', 'crit', container('example/worker', 'exited', { exitCode: 137 }), 'CONTAINER_EXITED'],
+      ['Guest', 'migrate', 'ok', container('example/migrate', 'exited', { exitCode: 0 })],
+      ['Guest', 'sync', 'warn', container('example/sync', 'restarting'), 'CONTAINER_RESTARTING'],
     ],
     [
-      'Guest',
-      'cloudflared',
-      'ok',
-      container('cloudflare/cloudflared:2026.12.0', 'running', {
-        protected: true,
-        cpuPct: 0.3,
-        memBytes: 0.03 * GB,
-      }),
+      action('container.restart', 'Neu starten', 'medium', 'Guest'),
+      action('container.restart-protected', 'Geschützten Container neu starten', 'high', 'Guest', true),
     ],
-    [
-      'Guest',
-      'immich',
-      'crit',
-      container('ghcr.io/immich-app/server', 'running', { health: 'unhealthy', cpuPct: 95, memBytes: 3 * GB }),
-      'CONTAINER_UNHEALTHY',
-    ],
-    ['Guest', 'worker', 'crit', container('example/worker', 'exited', { exitCode: 137 }), 'CONTAINER_EXITED'],
-    ['Guest', 'migrate', 'ok', container('example/migrate', 'exited', { exitCode: 0 })],
-    ['Guest', 'sync', 'warn', container('example/sync', 'restarting'), 'CONTAINER_RESTARTING'],
-  ],
-  [
-    action('container.restart', 'Neu starten', 'medium', 'Guest'),
-    action('container.restart-protected', 'Geschützten Container neu starten', 'high', 'Guest', true),
-  ],
-  {
-    'Docker-Container': [
-      '3 mit Problemen',
-      'Ungesund',
-      'Abgestürzt (Code 137)',
-      'Startet neu',
-      'Geschützten Container neu starten',
-    ],
+    {
+      'Docker-Container': [
+        '3 mit Problemen',
+        'Ungesund',
+        'Abgestürzt (Code 137)',
+        'Startet neu',
+        'Geschützten Container neu starten',
+      ],
+    },
+  ),
+  detail: {
+    link: 'immich',
+    queries: {
+      'container.health': {
+        defined: true,
+        failingStreak: 2,
+        checks: [
+          { startedAt: NOW, durationMs: 5012, exitCode: -1, output: 'Health check exceeded timeout (5s)' },
+          { startedAt: NOW - 30_000, durationMs: 84, exitCode: 1, output: `connect ECONNREFUSED ${LONG}${LONG}:2283` },
+          { startedAt: NOW - 60_000, durationMs: 61, exitCode: 0, output: '{"res":"pong"}' },
+        ],
+      },
+      'container.logs': {
+        tail: 200,
+        lines: Array.from({ length: 200 }, (_, i) => ({
+          time: NOW - (200 - i) * 1000,
+          stream: i % 9 === 8 ? 'stderr' : 'stdout',
+          text: i % 9 === 8 ? `Error: ${LONG}/${LONG}/${LONG} is unavailable` : `[Nest] ${i} LOG [Api] request done`,
+        })),
+      },
+    },
+    press: ['Log laden'],
+    texts: ['Fehlschläge in Folge: 2', 'Fehler (Code -1)', 'Bestanden', 'Angezeigt werden die letzten 200 Zeilen.'],
   },
-);
+};
 
 const cloudflare = board(
   'cloudflare',

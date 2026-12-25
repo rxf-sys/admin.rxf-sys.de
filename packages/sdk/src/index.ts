@@ -47,6 +47,7 @@ export {
   type MetricInput,
   type PluginContext,
   type PluginLogger,
+  type QueryDefinition,
   type RecordingRule,
   type RecordingShape,
   type SelectOption,

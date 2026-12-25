@@ -306,6 +306,36 @@ actions: [
   freigeschaltet sind und die die eigene Rolle erlaubt; `run(...)` übernimmt Bestätigung, Re-Auth und
   Warten auf das Ergebnis.
 
+### Abfragen auf Wunsch
+
+`queries` liest etwas erst dann vom Gerät, wenn jemand danach fragt, zum Beispiel das Log eines Containers. Das ist
+für Daten, die zu lang oder zu vertraulich für `attrs` sind, denn `attrs` darf jede Rolle lesen:
+
+```ts
+queries: {
+  'container.logs': {
+    role: 'operator',
+    target: 'Guest',
+    requests: [{ method: 'GET', path: '/*/containers/*/logs' }],
+    result: z.object({ lines: z.array(z.string()) }),
+    run: async (ctx, target) => ({ lines: await readLog(ctx, target) }),
+  },
+},
+```
+
+- **Rolle:** `operator` oder `admin`, der Server prüft sie. Viewer bekommen immer `FORBIDDEN`.
+- **Anfragen:** nur die eigenen `requests`, nur `GET`. Die `collect`-Regeln gelten nicht.
+- **Ergebnis:** Der Kern gibt nur weiter, was im Schema `result` steht, höchstens 512 Ki Zeichen JSON. Er speichert
+  nichts davon. Im Protokoll (`instance.queried`) stehen Abfrage und Ziel, nie der Inhalt.
+- **Fehler:** Exception mit stabilem `code`, wie bei Aktionen. Weder Antwort noch Log enthalten die Nachricht.
+- **Grenzen:** 10 s je Anfrage, 20 s insgesamt, nur bei aktiver Instanz. Gleichzeitig laufen höchstens drei Abfragen je
+  Konto, vier je Instanz und acht insgesamt. Darüber antwortet der Kern sofort mit `429 QUERY_BUSY`, es gibt keine
+  Warteschlange.
+- **Web:** `props.data.query(instanceId, queryId, entityId)` mit `queryKeys.pluginQuery`. Jeder Aufruf fragt das Gerät
+  und steht im Protokoll: einmal laden, nicht im Takt wiederholen.
+- **Binäre Antworten:** `ctx.http.request(..., { encoding: 'latin1' })` erhält jedes Byte. `truncated` meldet, dass
+  die Antwort länger als 1 MiB war und das Ende fehlt.
+
 ## Web-Teil
 
 ```ts
@@ -359,10 +389,10 @@ pages: [
 - **`title`:** Mit Titel setzt der Kern die `h1` und verlinkt die Seite auf der Übersicht neben dem Namen der
   Instanz. Eine solche Seite hat keine Parameter. Ohne Titel bringt die Seite ihre eigene `h1` mit.
 - **`params`:** Schema für die Parameter. Passt ein Wert nicht, zeigt der Kern „Seite nicht gefunden“.
-- **Links:** nur über `props.PageLink` (`page`, `params`). Es kodiert die Werte, auch IDs mit Schrägstrich wie
+- **Links:** nur über `props.PageLink` (`page`, `params`), auch in Widgets. Es kodiert die Werte, auch IDs mit Schrägstrich wie
   `lxc/101`.
 - **Daten und Rechte:** wie bei Widgets, nur über die Kern-API. Jede Rolle kann eine Seite öffnen, die Rechte prüft
-  die API.
+  die API. Was nicht jede Rolle sehen darf, kommt über `data.query` (siehe „Abfragen auf Wunsch“).
 
 ## Tests und Gates
 
@@ -370,6 +400,7 @@ pages: [
   Antworten, ohne echte Geräte im CI.
 - Web-Tests mit `// @vitest-environment jsdom` (`web/*.test.tsx`).
 - Widgets brauchen Beispieldaten in `e2e/tests/widget-data.ts`, sonst schlägt `e2e/tests/widgets.spec.ts` fehl.
+  Eine Seite hinter einem Link im Widget bekommt dort `detail`, samt Antworten ihrer Abfragen.
 - Coverage je Plugin mindestens 70 %.
 - Vor dem PR alle Gates:
   `pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm size && pnpm knip`,

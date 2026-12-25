@@ -1,6 +1,11 @@
-import { entityListResponse, metricPointsResponse, metricSeriesListResponse } from '@rxf/contracts';
+import {
+  entityListResponse,
+  metricPointsResponse,
+  metricSeriesListResponse,
+  pluginQueryResponse,
+} from '@rxf/contracts';
 import type { DataAccess, WebPlugin } from '@rxf/web-sdk';
-import { getJson } from './api.ts';
+import { getJson, sendJson } from './api.ts';
 import { webPluginRegistry } from './plugins.generated.ts';
 
 const loading = new Map<string, Promise<WebPlugin | null>>();
@@ -29,5 +34,9 @@ export const dataAccess: DataAccess = {
   points(seriesId, range) {
     const query = new URLSearchParams({ from: String(range.from), to: String(range.to) });
     return getJson(`/api/metrics/series/${seriesId}/points?${query}`, metricPointsResponse);
+  },
+  async query(instanceId, queryId, entityId) {
+    const path = `/api/instances/${instanceId}/queries/${encodeURIComponent(queryId)}`;
+    return (await sendJson('POST', path, pluginQueryResponse, { entityId })).result;
   },
 };

@@ -283,6 +283,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'audit.event.instance.created': 'Integration created',
   'audit.event.instance.updated': 'Integration changed',
   'audit.event.instance.tested': 'Integration checked',
+  'audit.event.instance.queried': 'Details read from the device',
   'audit.event.instance.recorded': 'Test data recorded',
   'audit.event.instance.activated': 'Integration activated',
   'audit.event.instance.paused': 'Integration paused',

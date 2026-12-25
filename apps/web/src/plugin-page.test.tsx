@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import type { PageProps, WebPlugin } from '@rxf/web-sdk';
+import type { PageProps, WebPlugin, WidgetProps } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { App } from './App.tsx';
-import { matchPage, pageHref } from './app/plugin-page.tsx';
+import { pageHref } from './app/page-link.tsx';
+import { matchPage } from './app/plugin-page.tsx';
 import { createAppRouter } from './router.tsx';
 
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -32,9 +33,38 @@ function Guest({ params }: PageProps) {
   return <h1>{`Guest ${params.externalId}`}</h1>;
 }
 
+const lookups: unknown[] = [];
+
+function GuestsWidget({ instanceId, data, PageLink }: WidgetProps) {
+  const ask = (queryId: string) =>
+    data.query(instanceId, queryId, 7).then(
+      (result) => lookups.push(result),
+      (error: { code: string }) => lookups.push(error.code),
+    );
+  return (
+    <>
+      <PageLink page="guests/$externalId" params={{ externalId: 'compose/a/b' }}>
+        a/b
+      </PageLink>
+      <button type="button" onClick={() => void ask('guest.log')}>
+        log
+      </button>
+      <button type="button" onClick={() => void ask('guest.secret')}>
+        secret
+      </button>
+    </>
+  );
+}
+
 const plugin: WebPlugin = {
   id: 'demo',
-  widgets: {},
+  widgets: {
+    guests: {
+      title: { de: 'Gäste-Widget', en: 'Guests widget' },
+      sizes: ['L'],
+      component: async () => ({ default: GuestsWidget }),
+    },
+  },
   pages: [
     { path: 'guests', title: { de: 'Gäste', en: 'Guests' }, component: async () => ({ default: Guests }) },
     {
@@ -96,7 +126,8 @@ beforeEach(() => {
       close() {}
     },
   );
-  vi.stubGlobal('fetch', async (path: string) => {
+  lookups.length = 0;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     if (path === '/api/auth/session') {
       return Response.json({
         authenticated: true,
@@ -109,6 +140,13 @@ beforeEach(() => {
     }
     if (path === '/api/instances') return Response.json({ instances });
     if (path === '/api/alerts') return Response.json({ alerts: [] });
+    if (path === `/api/instances/${ID}/queries/guest.log`) {
+      const csrf = new Headers(init?.headers).get('x-csrf-token');
+      return Response.json({ result: { method: init?.method, csrf, body: init?.body } });
+    }
+    if (path === `/api/instances/${ID}/queries/guest.secret`) {
+      return Response.json({ error: { code: 'FORBIDDEN', message: 'x' } }, { status: 403 });
+    }
     return Response.json({ error: { code: 'NOT_FOUND', message: 'x' } }, { status: 404 });
   });
 });
@@ -154,6 +192,23 @@ describe('matchPage and pageHref', () => {
     expect(matchPage(both, 'guests/new')?.page).toBe(both[0]);
     expect(() => pageHref(ID, 'guests/$id')).toThrow('$id');
     expect(() => pageHref(ID, 'guests/$id', { id: '' })).toThrow('$id');
+  });
+});
+
+describe('plugin widgets', () => {
+  it('link to a page of their instance', async () => {
+    const router = renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'a/b' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Guest compose/a/b' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/p/${ID}/guests/compose%2Fa%2Fb`);
+  });
+
+  it('ask the device through the core, with the CSRF token, and get a stable code when refused', async () => {
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'log' }));
+    await waitFor(() => expect(lookups).toEqual([{ method: 'POST', csrf: 'x', body: '{"entityId":7}' }]));
+    fireEvent.click(screen.getByRole('button', { name: 'secret' }));
+    await waitFor(() => expect(lookups.at(-1)).toBe('FORBIDDEN'));
   });
 });
 

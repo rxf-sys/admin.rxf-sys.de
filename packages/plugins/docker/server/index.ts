@@ -20,6 +20,7 @@ import {
 } from './api.ts';
 import { collectContainers, isProtected } from './collect.ts';
 import { config, type DockerConfig, originOfConfig } from './config.ts';
+import { queries } from './details.ts';
 import { recording } from './recording.ts';
 
 /** Fails closed: unknown ids, and the wrong action for a (un)protected container, are refused. */
@@ -82,6 +83,7 @@ export default defineServerPlugin({
       { method: 'GET', path: '/*/containers/*/stats' },
       // Probes of the connection test, on a fixed name that cannot be a real container.
       { method: 'GET', path: '/*/images/json' },
+      { method: 'GET', path: `/*/containers/${PROBE}/logs` },
       { method: 'POST', path: `/*/containers/${PROBE}/restart` },
       { method: 'POST', path: `/*/containers/${PROBE}/rename` },
     ],
@@ -89,8 +91,8 @@ export default defineServerPlugin({
   recording,
 
   /**
-   * Ping, version, info and the container list, then two probes: may the proxy restart (only needed for
-   * actions), and does it allow more than it should (a raw socket or `POST=1`)? The latter fails the test.
+   * Ping, version, info and the container list, then probes: may the proxy restart and hand out logs (only
+   * needed for the action and the container page), and does it allow more than it should (a raw socket or `POST=1`)? The latter fails the test.
    */
   async test(ctx) {
     const capabilities: Capability[] = [];
@@ -121,6 +123,20 @@ export default defineServerPlugin({
               message: 'ALLOW_RESTARTS=1 is needed for restarts',
             }
           : { id: 'restart', status: 'ok' },
+      );
+      const logsProbe = await dockerRequest(ctx, 'GET', `/containers/${PROBE}/logs`, {
+        version: v,
+        query: { stdout: 'true', tail: '1' },
+      });
+      capabilities.push(
+        deniedByProxy(logsProbe)
+          ? {
+              id: 'logs',
+              status: 'missing',
+              code: 'PROXY_DENIED_LOGS',
+              message: 'ALLOW_LOGS=1 is needed for the log on the container page',
+            }
+          : { id: 'logs', status: 'ok' },
       );
       const images = await refuseRawSocket(ctx, v).then(
         () => false,
@@ -156,6 +172,8 @@ export default defineServerPlugin({
       run: collectContainers,
     },
   ],
+
+  queries,
 
   // Owner decision 17.12.2026: every container may be restarted, protected ones by admins only.
   actions: [
