@@ -1,5 +1,5 @@
 import { type SessionResponse, sessionResponse } from '@rxf/contracts';
-import { type QueryClient, useQuery } from '@tanstack/react-query';
+import { type Query, type QueryClient, useQuery } from '@tanstack/react-query';
 import { getJson, setCsrfToken } from './api.ts';
 import { followAccount, setTimeZone } from './i18n.ts';
 
@@ -20,8 +20,24 @@ async function loadSession({ client }: { client: QueryClient }): Promise<Session
   return session;
 }
 
+/**
+ * No refresh on its own while a second factor is being set up: the session is complete before the backup codes
+ * have been read, and a refresh, say on returning from the authenticator app, would leave that page. After a
+ * failed refresh there is nothing left to protect, and the page has to recover.
+ */
+function mayRefresh({ state }: Query<SessionResponse>): boolean {
+  return state.status === 'error' || !(state.data && stageOf(state.data) === 'enrol');
+}
+
 export function useSession() {
-  return useQuery({ queryKey: sessionKey, queryFn: loadSession, retry: false, staleTime: 60_000 });
+  return useQuery({
+    queryKey: sessionKey,
+    queryFn: loadSession,
+    retry: false,
+    staleTime: 60_000,
+    refetchOnWindowFocus: mayRefresh,
+    refetchOnReconnect: mayRefresh,
+  });
 }
 
 /** Where a visitor belongs, derived from the session alone (ADR 0005: the second factor is mandatory). */

@@ -1,4 +1,4 @@
-import { backupCodesResponse, loginResponse, totpEnrolmentResponse } from '@rxf/contracts';
+import { backupCodesResponse, loginResponse, type SessionResponse, totpEnrolmentResponse } from '@rxf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { okResponse, sendJson } from '../api.ts';
@@ -127,6 +127,8 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => sendJson('POST', '/api/auth/logout', okResponse),
+    // Also when the server is gone right after: the app must not stay on screen as if still signed in.
+    onSuccess: () => queryClient.setQueryData<SessionResponse>(sessionKey, { authenticated: false, setupOpen: false }),
     onSettled: async () => {
       // Nothing of the old session may stay in the cache for the next person at this browser.
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
