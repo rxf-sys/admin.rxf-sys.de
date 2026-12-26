@@ -1,10 +1,7 @@
 import type { CollectResult, EntityInput, MetricInput } from '@rxf/sdk';
-import { type Ctx, FritzError, openSession, type Read } from './api.ts';
+import { type Ctx, clean, FritzError, openSession, type Read } from './api.ts';
 
 type Session = ReturnType<typeof openSession>;
-
-/** Text of the box for people: no control or invisible characters, and short; null when nothing is left. */
-const clean = (value: string | undefined, max: number) => value?.replace(/\p{C}/gu, '').trim().slice(0, max) || null;
 
 /** A century in seconds; more is nonsense. */
 const MAX_UPTIME_S = 100 * 365 * 86_400;

@@ -66,7 +66,8 @@ async function serveBoards(page: Page): Promise<string[]> {
       return answer({ seriesId: Number(seriesId), resolution: '5m', stepMs, points });
     }
     const [, askedOf, queryId = ''] = /^\/api\/instances\/([^/]+)\/queries\/([^/]+)$/.exec(pathname) ?? [];
-    const result = boards.find((b) => b.instance.id === askedOf)?.detail?.queries[queryId];
+    const asked = boards.find((b) => b.instance.id === askedOf);
+    const result = (asked?.detail?.queries ?? asked?.queries)?.[queryId];
     if (result) return answer({ result });
     unknown.push(`${route.request().method()} ${pathname}`);
     return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'not in the fixtures' } } });

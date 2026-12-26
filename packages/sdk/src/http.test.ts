@@ -151,6 +151,28 @@ describe('createHttpClient allowlists', () => {
     await http.close();
   });
 
+  it('tells the actions of a SOAP service apart', async () => {
+    const http = createHttpClient({
+      targets: plain(),
+      requests: [{ method: 'POST', path: '/echo', soapAction: 'urn:x#GetInfo' }],
+      timeoutMs: 2000,
+      allowBlockedAddresses: true,
+    });
+    const send = (headers?: Record<string, string>) =>
+      http.request('POST', `${httpUrl}/echo`, { body: 'x', ...(headers ? { headers } : {}) });
+    expect((await send({ SOAPAction: 'urn:x#GetInfo' })).status).toBe(200);
+    const wrong: (Record<string, string> | undefined)[] = [
+      undefined,
+      { soapaction: 'urn:x#Reboot' },
+      { soapaction: 'urn:x#GetInfo, urn:x#Reboot' },
+      { soapaction: 'urn:x#GetInfo', SOAPAction: 'urn:x#Reboot' },
+    ];
+    for (const headers of wrong) {
+      expect(await codeOf(send(headers)), JSON.stringify(headers)).toBe('REQUEST_NOT_ALLOWED');
+    }
+    await http.close();
+  });
+
   it('refuses requests outside the rules', async () => {
     const http = createHttpClient({
       targets: plain(),

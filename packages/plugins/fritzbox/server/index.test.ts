@@ -6,9 +6,11 @@ import {
   type NetClient,
   type PluginContext,
   PluginHttpError,
+  type RequestRule,
 } from '@rxf/sdk';
 import { describe, expect, it } from 'vitest';
-import { FritzError, openSession, parseArguments } from './api.ts';
+import { FritzError, openSession, parseElements } from './api.ts';
+import { parseCalls } from './calls.ts';
 import type { FritzConfig } from './config.ts';
 import { authorization, parseChallenge } from './digest.ts';
 import plugin, { rightsOf } from './index.ts';
@@ -16,6 +18,7 @@ import plugin, { rightsOf } from './index.ts';
 const NOW = Date.UTC(2026, 11, 26, 12);
 const PASSWORD = 'a long & random password';
 const PUBLIC_IP = '203.0.113.7';
+const SID = '0123456789abcdef';
 
 type Values = Record<string, string>;
 type Answer = Values | { status: number; fault?: number } | Error;
@@ -51,12 +54,21 @@ const answers: Record<string, Answer> = {
     NewPhysicalLinkStatus: 'Up',
   },
   'WANDSLInterfaceConfig#GetInfo': { NewDownstreamNoiseMargin: '80', NewUpstreamNoiseMargin: '65' },
+  'X_AVM-DE_OnTel#GetCallList': { NewCallListURL: `http://fritz.box:49000/calllist.lua?sid=${SID}` },
 };
 
 const xmlOf = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** A box that checks every sign-in like the real one: it hashes on its own and refuses reused counts. */
-function box(changes: Record<string, Answer> = {}, options: { password?: string; reply401?: string } = {}) {
+function box(
+  changes: Record<string, Answer> = {},
+  options: {
+    password?: string;
+    reply401?: string;
+    list?: { status?: number; body: string };
+    rules?: RequestRule[];
+  } = {},
+) {
   const all = { ...answers, ...changes };
   const seen: { key: string; signedIn: boolean }[] = [];
   let nonces = 0;
@@ -66,9 +78,13 @@ function box(changes: Record<string, Answer> = {}, options: { password?: string;
       const { origin, pathname } = new URL(url);
       expect(origin).toBe('https://192.168.178.1:49443');
       expect(
-        plugin.requests.collect.some((rule) => matchesRule(rule, method, pathname)),
+        (options.rules ?? plugin.requests.collect).some((rule) => matchesRule(rule, method, pathname, init?.headers)),
         pathname,
       ).toBe(true);
+      if (method === 'GET') {
+        seen.push({ key: url.slice(origin.length), signedIn: init?.headers?.authorization !== undefined });
+        return { status: options.list?.status ?? 200, headers: {}, body: options.list?.body ?? '', durationMs: 1 };
+      }
       const soapaction = init?.headers?.soapaction ?? '';
       const key = soapaction.replace('urn:dslforum-org:service:', '').replace(':1#', '#');
       const [service, action] = key.split('#');
@@ -230,20 +246,20 @@ describe('session', () => {
   });
 });
 
-describe('parseArguments', () => {
+describe('parseElements', () => {
   it('reads flat arguments with entities and ignores everything else', () => {
     expect(
-      parseArguments(
-        '<u:X><NewA>1 &amp; &lt;2&gt; &#228;&#xE4;</NewA><NewX_AVM-DE_Version></NewX_AVM-DE_Version><Other>x</Other><NewB>open',
+      parseElements(
+        '<u:X><NewA>1 &amp; &lt;2&gt; &#228;&#xE4;</NewA><NewX_AVM-DE_Version></NewX_AVM-DE_Version><other>x</other><NewB>open',
       ),
     ).toEqual({ NewA: '1 & <2> ää', 'NewX_AVM-DE_Version': '' });
-    expect(parseArguments('<NewA>&amp;lt;</NewA>').NewA).toBe('&lt;');
-    expect(parseArguments('<NewA>&#x110000;&unknown;</NewA>').NewA).toBe('&unknown;');
+    expect(parseElements('<NewA>&amp;lt;</NewA>').NewA).toBe('&lt;');
+    expect(parseElements('<NewA>&#x110000;&unknown;</NewA>').NewA).toBe('&unknown;');
   });
 
   it('stays fast on a large broken answer', () => {
     const started = performance.now();
-    parseArguments('<NewA>'.repeat(170_000));
+    parseElements('<NewA>'.repeat(170_000));
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
@@ -348,6 +364,150 @@ describe('box', () => {
   });
 });
 
+describe('requests', () => {
+  it('allows no writing action, though it goes to the same path', () => {
+    const allowed = (soapaction: string) =>
+      plugin.requests.collect.some((rule) =>
+        matchesRule(rule, 'POST', '/upnp/control/wanpppconn1', {
+          soapaction: `urn:dslforum-org:service:${soapaction}`,
+        }),
+      );
+    expect(allowed('WANPPPConnection:1#GetInfo')).toBe(true);
+    expect(allowed('WANPPPConnection:1#ForceTermination')).toBe(false);
+    // The call list is no business of the collectors.
+    expect(plugin.requests.collect.some((rule) => /OnTel|calllist/.test(JSON.stringify(rule)))).toBe(false);
+  });
+});
+
+describe('calls', () => {
+  const query = plugin.queries?.['box.calls'];
+  if (!query) throw new Error('no query');
+  const target = { kind: 'Host' as const, externalId: 'box', name: 'FRITZ!Box 7590', attrs: {} };
+  const ask = async (device: { http: HttpClient }) => query.result.parse(await query.run(ctx(device), target));
+  const call = (values: Values) =>
+    `<Call>\n${Object.entries(values)
+      .map(([name, value]) => `<${name}>${xmlOf(value)}</${name}>`)
+      .join('\n')}\n</Call>`;
+  const list = (...calls: string[]) =>
+    `<?xml version="1.0" encoding="UTF-8"?>\n<root><timestamp>1</timestamp>${calls.join('')}</root>`;
+  const incoming = {
+    Id: '7',
+    Type: '1',
+    Caller: '03023125001',
+    Called: 'SIP: 03023125003',
+    CalledNumber: '03023125003',
+    Name: 'Müller & Söhne',
+    Numbertype: 'sip',
+    Device: 'Wohnzimmer',
+    Port: '10',
+    Date: '26.12.26 10:15',
+    Duration: '1:05',
+    Count: '',
+    Path: '/download.lua?path=/data/tam/rec/rec.0.000',
+  };
+
+  it('reads the list with the session of the box, from its configured address only', async () => {
+    const device = box({}, { rules: query.requests, list: { body: list(call(incoming)) } });
+    expect(await ask(device)).toEqual({
+      calls: [
+        {
+          type: 'incoming',
+          name: 'Müller & Söhne',
+          number: '03023125001',
+          device: 'Wohnzimmer',
+          at: '2026-12-26T10:15',
+          minutes: 65,
+        },
+      ],
+    });
+    expect(device.seen.map((request) => request.key)).toEqual([
+      'DeviceInfo#GetInfo',
+      'DeviceInfo#GetInfo',
+      'X_AVM-DE_OnTel#GetCallList',
+      `/calllist.lua?sid=${SID}&max=100`,
+    ]);
+  });
+
+  it('passes on neither own numbers nor the path of a voice message', async () => {
+    const outgoing = {
+      ...incoming,
+      Type: '3',
+      Caller: 'SIP: 03023125003',
+      CallerNumber: '03023125003',
+      Called: '03023125002',
+    };
+    const answer = await ask(box({}, { rules: query.requests, list: { body: list(call(incoming), call(outgoing)) } }));
+    expect(answer.calls).toMatchObject([{ number: '03023125001' }, { type: 'outgoing', number: '03023125002' }]);
+    expect(JSON.stringify(answer)).not.toMatch(/03023125003|download/);
+  });
+
+  it('copes with hidden numbers, missed calls and values that make no sense', () => {
+    const read = (values: Values) => parseCalls(list(call(values)))[0];
+    expect(read({ Type: '2', Caller: '', Name: '', Date: '31.02.26 10:15', Duration: '0:01' })).toEqual({
+      type: 'missed',
+      name: null,
+      number: null,
+      device: null,
+      at: null,
+      minutes: null,
+    });
+    expect(read({ Type: '77', Caller: '1\u202e2', Date: '26.12.26 24:00' })).toMatchObject({
+      type: 'other',
+      number: null,
+      at: null,
+    });
+    expect(read({ Type: '2', Caller: '1\u202e2' })?.number).toBe('12');
+    expect(['9', '10', '11'].map((Type) => read({ Type })?.type)).toEqual([
+      'incomingActive',
+      'rejected',
+      'outgoingActive',
+    ]);
+    expect(read({ Type: '1', Duration: '0:61' })?.minutes).toBeNull();
+  });
+
+  it('takes an empty list, at most 100 calls, and no half ones', () => {
+    expect(parseCalls(list())).toEqual([]);
+    expect(parseCalls(list(...Array.from({ length: 120 }, () => call(incoming))))).toHaveLength(100);
+    expect(parseCalls(`<root>${call(incoming)}<Call><Type>2</Type>`)).toHaveLength(1);
+    const started = performance.now();
+    parseCalls(`<root>${'<Call>'.repeat(170_000)}`);
+    parseCalls(`<root>${'<Call><Name>'.repeat(80_000)}</Call>`);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it('does not take a refused call list for a wrong password, but a wrong password for one', async () => {
+    const device = box({}, { rules: query.requests });
+    const { request } = device.http;
+    device.http.request = async (method, url, init) =>
+      init?.headers?.soapaction?.endsWith('#GetCallList')
+        ? { status: 401, headers: { 'www-authenticate': 'Digest realm="r", nonce="n"' }, body: '', durationMs: 1 }
+        : request(method, url, init);
+    await expect(ask(device)).rejects.toMatchObject({ name: 'FritzError', code: 'RIGHT_MISSING' });
+    const wrong = box({}, { rules: query.requests, password: 'another password' });
+    await expect(ask(wrong)).rejects.toMatchObject({ name: 'CredentialsRejectedError', code: 'AUTH_INVALID' });
+    expect(wrong.seen).toHaveLength(2);
+  });
+
+  it('names what is wrong without the session id', async () => {
+    const key = 'X_AVM-DE_OnTel#GetCallList';
+    const failure = (changes: Record<string, Answer>, body = list(), status = 200) =>
+      ask(box(changes, { rules: query.requests, list: { body, status } })).catch((e: unknown) => e);
+    expect(await failure({ [key]: { status: 500, fault: 606 } })).toMatchObject({ code: 'RIGHT_MISSING' });
+    for (const NewCallListURL of [
+      '',
+      'http://x/calllist.lua',
+      `http://x/?sid=${'0'.repeat(16)}`,
+      `http://x/?sid=${SID}/..`,
+    ]) {
+      expect(await failure({ [key]: { NewCallListURL } }), NewCallListURL).toMatchObject({ code: 'UNEXPECTED_ANSWER' });
+    }
+    expect(await failure({}, '<html>login</html>')).toMatchObject({ code: 'UNEXPECTED_ANSWER' });
+    const error = await failure({}, '', 403);
+    expect(error).toMatchObject({ code: 'HTTP_STATUS' });
+    expect((error as Error).message).not.toContain(SID);
+  });
+});
+
 describe('test', () => {
   const test = (device: { http: HttpClient }) => plugin.test(ctx(device));
 
@@ -377,6 +537,9 @@ describe('test', () => {
       expect(await test(box({ [key]: answer }))).toMatchObject({ ok: true, capabilities: [{}, {}] });
     }
     expect(rightsOf(rights).get('BoxAdmin')).toBe('readwrite');
+    const phone = '<rights><path>Phone</path><access>readwrite</access></rights>';
+    const calls = await test(box({ [key]: { 'NewX_AVM-DE_CurrentUserRights': phone } }));
+    expect(calls.capabilities.at(-1)).toEqual({ id: 'calls', status: 'ok' });
   });
 
   it('stops at the first problem', async () => {

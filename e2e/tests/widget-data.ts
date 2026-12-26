@@ -22,6 +22,8 @@ export interface Board {
   pages: Record<string, string[]>;
   /** A page behind a link in a widget: the link, what its queries answer, buttons to press and texts to expect. */
   detail?: { link: string; queries: Record<string, unknown>; press: string[]; texts: string[] };
+  /** What the queries of pages with a title answer. */
+  queries?: Record<string, unknown>;
 }
 
 const GB = 1024 ** 3;
@@ -634,36 +636,53 @@ const tailscale = board(
   },
 );
 
-const fritzbox = board(
-  'fritzbox',
-  'network',
-  'FRITZ!Box',
-  [
+const fritzbox: Board = {
+  ...board(
+    'fritzbox',
+    'network',
+    'FRITZ!Box',
     [
-      'Service',
-      'Internet',
-      'ok',
-      {
-        connectedS: 57_199,
-        access: 'dsl',
-        linkUp: true,
-        downMbps: 318.557,
-        upMbps: 51.805,
-        marginDownDb: 8,
-        marginUpDb: 6.5,
-      },
+      [
+        'Service',
+        'Internet',
+        'ok',
+        {
+          connectedS: 57_199,
+          access: 'dsl',
+          linkUp: true,
+          downMbps: 318.557,
+          upMbps: 51.805,
+          marginDownDb: 8,
+          marginUpDb: 6.5,
+        },
+      ],
+      ['Host', 'FRITZ!Box 7590', 'ok', { firmware: '154.08.20', uptimeS: 2_518_179, update: '154.08.21' }],
     ],
-    ['Host', 'FRITZ!Box 7590', 'ok', { firmware: '154.08.20', uptimeS: 2_518_179, update: '154.08.21' }],
-  ],
-  [],
-  {
-    Internetverbindung: [
-      'Verbunden',
-      '↓ 318,6 · ↑ 51,8 Mbit/s · Störabstand ↓ 8 · ↑ 6,5 dB',
-      'Update auf 154.08.21 verfügbar',
-    ],
+    [],
+    {
+      Internetverbindung: [
+        'Verbunden',
+        '↓ 318,6 · ↑ 51,8 Mbit/s · Störabstand ↓ 8 · ↑ 6,5 dB',
+        'Update auf 154.08.21 verfügbar',
+      ],
+    },
+    {
+      Anrufe: ['6 von 6 Anrufen', 'Nummer unterdrückt', '03023125001 · 26.12.2026, 10:15 · 5 min · Wohnzimmer'],
+    },
+  ),
+  queries: {
+    'box.calls': {
+      calls: [
+        ['incoming', 'Praxis am Markt', '03023125001', 'Wohnzimmer', '2026-12-26T10:15', 5],
+        ['missed', null, null, null, '2026-12-26T09:58', null],
+        ['outgoing', null, '03023125002', 'Büro', '2026-12-25T18:02', 65],
+        ['rejected', 'Werbung', '03023125006', null, '2026-12-25T12:30', null],
+        ['incoming', `${LONG}-${LONG}`, '+493023125005', 'Anrufbeantworter 1', '2026-12-24T16:44', 1],
+        ['outgoingActive', null, '03023125004', 'Wohnzimmer', '2026-12-26T11:59', null],
+      ].map(([type, name, number, device, at, minutes]) => ({ type, name, number, device, at, minutes })),
+    },
   },
-);
+};
 
 const homeAssistant = board(
   'home-assistant',

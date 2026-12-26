@@ -186,8 +186,8 @@ export interface QueryDefinition<C> {
   role: 'operator' | 'admin';
   /** Entity kind the query is about. */
   target: EntityKind;
-  /** The only requests this query may send (ADR 0008, T9). Reading ones only. */
-  requests: (RequestRule & { method: 'GET' })[];
+  /** The only requests this query may send (ADR 0008, T9). Reading ones only: `POST` needs the SOAP action it is for. */
+  requests: (RequestRule & ({ method: 'GET' } | { method: 'POST'; soapAction: string }))[];
   /** Fields the schema does not name are dropped before the answer leaves the server. */
   result: ZodMiniType<Record<string, unknown>>;
   run(ctx: PluginContext<C>, target: ActionTarget): Promise<Record<string, unknown>>;

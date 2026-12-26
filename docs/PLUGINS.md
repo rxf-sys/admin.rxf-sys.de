@@ -116,7 +116,7 @@ export default defineServerPlugin({
     wenn es je Eintrag ein eigenes Zertifikat gibt.
 
   Der HTTP-Client verweigert jedes andere Ziel, bevor er eine Verbindung aufbaut.
-- `requests.collect` ist die Allowlist aus Methode und Pfadmuster. `*` steht für genau ein Segment, `**`
+- `requests.collect` ist die Allowlist aus Methode und Pfadmuster, bei SOAP mit `soapAction` auch der Aktion. `*` steht für genau ein Segment, `**`
   für den Rest. Pfade mit `%2F`/`%5C` lehnt der Client ab.
 - Loopback, Link-Local und die eigene Container-Adresse sind gesperrt. Freigeben lassen sie sich nur über
   `allowBlockedAddresses(config)`, gesteuert durch ein `adminOnly`-Feld.
@@ -367,12 +367,14 @@ queries: {
 ```
 
 - **Rolle:** `operator` oder `admin`, der Server prüft sie. Viewer bekommen immer `FORBIDDEN`.
-- **Anfragen:** nur die eigenen `requests`, nur `GET`. Die `collect`-Regeln gelten nicht.
+- **Anfragen:** nur die eigenen `requests`, nur `GET` oder ein `POST` mit fester `soapAction`. Die `collect`-Regeln gelten
+  nicht. Hat das Gerät die Zugangsdaten abgelehnt, antwortet der Kern mit `409 CREDENTIALS_REJECTED`, ohne es zu fragen. Eine
+  Ablehnung in der Abfrage selbst (`CredentialsRejectedError`) hält die Instanz an wie bei den Collectors.
 - **Ergebnis:** Der Kern gibt nur weiter, was im Schema `result` steht, höchstens 512 Ki Zeichen JSON. Er speichert
   nichts davon. Im Protokoll (`instance.queried`) stehen Abfrage und Ziel, nie der Inhalt.
 - **Fehler:** Exception mit stabilem `code`, wie bei Aktionen. Weder Antwort noch Log enthalten die Nachricht.
 - **Grenzen:** 10 s je Anfrage, 20 s insgesamt, nur bei aktiver Instanz. Gleichzeitig laufen höchstens drei Abfragen je
-  Konto, vier je Instanz und acht insgesamt. Darüber antwortet der Kern sofort mit `429 QUERY_BUSY`, es gibt keine
+  Konto, vier je Instanz (weniger, wenn `maxConcurrent` kleiner ist) und acht insgesamt. Darüber antwortet der Kern sofort mit `429 QUERY_BUSY`, es gibt keine
   Warteschlange.
 - **Web:** `props.data.query(instanceId, queryId, entityId)` mit `queryKeys.pluginQuery`. Jeder Aufruf fragt das Gerät
   und steht im Protokoll: einmal laden, nicht im Takt wiederholen.

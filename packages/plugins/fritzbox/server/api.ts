@@ -24,12 +24,12 @@ const SERVICES = {
   WANDSLInterfaceConfig: '/upnp/control/wandslifconfig1',
   WANIPConnection: '/upnp/control/wanipconnection1',
   WANPPPConnection: '/upnp/control/wanpppconn1',
+  'X_AVM-DE_OnTel': '/upnp/control/x_contact',
 } as const;
 
 /**
- * Everything this plugin may ask. SOAP names the action in a header and sends reading and writing ones to the
- * same path, so the core's allowlist of paths cannot tell `GetInfo` from `ForceTermination`: this list does
- * (docs/SECURITY.md, T9). `DeviceConfig` with its reboot is not even among the paths.
+ * Everything this plugin may ask. SOAP sends reading and writing actions to the same path, so the rules for the
+ * core name the action as well (docs/SECURITY.md, T9). `DeviceConfig` with its reboot is not even among the paths.
  */
 const READS = {
   box: ['DeviceInfo', 'GetInfo'],
@@ -40,11 +40,21 @@ const READS = {
   dsl: ['WANDSLInterfaceConfig', 'GetInfo'],
   wanIp: ['WANIPConnection', 'GetInfo'],
   wanPpp: ['WANPPPConnection', 'GetInfo'],
+  calls: ['X_AVM-DE_OnTel', 'GetCallList'],
 } as const satisfies Record<string, readonly [keyof typeof SERVICES, `Get${string}` | `X_AVM-DE_Get${string}`]>;
 
 export type Read = keyof typeof READS;
 
-export const REQUESTS: RequestRule[] = Object.values(SERVICES).map((path) => ({ method: 'POST', path }));
+const soapActionOf = ([service, action]: (typeof READS)[Read]) => `urn:dslforum-org:service:${service}:1#${action}`;
+
+export const ruleOf = (read: Read) => ({
+  method: 'POST' as const,
+  path: SERVICES[READS[read][0]],
+  soapAction: soapActionOf(READS[read]),
+});
+
+/** What the collectors and the test may ask. The call list has rules of its own (calls.ts). */
+export const REQUESTS: RequestRule[] = (Object.keys(READS) as Read[]).filter((read) => read !== 'calls').map(ruleOf);
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -56,14 +66,22 @@ function decode(text: string): string {
   });
 }
 
-/** Arguments of an answer. They are flat and carry no attributes, so this needs no XML parser. */
-export function parseArguments(xml: string): Record<string, string> {
+/** Elements with text only. Answers are flat and carry no attributes, so this needs no XML parser. */
+export function parseElements(xml: string): Record<string, string> {
   const found: Record<string, string> = Object.create(null);
-  for (const [, name, value] of xml.matchAll(/<(New[\w.-]{1,80})>([^<]*)<\/\1>/g)) {
+  for (const [, name, value] of xml.matchAll(/<([A-Z][\w.-]{1,80})>([^<]*)<\/\1>/g)) {
     if (name) found[name] = decode(value ?? '').trim();
   }
   return found;
 }
+
+/** Text of the box for people: no control or invisible characters, and short; null when nothing is left. */
+export const clean = (value: string | undefined, max: number) =>
+  value
+    ?.slice(0, 10 * max)
+    .replace(/\p{C}/gu, '')
+    .trim()
+    .slice(0, max) || null;
 
 const FAULTS: Record<string, string> = { 401: 'NOT_SUPPORTED', 606: 'RIGHT_MISSING' };
 
@@ -81,6 +99,7 @@ function failureOf(res: HttpResponse, read: Read): FritzError {
 export function openSession(ctx: Ctx): (read: Read) => Promise<Record<string, string>> {
   let challenge: Challenge | null = null;
   let count = 0;
+  let accepted = false;
 
   async function send(read: Read): Promise<HttpResponse> {
     const [service, action] = READS[read];
@@ -90,7 +109,7 @@ export function openSession(ctx: Ctx): (read: Read) => Promise<Record<string, st
     return ctx.http.request('POST', `${originOfConfig(ctx.config)}${uri}`, {
       headers: {
         'content-type': 'text/xml; charset=utf-8',
-        soapaction: `${type}#${action}`,
+        soapaction: soapActionOf(READS[read]),
         ...(challenge
           ? {
               authorization: authorization(challenge, {
@@ -121,10 +140,13 @@ export function openSession(ctx: Ctx): (read: Read) => Promise<Record<string, st
         const again = parseChallenge(res.headers['www-authenticate']);
         challenge = null;
         if (again?.stale) throw new FritzError('AUTH_STALE', 'the box did not accept its own nonce');
+        // The same password worked a moment ago, so this is about the one action.
+        if (accepted) throw new FritzError('RIGHT_MISSING', `${READS[read].join('.')} was refused`);
         throw new CredentialsRejectedError('AUTH_INVALID', 'user name or password was rejected');
       }
     }
     if (res.status !== 200) throw failureOf(res, read);
-    return parseArguments(res.body);
+    accepted ||= challenge !== null;
+    return parseElements(res.body);
   };
 }

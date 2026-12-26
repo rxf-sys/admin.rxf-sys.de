@@ -576,6 +576,13 @@ describe('recordCollectors', () => {
     const plugin = await load('proxmox-ve');
     const greedy = { ...plugin, recording: [{ method: 'GET' as const, path: '/**', answer: 'keep' as const }] };
     expect(recordingRules(greedy)).toEqual([]);
+    const post = { method: 'POST' as const, path: '/soap' };
+    const soap = {
+      ...plugin,
+      requests: { collect: [{ ...post, soapAction: 'urn:x#GetInfo' }] },
+      recording: [{ ...post, answer: 'keep' as const }],
+    };
+    expect(recordingRules(soap)).toEqual([]);
     expect(matchesRule({ method: 'GET', path: '/a/*' }, 'POST', '/a/b')).toBe(false);
   });
 
