@@ -73,6 +73,13 @@ export {
   username,
 } from './auth.ts';
 export {
+  ALERTS_CARD,
+  type BoardCard,
+  type BoardLayout,
+  boardLayout,
+  boardResponse,
+} from './boards.ts';
+export {
   type EntityKind,
   type EntityResponse,
   type EntityStatus,

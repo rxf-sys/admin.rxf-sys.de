@@ -39,6 +39,17 @@ export const users = sqliteTable('users', {
   locale: text('locale', { enum: ['de', 'en'] }),
 });
 
+/** How a person arranged the overview (ADR 0004). Without a row the default order applies. */
+export const boards = sqliteTable('boards', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id')
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  layoutJson: text('layout_json').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 export const userPasswords = sqliteTable('user_passwords', {
   userId: integer('user_id')
     .primaryKey()
