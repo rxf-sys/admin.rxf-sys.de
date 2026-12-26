@@ -177,6 +177,21 @@ describe('auth', () => {
       expect(blocked.json().error.details.retryAfterSeconds).toBe(300);
     });
 
+    it('throttles code guessing from many addresses together', async () => {
+      const code = issueSetupCode(t.database.db, t.clock.now) as string;
+      const guess = (remoteAddress: string, value: string) =>
+        call({
+          method: 'POST',
+          url: '/api/setup',
+          remoteAddress,
+          payload: { code: value, username: 'robin', password: PASSWORD },
+        });
+      for (let i = 0; i < 20; i++) expect((await guess(`203.0.113.${i % 5}`, 'WRONG')).statusCode).toBe(401);
+      const blocked = await guess('203.0.113.99', code);
+      expect(blocked.statusCode).toBe(429);
+      expect(blocked.json().error.details.retryAfterSeconds).toBe(3600);
+    });
+
     it('replaces the code on every issue while setup is open', () => {
       const first = issueSetupCode(t.database.db, t.clock.now);
       const second = issueSetupCode(t.database.db, t.clock.now);

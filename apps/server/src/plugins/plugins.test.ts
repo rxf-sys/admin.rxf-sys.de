@@ -123,6 +123,24 @@ describe('plugins and instances', () => {
     expect(loads).toEqual(['fixture']);
   });
 
+  it('shows the config to admins only, in the list and for one instance', async () => {
+    const { id } = await createFixture();
+    const read = async () => [
+      (await call('GET', '/api/instances')).json().instances[0],
+      (await call('GET', `/api/instances/${id}`)).json(),
+    ];
+    for (const entry of await read()) expect(entry).toMatchObject({ config: { url: `${deviceUrl}/` } });
+    for (const role of ['operator', 'viewer'] as const) {
+      t.database.db.update(users).set({ role }).run();
+      for (const entry of await read()) {
+        expect(entry).toMatchObject({ id, name: 'Device' });
+        // Not in toMatchObject: there `{}` matches any object.
+        expect(entry.config).toEqual({});
+        expect(entry.secrets).toEqual({});
+      }
+    }
+  });
+
   it('needs an admin with a fresh re-authentication to create', async () => {
     const res = await call('POST', '/api/instances', { pluginId: 'fixture', name: 'x', config: {} });
     expect(res.json().error.code).toBe('REAUTH_REQUIRED');
@@ -202,7 +220,7 @@ describe('plugins and instances', () => {
 
   it('refuses fields the plugin does not know and targets that are not a valid address', async () => {
     const { id } = await createFixture();
-    // A mistyped secret name would otherwise be stored in plain text and shown to viewers.
+    // A mistyped secret name would otherwise be stored in plain text and shown to every admin.
     const typo = await call('PATCH', `/api/instances/${id}`, { config: { Token: 'another-secret-456' } });
     expect(typo.json().error).toMatchObject({ code: 'INVALID_CONFIG', details: { issues: [{ path: 'Token' }] } });
     expect(typo.body).not.toContain('another-secret-456');

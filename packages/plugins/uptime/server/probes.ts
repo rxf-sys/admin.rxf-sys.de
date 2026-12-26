@@ -205,7 +205,8 @@ async function probeTls(ctx: Ctx, c: TlsCheck, origin: string): Promise<ProbeOut
 export async function probe(ctx: Ctx, c: UptimeCheck): Promise<ProbeOutcome & { endpoint: string; target: string }> {
   const origin = targetOf(c)?.origin ?? null;
   const shared = {
-    endpoint: c.type === undefined || c.type === 'http' ? c.url : (origin ?? 'dns://system'),
+    // Without path and query: every role reads this, and a health URL may carry a token.
+    endpoint: origin ?? 'dns://system',
     target: displayTarget(c),
   };
   let outcome: ProbeOutcome;
