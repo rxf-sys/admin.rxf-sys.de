@@ -70,7 +70,7 @@ in Welle 1.
 1. `docker` (lokal voll testbar), umgesetzt in Phase 5.7
 2. `tailscale` (validiert den Cloud-/OAuth-Pfad), umgesetzt in Schritt C1
 3. `fritzbox` (Internet-Status umgesetzt in Schritt C6; Gast-WLAN, Smart Home und Anrufliste folgen mit C7)
-4. `home-assistant` (braucht Stream-Collector und Options-Provider)
+4. `home-assistant` (nur lesen, umgesetzt in Schritt C4)
 5. ~~`pihole` + `adguard-home`~~ **entfällt** (Owner-Entscheidung 17.12.2026: Werbung blockt UniFi)
 
 Die aktuelle Reihenfolge steht im Plan der [Übergabe](../2026-12-23-handover.md) (Abschnitt 5).

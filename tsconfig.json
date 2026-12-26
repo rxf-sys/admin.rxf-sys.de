@@ -38,6 +38,9 @@
       "path": "packages/plugins/fritzbox"
     },
     {
+      "path": "packages/plugins/home-assistant"
+    },
+    {
       "path": "apps/server"
     }
   ]

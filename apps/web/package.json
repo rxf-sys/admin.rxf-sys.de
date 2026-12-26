@@ -17,6 +17,7 @@
     "@rxf/plugin-tailscale": "workspace:*",
     "@rxf/plugin-unifi-network": "workspace:*",
     "@rxf/plugin-fritzbox": "workspace:*",
+    "@rxf/plugin-home-assistant": "workspace:*",
     "@rxf/plugin-proxmox-backup-server": "workspace:*",
     "@rxf/plugin-proxmox-ve": "workspace:*",
     "@rxf/plugin-uptime": "workspace:*",

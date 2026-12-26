@@ -273,6 +273,16 @@ describe('alerts', () => {
     expect(origins()).toEqual([]);
   });
 
+  it('is no all-clear when a device cannot be seen during its alarm', () => {
+    run(0, { status: 'crit' });
+    run(3 * MIN, { status: 'crit' });
+    for (const statusReason of ['UNAVAILABLE', 'ENTITY_NOT_FOUND']) run(MIN, { status: 'warn', statusReason });
+    expect(history()).toEqual(['fired core/outage Website']);
+    run(MIN, { status: 'crit' });
+    run(MIN, { status: 'ok' });
+    expect(history()).toEqual(['fired core/outage Website', 'resolved core/outage Website']);
+  });
+
   it('starts again when the clock was set back', () => {
     run(0, { status: 'crit' });
     run(-60 * MIN, { status: 'crit' });

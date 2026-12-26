@@ -226,11 +226,13 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
   - Circuit Breaker je Instanz
   - Parallelität: keine überlappenden Läufe; `maxConcurrent` am Plugin für schwache Geräte
   - Wechsel zwischen aktivem und Hintergrund-Intervall, je nachdem, ob jemand zuschaut
+- **Geräte hinter einer Zentrale:** Kann die Zentrale selbst nicht sagen, wie es einem Gerät geht, `warn` mit dem Grund
+  `UNAVAILABLE` oder `ENTITY_NOT_FOUND` melden. Regeln für Warnungen sehen das, ein laufender Alarm bleibt bestehen.
 - **Ungültige Schnappschüsse** schreibt der Kern nicht. Er zählt sie als Fehler.
 - **Fehler von Geräten** gehören als Status in die Entität (`crit` + Code). Werfen sollte ein Collector nur,
   wenn er gar nichts liefern kann.
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur
-  Code und Fehlerklasse.
+  Code (`error.code`, `[A-Z0-9_]`) und Fehlerklasse.
 
 ### Live-Verbindung statt Abfrage (ADR 0010)
 

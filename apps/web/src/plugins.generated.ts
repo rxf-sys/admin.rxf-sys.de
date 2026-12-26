@@ -7,6 +7,7 @@ export const webPluginRegistry: Readonly<Record<string, () => Promise<{ default:
   'docker': () => import('@rxf/plugin-docker/web'),
   'email': () => import('@rxf/plugin-email/web'),
   'fritzbox': () => import('@rxf/plugin-fritzbox/web'),
+  'home-assistant': () => import('@rxf/plugin-home-assistant/web'),
   'proxmox-backup-server': () => import('@rxf/plugin-proxmox-backup-server/web'),
   'proxmox-ve': () => import('@rxf/plugin-proxmox-ve/web'),
   'tailscale': () => import('@rxf/plugin-tailscale/web'),
