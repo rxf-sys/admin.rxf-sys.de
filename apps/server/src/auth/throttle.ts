@@ -20,6 +20,9 @@ const ACCOUNT_MAX_LOCK_MS = 15 * 60_000;
 /** Case does not matter, so spelling a name differently cannot dodge the backoff. */
 export const accountKey = (username: string) => `account:${username.toLowerCase()}`;
 
+/** Wrong codes count apart from wrong passwords: a right password clears those, but proves nothing about the code. */
+export const secondFactorKey = (username: string) => `mfa:${username.toLowerCase()}`;
+
 /**
  * Failure counters in `login_attempts`. Accounts get an exponential backoff that never becomes permanent
  * (a permanent lock would let anyone lock out the admin); IP and setup keys use fixed windows.

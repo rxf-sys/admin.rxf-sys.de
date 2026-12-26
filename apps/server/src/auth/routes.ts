@@ -45,7 +45,7 @@ import {
   sessionCookie,
 } from './sessions.ts';
 import { checkSetupCode, completeSetup, isSetupOpen } from './setup.ts';
-import { accountKey, LOGIN_IP_RULE, SETUP_GLOBAL_RULE, SETUP_IP_RULE, Throttle } from './throttle.ts';
+import { accountKey, LOGIN_IP_RULE, SETUP_GLOBAL_RULE, SETUP_IP_RULE, secondFactorKey, Throttle } from './throttle.ts';
 
 export interface AuthDeps {
   db: Db;
@@ -101,18 +101,24 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
     if (problem) throw new AppError(400, 'WEAK_PASSWORD', 'The password does not meet the policy', { problem });
   }
 
-  /** Second factor: a TOTP code, or else one unused backup code. Failures count towards the account backoff. */
+  /**
+   * Second factor: an unused backup code or a TOTP code. Only a right one clears the backoff of the wrong ones. The
+   * lock does not hold back a right backup code: those cannot be guessed, and otherwise anyone who knows the password
+   * could keep the owner out.
+   */
   function checkSecondFactor(session: Session, code: string): boolean {
-    const key = accountKey(session.username);
-    const wait = throttle.accountWait(key);
-    if (wait > 0) throw tooManyAttempts(wait);
+    const key = secondFactorKey(session.username);
     const t = now();
-    const passed =
-      verifyTotp({ db, keys, userId: session.userId, username: session.username, code, now: t }) ||
-      consumeBackupCode(db, session.userId, code, t);
-    if (passed) throttle.clear(key);
-    else throttle.recordAccountFailure(key);
-    return passed;
+    if (!consumeBackupCode(db, session.userId, code, t)) {
+      const wait = throttle.accountWait(key);
+      if (wait > 0) throw tooManyAttempts(wait);
+      if (!verifyTotp({ db, keys, userId: session.userId, username: session.username, code, now: t })) {
+        throttle.recordAccountFailure(key);
+        return false;
+      }
+    }
+    throttle.clear(key);
+    return true;
   }
 
   api.get(
@@ -336,11 +342,14 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
       assertSessionLive(db, session);
       const lateWait = throttle.accountWait(key);
       if (lateWait > 0) throw tooManyAttempts(lateWait);
+      // Counted before the answer is known, and whatever is wrong: a right password with a wrong code must not be
+      // free of charge, or a stolen session could use it to try out passwords.
+      throttle.recordAccountFailure(key);
       if (!passwordOk || !checkSecondFactor(session, request.body.code)) {
-        if (!passwordOk) throttle.recordAccountFailure(key);
         audit(request, { event: 'auth.reauth', result: 'failure' });
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Password or code is wrong');
       }
+      throttle.clear(key);
       const elevatedUntil = elevateSession(db, session.tokenHash, now());
       audit(request, { event: 'auth.reauth', result: 'success' });
       return { elevatedUntil };

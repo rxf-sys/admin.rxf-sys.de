@@ -17,8 +17,10 @@ test('the login screen is accessible and reports wrong credentials', async ({ pa
 
 test('the skip link moves focus to the main content', async ({ page }) => {
   await page.goto('/login');
-  await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Zum Inhalt springen' });
+  // The page renders after its load event; a key pressed before that goes nowhere.
+  await skip.waitFor({ state: 'attached' });
+  await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('main')).toBeFocused();
