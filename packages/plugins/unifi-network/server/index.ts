@@ -7,6 +7,7 @@ import {
   type TlsInfo,
 } from '@rxf/sdk';
 import { BASE, info, UnifiError, UUID, unifiCall, unifiList } from './api.ts';
+import { queries } from './clients.ts';
 import { collectDevices, resolveSite } from './collect.ts';
 import { config, originOfConfig, type UnifiConfig } from './config.ts';
 import { recording } from './recording.ts';
@@ -44,6 +45,7 @@ export default defineServerPlugin({
       { method: 'GET', path: `${BASE}/info` },
       { method: 'GET', path: `${BASE}/sites` },
       { method: 'GET', path: `${BASE}/sites/*/devices` },
+      { method: 'GET', path: `${BASE}/sites/*/devices/*` },
       { method: 'GET', path: `${BASE}/sites/*/devices/*/statistics/latest` },
       { method: 'GET', path: `${BASE}/sites/*/clients` },
     ],
@@ -101,6 +103,8 @@ export default defineServerPlugin({
   collectors: [
     { id: 'devices', interval: { activeMs: 30_000, backgroundMs: 300_000 }, timeoutMs: 25_000, run: collectDevices },
   ],
+
+  queries,
 
   // Owner decision 17.12.2026: restarts only, no PoE power cycle.
   actions: [
