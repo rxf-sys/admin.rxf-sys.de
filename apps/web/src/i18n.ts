@@ -37,10 +37,21 @@ function storedLocale(): Locale {
 export function storeLocale(locale: Locale): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, locale);
-    return true;
+    // Some browsers drop the value without an error.
+    return localStorage.getItem(STORAGE_KEY) === locale;
   } catch {
     return false;
   }
+}
+
+/**
+ * Takes over the language of the signed-in account. True when the page has to load again for it. Never when
+ * that would change nothing and repeat without end: the browser keeps nothing, or it already holds the
+ * language and this page load could not fetch its texts.
+ */
+export function followAccount(locale: Locale | null): boolean {
+  if (locale === null || locale === current || locale === storedLocale()) return false;
+  return storeLocale(locale);
 }
 
 function use(locale: Locale, catalog: Translation<CoreCatalog>): void {

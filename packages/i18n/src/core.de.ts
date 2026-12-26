@@ -415,7 +415,8 @@ export const coreDe = {
   'instance.save': 'Speichern',
   'instance.saved': 'Gespeichert.',
   'language.title': 'Sprache',
-  'language.intro': 'Gilt nur für diesen Browser. E-Mails und die Alarmregeln der Integrationen bleiben deutsch.',
+  'language.intro':
+    'Gilt für dein Konto auf allen Geräten. E-Mails und die Alarmregeln der Integrationen bleiben deutsch.',
   'language.label': 'Sprache der Oberfläche',
   'language.save': 'Sprache übernehmen',
   'language.failed': 'Dieser Browser speichert die Auswahl nicht. Erlaube dafür Website-Daten.',

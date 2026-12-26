@@ -39,7 +39,8 @@ function Root() {
   const session = useSession();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   if (session.isPending) return <Status text={t('app.loading')} />;
-  if (session.isError) return <Status text={t('app.offline')} />;
+  // Only without a session to show: one failed refresh must not take away what is open, e.g. backup codes.
+  if (session.isLoadingError) return <Status text={t('app.offline')} />;
   const stage = stageOf(session.data);
   if (stage !== 'app') {
     const target = stagePaths[stage];

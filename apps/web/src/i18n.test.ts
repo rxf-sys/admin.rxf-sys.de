@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { currentLocale, formatDateTime, loadLocale, localized, setTimeZone, storeLocale, t } from './i18n.ts';
+import {
+  currentLocale,
+  followAccount,
+  formatDateTime,
+  loadLocale,
+  localized,
+  setTimeZone,
+  storeLocale,
+  t,
+} from './i18n.ts';
 
 const NOON = Date.UTC(2026, 11, 26, 12);
 
@@ -32,6 +41,23 @@ describe('language of the browser', () => {
     expect(document.documentElement.lang).toBe('en');
   });
 
+  it('follows the account, and asks for a new page load only when that changes something', () => {
+    expect([followAccount(null), followAccount('de')]).toEqual([false, false]);
+    expect(localStorage.getItem('rxf.locale')).toBeNull();
+    expect(followAccount('en')).toBe(true);
+    expect(localStorage.getItem('rxf.locale')).toBe('en');
+  });
+
+  it('never asks for another page load when the last one could not bring the language', () => {
+    // Stored, but its texts did not load: this page is still German.
+    localStorage.setItem('rxf.locale', 'en');
+    expect([currentLocale(), followAccount('en')]).toEqual(['de', false]);
+
+    localStorage.clear();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
+    expect(followAccount('en')).toBe(false);
+  });
+
   it('stays German when the browser blocks its storage, and says that it kept nothing', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
@@ -40,6 +66,8 @@ describe('language of the browser', () => {
       throw new DOMException('blocked', 'SecurityError');
     });
     expect(storeLocale('en')).toBe(false);
+    // Otherwise the page would load again without end.
+    expect(followAccount('en')).toBe(false);
     await loadLocale();
     expect(currentLocale()).toBe('de');
   });

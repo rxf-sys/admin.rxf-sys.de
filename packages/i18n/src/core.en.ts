@@ -415,7 +415,8 @@ export const coreEn: Translation<CoreCatalog> = {
   'instance.save': 'Save',
   'instance.saved': 'Saved.',
   'language.title': 'Language',
-  'language.intro': 'Applies to this browser only. E-mails and the alert rules of integrations stay in German.',
+  'language.intro':
+    'Applies to your account on all devices. E-mails and the alert rules of integrations stay in German.',
   'language.label': 'Interface language',
   'language.save': 'Apply language',
   'language.failed': 'This browser does not keep the choice. Allow site data to change it.',

@@ -12,18 +12,23 @@ const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
  */
 async function serveBoards(page: Page): Promise<string[]> {
   const unknown: string[] = [];
+  let locale: string | null = null;
   await page.route('**/api/**', async (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     const answer = (json: unknown) => route.fulfill({ json });
     if (pathname === '/api/auth/session') {
       return answer({
         authenticated: true,
-        user: { id: 1, username: 'admin', role: 'admin' },
+        user: { id: 1, username: 'admin', role: 'admin', locale },
         mfa: 'done',
         csrfToken: 'e2e',
         elevatedUntil: null,
         instance: { name: 'rxf-sys Control', timeZone: 'Europe/Berlin' },
       });
+    }
+    if (pathname === '/api/auth/locale') {
+      locale = route.request().postDataJSON().locale;
+      return answer({ ok: true });
     }
     // One event stream that says nothing and does not reconnect during the test.
     if (pathname === '/api/stream') {
@@ -156,6 +161,11 @@ test('the overview works in English after choosing the language', async ({ page 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expectAccessible(page);
   await shoot(page, 'security-en', testInfo);
+
+  // Another device: nothing stored there, but the account knows the language.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Overview' }).click();
   for (const { instance } of boards) {
