@@ -65,33 +65,34 @@ Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 | V3 Web Frontend Security | umgesetzt | CSP, Trusted Types, HSTS, `X-Content-Type-Options`, COOP/CORP, `frame-ancestors 'none'`, `__Host-`-Cookie |
 | V4 API and Web Service | umgesetzt | JSON-only, einheitliches Fehlerformat, `Cache-Control: no-store`, Antworten gegen Schemas serialisiert |
 | V5 File Handling | nicht anwendbar | keine Uploads; der Import/Export von Boards (D7) entfällt |
-| V6 Authentication | teilweise | Argon2id, Längen- und Listenprüfung, Backoff, TOTP mit Replay-Schutz, Backup-Codes, Passkeys mit Nutzerverifikation (WebAuthn, RP-ID = Hostname). Offen: A1 |
+| V6 Authentication | umgesetzt | Argon2id, Längen- und Listenprüfung, Backoff, TOTP mit Replay-Schutz, Backup-Codes mit 125 Bit, Passkeys mit Nutzerverifikation (WebAuthn, RP-ID = Hostname). Backup-Codes von vor dem 26.12.2026 haben 50 Bit und gelten, bis das Konto neue erzeugt |
 | V7 Session Management | umgesetzt | 256-Bit-Token, Hash in DB, Rotation, Timeouts, Widerruf, Re-Auth-Fenster |
 | V8 Authorization | umgesetzt | Default deny je Route, Konfiguration nur für Admins lesbar (D12), Rollen nur serverseitig, Aktionen je Instanz freischaltbar mit Mindestrolle (5.2a); Kontenverwaltung und Audit-Log nur für Admins, letzter aktiver Admin geschützt (B4, B5) |
 | V9 Self-contained Tokens | nicht anwendbar | keine JWTs |
 | V10 OAuth and OIDC | umgesetzt | nur als OAuth-Client: Tailscale mit Client Credentials, Scope `devices:core:read`; Token nur im Speicher der Instanz (`packages/sdk/src/tokens.ts`), nie in DB, Log oder Antwort |
 | V11 Cryptography | umgesetzt | AES-256-GCM (`node:crypto`), zufällige IVs, Schlüssel-ID; Rotation mit `rxf rotate-key` |
-| V12 Secure Communication | teilweise | TLS endet bei Cloudflare; zu Geräten TLS mit Pinning; kein globales Abschalten der Prüfung. Offen: A2 |
+| V12 Secure Communication | teilweise | TLS endet bei Cloudflare; zu Geräten TLS mit Pinning; kein globales Abschalten der Prüfung. Angenommen: A1 |
 | V13 Configuration | umgesetzt | Secrets nie in ENV (Produktion), Header zentral, keine Debug-Endpunkte, Images gehärtet |
 | V14 Data Protection | umgesetzt | Secrets verschlüsselt und in Sicherungen ohne Schlüssel nicht lesbar, der übrige Inhalt der Sicherungen (Konfiguration samt Uptime-URLs, Namen, IP-Adressen im Audit-Log) ist es; `no-store` für die API, im Browser liegt nur die Sprache; Aufbewahrung begrenzt: Messwerte je Stufe, Alarmverlauf und Audit-Log 365 Tage; Logs, Client- und Anruflisten gar nicht gespeichert (T15) |
 | V15 Secure Coding and Architecture | umgesetzt | Abhängigkeiten nur mit Freigabe, Lieferkette (T12), Plugins nur aus dem Repo mit Review |
-| V16 Security Logging and Error Handling | teilweise | persistentes Audit-Log ohne Secrets, 365 Tage, Ansicht und Export nur für Admins (B5); strukturierte Logs mit Redaction, generische 500er. Offen: A3 |
+| V16 Security Logging and Error Handling | teilweise | persistentes Audit-Log ohne Secrets, 365 Tage, Ansicht und Export nur für Admins (B5); strukturierte Logs mit Redaction, generische 500er. Angenommen: A2 |
 | V17 WebRTC | nicht anwendbar | – |
 
 Geprüft ist je Kapitel, nicht jede Einzelanforderung des Standards.
 
-### Bekannte Abweichungen
+### Angenommene Abweichungen
 
 | # | Abweichung | Einordnung |
 |---|---|---|
-| A1 (V6) | Backup-Codes haben 50 Bit und liegen als SHA-256 ohne Salt in der Datenbank. Unter 112 Bit verlangt ASVS einen Passwort-Hash. | Wer eine Kopie der Datenbank hat, kann die Codes durchprobieren. Allein öffnen sie kein Konto, das Passwort (Argon2id) fehlt weiterhin. Abhilfe: längere Codes, wirksam nach dem nächsten Erneuern |
-| A2 (V12) | Zwischen cloudflared (CT 110) und Caddy (CT 101) läuft HTTP ohne TLS, ebenso zum Docker-Socket-Proxy, zur FRITZ!Box im Modus `off`, zu Home Assistant mit `http://`-Adresse (samt Zugriffstoken) und zu Uptime-Zielen mit `http://`. | Wer im LAN zwischen den beiden CTs mitlesen kann, sieht Sitzungs-Cookies und Passwörter. Beide CTs liegen auf demselben Proxmox-Host; der Verkehr verlässt ihn nicht, solange beide an derselben Bridge hängen. Abhilfe: Caddy mit eigenem Zertifikat, dem cloudflared vertraut |
-| A3 (V16) | Weist schon die Route einen Zugriff ab (403), steht das als Status im Server-Log, aber nicht mit Konto im Audit-Log (abgelehnte Aktionen und Abfragen stehen dort); Logs bleiben auf CT 101 und gehen nicht an ein zweites System. | Wer CT 101 übernimmt, kann Spuren löschen. Für einen Betreiber mit einem Server vertretbar |
+| A1 (V12) | Zwischen cloudflared (CT 110) und Caddy (CT 101) läuft HTTP ohne TLS, ebenso zum Docker-Socket-Proxy, zur FRITZ!Box im Modus `off`, zu Home Assistant mit `http://`-Adresse (samt Zugriffstoken) und zu Uptime-Zielen mit `http://`. | Wer im LAN zwischen den beiden CTs mitlesen kann, sieht Sitzungs-Cookies und Passwörter. Beide CTs liegen auf demselben Proxmox-Host; der Verkehr verlässt ihn nicht, solange beide an derselben Bridge hängen. Abhilfe: Caddy mit eigenem Zertifikat, dem cloudflared vertraut |
+| A2 (V16) | Weist schon die Route einen Zugriff ab (403), steht das als Status im Server-Log, aber nicht mit Konto im Audit-Log (abgelehnte Aktionen und Abfragen stehen dort); Logs bleiben auf CT 101 und gehen nicht an ein zweites System. | Wer CT 101 übernimmt, kann Spuren löschen. Für einen Betreiber mit einem Server vertretbar |
 
-Keine davon ist entschieden; der Owner kann sie annehmen oder als Schritt einplanen.
+Beide hat der Owner am 26.12.2026 angenommen.
 
 ### Von Hand am Server zu prüfen
 
+- **Backup-Codes erneuern (V6):** Jedes Konto, das seine Codes vor dem 26.12.2026 bekam, erzeugt unter „Sicherheit“
+  neue. Danach kann die alte Länge aus `BACKUP_CODE_LENGTHS` entfallen.
 - **Firewall vor dem Socket-Proxy (T14):** Von einem Gerät, das nicht CT 101 ist, muss
   `curl -m 3 http://<Docker-Host>:2375/_ping` ohne Antwort enden.
 - **Port 80 auf CT 101 (T2, V12):** Nur CT 110 braucht ihn. Von jedem anderen Gerät muss
@@ -126,7 +127,7 @@ Datei und jeder genannte Test existiert. Wer einen Test umbenennt, ändert ihn a
 | V3 | [security-headers.test.ts](../apps/web/src/security-headers.test.ts): `Caddy sends exactly the headers e2e runs under`; [auth.test.ts](../apps/server/src/auth/auth.test.ts): `creates the first admin, sets a hardened cookie and closes for good`; CSRF und CSP: T4, T5 |
 | V4 | [errors.test.ts](../apps/server/src/http/errors.test.ts): `passes AppError code, message and details through`, `keeps Fastify client errors as 4xx with their code`; [app.test.ts](../apps/server/src/app.test.ts): `answers unknown routes with the error envelope`; [api.test.ts](../apps/web/src/api.test.ts): `throws ApiError when the body breaks the contract` |
 | V5 | manuell 26.12.2026: keine Route nimmt Dateien an, `@fastify/multipart` ist nicht installiert |
-| V6 | [passwords.test.ts](../apps/server/src/auth/passwords.test.ts): `counts code points after NFKC, not UTF-16 units`; [auth.test.ts](../apps/server/src/auth/auth.test.ts): `signs in with password plus TOTP and refuses a replayed code`, `accepts each backup code exactly once`, `answers unknown, disabled and wrong accounts the same way`; [passkeys.test.ts](../apps/server/src/auth/passkeys.test.ts): `signs in without a password, counts as MFA, and refuses tampered, replayed or unknown assertions` |
+| V6 | [passwords.test.ts](../apps/server/src/auth/passwords.test.ts): `counts code points after NFKC, not UTF-16 units`; [auth.test.ts](../apps/server/src/auth/auth.test.ts): `signs in with password plus TOTP and refuses a replayed code`, `enrols TOTP, hands out ten backup codes once and rotates the session`, `accepts each backup code exactly once`, `still accepts the shorter backup codes issued before, until they are renewed`, `answers unknown, disabled and wrong accounts the same way`; [passkeys.test.ts](../apps/server/src/auth/passkeys.test.ts): `signs in without a password, counts as MFA, and refuses tampered, replayed or unknown assertions` |
 | V7 | [tokens.test.ts](../apps/server/src/auth/tokens.test.ts): `makes 256-bit url-safe tokens`; [accounts.test.ts](../apps/server/src/auth/accounts.test.ts): `ends the sessions of an account whose role changes, and leaves them alone when nothing changes`, `checks the session again when the body arrives, so a held-back request does not outlive a revocation`; [auth.test.ts](../apps/server/src/auth/auth.test.ts): `drops sessions of disabled accounts`; sonst T3 |
 | V8 | [accounts.test.ts](../apps/server/src/auth/accounts.test.ts): `never touches the own account, and always keeps one active admin`; [audit-routes.test.ts](../apps/server/src/audit-routes.test.ts): `is for admins only, and other sites cannot trigger the export`; [boards.test.ts](../apps/server/src/boards.test.ts): `keeps one board per account, for viewers too, and resets only the own one`; sonst T6 |
 | V9 | manuell 26.12.2026: Sitzungen sind zufällige Token mit Eintrag in der Datenbank, keine Bibliothek für JWT ist installiert |

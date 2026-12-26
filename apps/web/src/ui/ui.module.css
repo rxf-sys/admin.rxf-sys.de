@@ -194,7 +194,8 @@
 
 .codes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  /* One code has 29 characters. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30ch), 1fr));
   gap: var(--sp-2);
   margin: 0;
   padding: var(--sp-4);

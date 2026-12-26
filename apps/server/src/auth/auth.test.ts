@@ -2,11 +2,12 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import * as OTPAuth from 'otpauth';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { auditEvents, sessions, userPasswords, users, userTotp } from '../db/schema.ts';
+import { auditEvents, sessions, userBackupCodes, userPasswords, users, userTotp } from '../db/schema.ts';
 import { sessionTokenFrom, type TestApp, testApp } from '../test-support.ts';
 import { hashPassword } from './passwords.ts';
 import { IDLE_TIMEOUT_MS } from './sessions.ts';
 import { issueSetupCode } from './setup.ts';
+import { sha256 } from './tokens.ts';
 
 const PASSWORD = 'correct horse battery staple';
 
@@ -203,7 +204,7 @@ describe('auth', () => {
     it('enrols TOTP, hands out ten backup codes once and rotates the session', async () => {
       const { client, backupCodes, pendingToken } = await bootstrapAdmin();
       expect(backupCodes).toHaveLength(10);
-      expect(backupCodes[0]).toMatch(/^[A-Z2-7]{5}-[A-Z2-7]{5}$/);
+      expect(backupCodes[0]).toMatch(/^[A-Z2-7]{5}(-[A-Z2-7]{5}){4}$/);
       expect((await sessionOf(client.token)).mfa).toBe('done');
       expect((await sessionOf(pendingToken)).authenticated).toBe(false);
     });
@@ -265,6 +266,23 @@ describe('auth', () => {
         });
         expect(res.statusCode).toBe(expected);
       }
+    });
+
+    it('still accepts the shorter backup codes issued before, until they are renewed', async () => {
+      const { client } = await bootstrapAdmin();
+      const { userId } = t.database.db.select().from(userBackupCodes).get() as { userId: number };
+      const short = ['ABCDE23456', 'BCDEF34567'];
+      t.database.db
+        .insert(userBackupCodes)
+        .values(short.map((code) => ({ userId, codeHash: sha256(code) })))
+        .run();
+      const reauth = (code: string) =>
+        call({ method: 'POST', url: '/api/auth/reauth', client, payload: { password: PASSWORD, code } });
+      expect((await reauth('ABCDE-23456')).statusCode).toBe(200);
+      expect((await reauth('ABCDE-23456')).statusCode).toBe(401);
+      expect((await call({ method: 'POST', url: '/api/auth/backup-codes', client })).statusCode).toBe(200);
+      expect((await reauth('BCDEF-34567')).statusCode).toBe(401);
+      expect(t.database.db.select().from(userBackupCodes).all()).toHaveLength(10);
     });
 
     it('accepts a backup code when the TOTP secret was sealed with a lost master key', async () => {

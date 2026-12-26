@@ -71,8 +71,9 @@ deren Lehren übernommen werden.
   Instanz. Weil Passkeys an die RP-ID gebunden sind, müssen auf
   `admin-next.rxf-sys.de` registrierte Passkeys nach dem Domain-Umstieg neu
   angelegt werden; Passwort + TOTP funktionieren weiter.
-- **Backup-Codes:** 10 Codes à 10 Zeichen Base32, nur SHA-256 gespeichert,
-  einmalig nutzbar, Neuerzeugung nur mit Re-Auth.
+- **Backup-Codes:** 10 Codes à 25 Zeichen Base32 (125 Bit), nur SHA-256 gespeichert,
+  einmalig nutzbar, Neuerzeugung nur mit Re-Auth. Bis 26.12.2026 waren es 10 Zeichen
+  (50 Bit); solche Codes gelten weiter, bis das Konto neue erzeugt.
 - Notfall: Ein Admin kann den zweiten Faktor eines anderen Kontos
   zurücksetzen. Für den letzten Admin gibt es ein CLI-Kommando im Container
   (`rxf admin reset-2fa <user>`, analog zu `tools.promote_admin` im Altcode).
