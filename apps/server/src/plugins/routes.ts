@@ -87,6 +87,11 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
   };
   const visible = (request: FastifyRequest, row: InstanceRow) =>
     session(request).role === 'admin' || !host.isChannel(row.pluginId);
+  /** Addresses, account names and check URLs of the config are for those who can change them. */
+  const viewFor = async (request: FastifyRequest, row: InstanceRow) => {
+    const full = view(await withPlugin(row), row);
+    return session(request).role === 'admin' ? full : { ...full, config: {}, secrets: {} };
+  };
 
   /** Starts collectors, or sends what waits for a channel; a failure is logged and leaves the instance active but idle. */
   async function startCollectors(request: FastifyRequest, row: InstanceRow): Promise<void> {
@@ -168,8 +173,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     { config: { auth: { role: 'viewer' } }, schema: { response: { 200: instanceListResponse } } },
     async (request) => {
       const rows = store.list().filter((row) => visible(request, row));
-      const views = await Promise.all(rows.map(async (row) => view(await withPlugin(row), row)));
-      return { instances: views };
+      return { instances: await Promise.all(rows.map((row) => viewFor(request, row))) };
     },
   );
 
@@ -179,7 +183,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     async (request) => {
       const row = store.get(request.params.id);
       if (!visible(request, row)) throw new AppError(404, 'INSTANCE_NOT_FOUND', 'There is no such instance');
-      return view(await withPlugin(row), row);
+      return viewFor(request, row);
     },
   );
 

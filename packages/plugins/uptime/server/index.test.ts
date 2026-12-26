@@ -171,7 +171,7 @@ describe('uptime collector', () => {
     const result = await collector?.run(
       ctx(
         [
-          { name: 'fast', url: 'http://a.lan/' },
+          { name: 'fast', url: 'http://a.lan/health?token=secret-456' },
           { name: 'slow', url: 'http://b.lan/', timeoutMs: 2_000 },
           { name: 'down', url: 'http://c.lan/' },
           { name: 'refused', url: 'http://d.lan/' },
@@ -194,7 +194,7 @@ describe('uptime collector', () => {
       name: 'fast',
       attrs: {
         type: 'http',
-        endpoint: 'http://a.lan/',
+        endpoint: 'http://a.lan:80',
         target: 'a.lan',
         method: 'GET',
         httpStatus: 200,
@@ -202,6 +202,7 @@ describe('uptime collector', () => {
       },
     });
     expect(result?.entities[3]?.attrs).toMatchObject({ httpStatus: null, responseMs: null });
+    expect(JSON.stringify(result)).not.toContain('secret-456');
     const values = result?.metrics.map((m) => [m.entity.externalId, m.name, m.value]);
     expect(values).toEqual([
       ['fast', 'uptime.status', 1],
@@ -219,7 +220,7 @@ describe('uptime collector', () => {
       timeoutMs: 2_000,
       signal: true,
     });
-    expect(requests.find((r) => r.url === 'http://a.lan/')?.timeoutMs).toBe(10_000);
+    expect(requests.find((r) => r.url === 'http://a.lan/health?token=secret-456')?.timeoutMs).toBe(10_000);
   });
 
   it('lets programming errors fail the run instead of reporting the service as down', async () => {

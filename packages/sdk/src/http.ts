@@ -228,7 +228,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         encodedSeparator ||
         !options.requests.some((rule) => matchesRule(rule, method, parsed.pathname, init.headers))
       ) {
-        throw new PluginHttpError('REQUEST_NOT_ALLOWED', `${method} ${parsed.pathname} is not an allowed request`);
+        throw new PluginHttpError('REQUEST_NOT_ALLOWED', `this ${method} request to ${origin} is not allowed`);
       }
       if (
         init.body !== undefined &&

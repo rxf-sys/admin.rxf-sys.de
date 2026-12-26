@@ -26,6 +26,7 @@ export const instanceResponse = z.object({
   name: z.string(),
   status: instanceStatus,
   health: instanceHealth,
+  /** Empty, like `secrets`, for everyone but admins. */
   config: z.record(z.string(), z.unknown()),
   /** Whether an admin can record anonymized answers of the device (`POST /api/instances/:id/recording`). */
   recordable: z.boolean(),

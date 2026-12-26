@@ -18,6 +18,7 @@ describe('security headers', () => {
     const csp = securityHeaders['Content-Security-Policy'] ?? '';
     expect(csp).toContain("script-src 'self';");
     expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("require-trusted-types-for 'script'");
     expect(csp).not.toContain('unsafe-inline');
     expect(csp).not.toContain('unsafe-eval');
   });

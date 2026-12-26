@@ -300,7 +300,7 @@ CREATE TABLE IF NOT EXISTS custom_services (
 - **Checks in der Instanz-Konfiguration:** In 4.4a stehen die HTTP-Checks als Liste im Feld
   `checks` der Instanz (nur Admin, Änderung mit Re-Auth). So prüft der SDK-Vertrag
   (`targets()`, `test()`) sie ohne eigene Uptime-API. Die Ergebnisse landen in 4.4b als
-  `Service`-Entitäten mit `attrs.endpoint`.
+  `Service`-Entitäten mit `attrs.endpoint` (seit 26.12.2026 ohne Pfad und Parameter).
 - **`test()`** führt jeden Check einmal aus. Es schlägt nur bei Konfigurationsfehlern fehl:
   gesperrtes Ziel, nicht erlaubte Anfrage, TLS nicht vertrauenswürdig oder Pin falsch. Ein
   gerade nicht erreichbarer Dienst ist ein gültiges Ergebnis und blockiert die Aktivierung
@@ -359,7 +359,8 @@ CREATE TABLE IF NOT EXISTS custom_services (
   nächsten Lauf gelöscht (`onMissing: 'delete'`). Verschwindet ein ganzes Intervall, räumt der Kern beim
   Neustart der Instanz auf, der auf jede Konfigurationsänderung folgt.
 - **Serien:** zusätzlich `uptime.loss_pct` (Ping) und `uptime.tls_days_left` (Zertifikat).
-- **`attrs`:** `type`, `endpoint`, `target` (Anzeige im Widget), `responseMs` und je Typ `httpStatus`,
+- **`attrs`:** `type`, `endpoint` (seit 26.12.2026 nur Schema, Host und Port; Pfad und Parameter können ein Token
+  enthalten; bei einer pausierten Instanz steht die alte URL dort bis zum nächsten Lauf), `target` (Anzeige im Widget), `responseMs` und je Typ `httpStatus`,
   `records`, `lossPct`, `daysLeft`, `validTo`, `issuer`.
 - **TOFU:** Auch Zertifikats-Checks zeigen im Verbindungstest ein unbekanntes Zertifikat zum Bestätigen an.
   Der Pin landet am Check mit demselben `tls://host:port`.
