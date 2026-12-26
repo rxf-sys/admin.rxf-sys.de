@@ -2,8 +2,9 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pruneAudit, recordAudit } from './audit.ts';
 import { createSession } from './auth/sessions.ts';
+import { Throttle } from './auth/throttle.ts';
 import { startMaintenance } from './data/metrics.ts';
-import { auditEvents, pluginInstances, sessions, users } from './db/schema.ts';
+import { auditEvents, loginAttempts, pluginInstances, sessions, users } from './db/schema.ts';
 import { type SignedInClient, signedInAdmin, type TestApp, testApp } from './test-support.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -178,6 +179,8 @@ describe('audit log', () => {
 
   it('forgets rows after 365 days, also when the metric job fails', async () => {
     const { db, sqlite } = t.database;
+    // Failed sign-ins go with the same job, a day after the last one.
+    new Throttle(db, () => t.clock.now - DAY - 1).recordAccountFailure('account:ghost');
     add({}, t.clock.now - 365 * DAY - 1);
     add({}, t.clock.now - 365 * DAY);
     expect(pruneAudit(db, t.clock.now)).toBe(1);
@@ -195,5 +198,6 @@ describe('audit log', () => {
     stop();
     expect(errors).toHaveLength(1);
     expect(db.select().from(auditEvents).all()).toEqual([]);
+    expect(db.select().from(loginAttempts).all()).toEqual([]);
   });
 });

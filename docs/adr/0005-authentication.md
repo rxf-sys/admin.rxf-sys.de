@@ -71,8 +71,9 @@ deren Lehren übernommen werden.
   Instanz. Weil Passkeys an die RP-ID gebunden sind, müssen auf
   `admin-next.rxf-sys.de` registrierte Passkeys nach dem Domain-Umstieg neu
   angelegt werden; Passwort + TOTP funktionieren weiter.
-- **Backup-Codes:** 10 Codes à 10 Zeichen Base32, nur SHA-256 gespeichert,
-  einmalig nutzbar, Neuerzeugung nur mit Re-Auth.
+- **Backup-Codes:** 10 Codes à 25 Zeichen Base32 (125 Bit), nur SHA-256 gespeichert,
+  einmalig nutzbar, Neuerzeugung nur mit Re-Auth. Bis 26.12.2026 waren es 10 Zeichen
+  (50 Bit); solche Codes gelten weiter, bis das Konto neue erzeugt.
 - Notfall: Ein Admin kann den zweiten Faktor eines anderen Kontos
   zurücksetzen. Für den letzten Admin gibt es ein CLI-Kommando im Container
   (`rxf admin reset-2fa <user>`, analog zu `tools.promote_admin` im Altcode).
@@ -80,7 +81,14 @@ deren Lehren übernommen werden.
 ### Sperre mit Backoff
 
 - Je Konto: ab 5 Fehlversuchen Wartezeit 30 s, verdoppelt bis 15 min; nie
-  dauerhaft gesperrt (sonst DoS gegen den Admin).
+  dauerhaft gesperrt (sonst DoS gegen den Admin). Falsche Codes des zweiten
+  Faktors zählen getrennt von falschen Passwörtern (seit 26.12.2026); nur ein
+  richtiger Code oder ein Admin, der Passwort oder zweiten Faktor zurücksetzt,
+  löscht sie. Ein gültiger Backup-Code gilt auch während dieser Sperre, damit
+  jemand mit dem Passwort sie nicht nutzen kann, um das Konto zuzuhalten.
+  Restrisiko: Die Sperre nach falschen Passwörtern kann weiterhin jeder
+  auslösen, der den Namen kennt; dann hilft die Anmeldung mit Passkey. Eine
+  fehlgeschlagene Re-Authentifizierung zählt immer auch beim Passwort.
 - Je IP: 20 Fehlversuche in 10 min → HTTP 429.
 - Zustand in `login_attempts` (persistent, begrenzt, alte Einträge werden
   geräumt – Lehre #7). Client-IP aus `CF-Connecting-IP` nur, wenn der

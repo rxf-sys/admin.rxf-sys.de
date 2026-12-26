@@ -2,11 +2,13 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import * as OTPAuth from 'otpauth';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { auditEvents, sessions, userPasswords, users, userTotp } from '../db/schema.ts';
+import { auditEvents, sessions, userBackupCodes, userPasswords, users, userTotp } from '../db/schema.ts';
 import { sessionTokenFrom, type TestApp, testApp } from '../test-support.ts';
 import { hashPassword } from './passwords.ts';
 import { IDLE_TIMEOUT_MS } from './sessions.ts';
 import { issueSetupCode } from './setup.ts';
+import { secondFactorKey, Throttle } from './throttle.ts';
+import { sha256 } from './tokens.ts';
 
 const PASSWORD = 'correct horse battery staple';
 
@@ -203,7 +205,7 @@ describe('auth', () => {
     it('enrols TOTP, hands out ten backup codes once and rotates the session', async () => {
       const { client, backupCodes, pendingToken } = await bootstrapAdmin();
       expect(backupCodes).toHaveLength(10);
-      expect(backupCodes[0]).toMatch(/^[A-Z2-7]{5}-[A-Z2-7]{5}$/);
+      expect(backupCodes[0]).toMatch(/^[A-Z2-7]{5}(-[A-Z2-7]{5}){4}$/);
       expect((await sessionOf(client.token)).mfa).toBe('done');
       expect((await sessionOf(pendingToken)).authenticated).toBe(false);
     });
@@ -265,6 +267,23 @@ describe('auth', () => {
         });
         expect(res.statusCode).toBe(expected);
       }
+    });
+
+    it('still accepts the shorter backup codes issued before, until they are renewed', async () => {
+      const { client } = await bootstrapAdmin();
+      const { userId } = t.database.db.select().from(userBackupCodes).get() as { userId: number };
+      const short = ['ABCDE23456', 'BCDEF34567'];
+      t.database.db
+        .insert(userBackupCodes)
+        .values(short.map((code) => ({ userId, codeHash: sha256(code) })))
+        .run();
+      const reauth = (code: string) =>
+        call({ method: 'POST', url: '/api/auth/reauth', client, payload: { password: PASSWORD, code } });
+      expect((await reauth('ABCDE-23456')).statusCode).toBe(200);
+      expect((await reauth('ABCDE-23456')).statusCode).toBe(401);
+      expect((await call({ method: 'POST', url: '/api/auth/backup-codes', client })).statusCode).toBe(200);
+      expect((await reauth('BCDEF-34567')).statusCode).toBe(401);
+      expect(t.database.db.select().from(userBackupCodes).all()).toHaveLength(10);
     });
 
     it('accepts a backup code when the TOTP secret was sealed with a lost master key', async () => {
@@ -423,6 +442,64 @@ describe('auth', () => {
         payload: { username: 'anna', password: PASSWORD },
       });
       expect(after.statusCode).toBe(200);
+    });
+
+    it('counts wrong codes apart from the password, so signing in again does not start them over', async () => {
+      const { secret } = await bootstrapAdmin();
+      const login = async () => {
+        const res = await call({
+          method: 'POST',
+          url: '/api/auth/login',
+          payload: { username: 'robin', password: PASSWORD },
+        });
+        expect(res.statusCode).toBe(200);
+        return clientFor(sessionTokenFrom(res) as string);
+      };
+      const enter = (client: Client, code: string) =>
+        call({ method: 'POST', url: '/api/auth/2fa', client, payload: { code } });
+      for (let i = 0; i < 5; i++) expect((await enter(await login(), 'WRONG-CODE1')).statusCode).toBe(401);
+      t.clock.now += 29_000;
+      const locked = await enter(await login(), totpCode(secret, t.clock.now));
+      expect(locked.statusCode).toBe(429);
+      expect(locked.json().error.details.retryAfterSeconds).toBe(1);
+      // The lock grows across sign-ins, and only a right code ends it.
+      t.clock.now += 1_000;
+      expect((await enter(await login(), 'WRONG-CODE1')).statusCode).toBe(401);
+      expect((await enter(await login(), 'WRONG-CODE1')).json().error.details.retryAfterSeconds).toBe(60);
+      t.clock.now += 60_000;
+      expect((await enter(await login(), totpCode(secret, t.clock.now))).statusCode).toBe(200);
+      expect((await enter(await login(), 'WRONG-CODE1')).statusCode).toBe(401);
+      expect((await enter(await login(), 'WRONG-CODE1')).statusCode).toBe(401);
+    });
+
+    it('lets a backup code through while wrong codes are locked', async () => {
+      const { backupCodes } = await bootstrapAdmin();
+      const throttle = new Throttle(t.database.db, () => t.clock.now);
+      for (let i = 0; i < 6; i++) throttle.recordAccountFailure(secondFactorKey('robin'));
+      const login = await call({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'robin', password: PASSWORD },
+      });
+      const client = await clientFor(sessionTokenFrom(login) as string);
+      const enter = (code: string) => call({ method: 'POST', url: '/api/auth/2fa', client, payload: { code } });
+      expect((await enter('WRONG-CODE1')).statusCode).toBe(429);
+      expect((await enter(backupCodes[0] as string)).statusCode).toBe(200);
+      expect(throttle.accountWait(secondFactorKey('robin'))).toBe(0);
+    });
+
+    it('locks a re-authentication after five failures, whichever part was wrong', async () => {
+      const { client, backupCodes } = await bootstrapAdmin();
+      const reauth = (password: string, code: string) =>
+        call({ method: 'POST', url: '/api/auth/reauth', client, payload: { password, code } });
+      for (let i = 0; i < 4; i++) expect((await reauth('not the password', '000000')).statusCode).toBe(401);
+      expect((await reauth(PASSWORD, '000000')).statusCode).toBe(401);
+      expect((await reauth(PASSWORD, backupCodes[0] as string)).statusCode).toBe(429);
+      t.clock.now += 30_000;
+      expect((await reauth(PASSWORD, backupCodes[0] as string)).statusCode).toBe(200);
+      // Success starts the count over.
+      for (let i = 0; i < 4; i++) expect((await reauth('not the password', '000000')).statusCode).toBe(401);
+      expect((await reauth(PASSWORD, backupCodes[1] as string)).statusCode).toBe(200);
     });
 
     it('limits failures per client IP', async () => {

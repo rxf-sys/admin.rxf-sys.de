@@ -3,14 +3,18 @@ import * as OTPAuth from 'otpauth';
 import type { MasterKey } from '../crypto/master-key.ts';
 import { openSecret, type SealedSecret, type SecretLocation, sealSecret } from '../crypto/secret-box.ts';
 import type { Db } from '../db/database.ts';
-import { userBackupCodes, userTotp, userWebauthnCredentials } from '../db/schema.ts';
+import { loginAttempts, userBackupCodes, users, userTotp, userWebauthnCredentials } from '../db/schema.ts';
+import { secondFactorKey } from './throttle.ts';
 import { groupCode, normalizeCode, randomBase32, sha256 } from './tokens.ts';
 
 const ISSUER = 'rxf-sys Control';
 const PERIOD_S = 30;
 const TOTP_CODE = /^\d{6}$/;
 const BACKUP_CODE_COUNT = 10;
-const BACKUP_CODE_LENGTH = 10;
+/** 125 bits: from 112 bits on, a fast hash is enough, because a copied database cannot be searched (ASVS 5, V6). */
+const BACKUP_CODE_LENGTH = 25;
+/** Codes issued before 26.12.2026 (50 bits) work until the account renews them. */
+const BACKUP_CODE_LENGTHS = [BACKUP_CODE_LENGTH, 10];
 
 export function totpLocation(userId: number): SecretLocation {
   return { instanceId: `user-${userId}`, slot: 'auth', field: 'totp' };
@@ -142,7 +146,7 @@ export function issueBackupCodes(db: Db, userId: number): string[] {
 /** Uses up a matching, unused backup code. */
 export function consumeBackupCode(db: Db, userId: number, input: string, now: number): boolean {
   const code = normalizeCode(input);
-  if (code.length !== BACKUP_CODE_LENGTH) return false;
+  if (!BACKUP_CODE_LENGTHS.includes(code.length)) return false;
   const result = db
     .update(userBackupCodes)
     .set({ usedAt: now })
@@ -157,9 +161,17 @@ export function consumeBackupCode(db: Db, userId: number, input: string, now: nu
   return result.changes > 0;
 }
 
-/** Emergency reset (ADR 0005): removes TOTP, passkeys and backup codes; the next sign-in must enrol again. */
+/**
+ * Emergency reset (ADR 0005): removes TOTP, passkeys and backup codes, and the lock from wrong codes; the next
+ * sign-in must enrol again.
+ */
 export function resetSecondFactor(db: Db, userId: number): void {
   db.transaction((tx) => {
+    const user = tx.select({ username: users.username }).from(users).where(eq(users.id, userId)).get();
+    if (user)
+      tx.delete(loginAttempts)
+        .where(eq(loginAttempts.key, secondFactorKey(user.username)))
+        .run();
     tx.delete(userTotp).where(eq(userTotp.userId, userId)).run();
     tx.delete(userWebauthnCredentials).where(eq(userWebauthnCredentials.userId, userId)).run();
     tx.delete(userBackupCodes).where(eq(userBackupCodes.userId, userId)).run();
