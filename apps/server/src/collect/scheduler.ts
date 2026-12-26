@@ -1,15 +1,20 @@
 import type { InstanceHealth, InstanceProblem } from '@rxf/contracts';
 import {
   type Collector,
+  type CollectResult,
   CredentialsRejectedError,
   createHttpClient,
   createNetClient,
   createTokenCache,
+  type DeviceSocketOptions,
   ExcessiveAccessError,
   type HttpClient,
   type NetClient,
+  openDeviceSocket,
   PluginHttpError,
   type ServerPlugin,
+  type StreamCollector,
+  StreamError,
   type TokenCache,
 } from '@rxf/sdk';
 import type { FastifyBaseLogger } from 'fastify';
@@ -18,6 +23,7 @@ import type { PluginHost } from '../plugins/host.ts';
 import type { InstanceRow, InstanceStore } from '../plugins/instances.ts';
 import type { EventBus } from '../stream/bus.ts';
 import { Semaphore } from '../util/semaphore.ts';
+import { LiveConnection, LOST_AFTER_MS } from './live.ts';
 
 /** Consecutive failed runs after which the instance's circuit opens (ADR 0003). */
 export const BREAKER_THRESHOLD = 3;
@@ -27,15 +33,26 @@ const BACKOFF_MAX_MS = 15 * 60_000;
 export const WATCH_GRACE_MS = 60_000;
 const HTTP_TIMEOUT_CAP_MS = 60_000;
 const DEFAULT_GLOBAL_CONCURRENCY = 8;
+/** Live connections of all instances together (ADR 0010); they take none of the slots above. */
+const MAX_STREAMS = 20;
+const STREAM_CONNECT_MS = 10_000;
 
 type AnyCollector = Collector<unknown>;
+
+/** What a run or a live connection last showed; null before that. */
+type Outcome = { problem: 'failing' | 'insecure' | null; at: number } | null;
 
 interface CollectorState {
   def: AnyCollector;
   timer: NodeJS.Timeout | null;
   running: boolean;
-  /** Outcome of the last run; null before the first one has ended. */
-  last: { problem: 'failing' | 'insecure' | null; at: number } | null;
+  last: Outcome;
+}
+
+interface StreamState {
+  id: string;
+  connection: LiveConnection;
+  last: Outcome;
 }
 
 /** What is known about an instance right now; `at` is when it was observed. */
@@ -65,6 +82,7 @@ interface Runtime {
   halt: AbortController;
   limiter: Semaphore | null;
   collectors: CollectorState[];
+  stream: StreamState | null;
   failures: number;
   /** Set while the circuit is open; the first run after it is the half-open trial. */
   openUntil: number | null;
@@ -86,6 +104,8 @@ export interface SchedulerDeps {
   enabled: boolean;
   globalConcurrency?: number;
   random?: () => number;
+  /** For tests. */
+  openSocket?: typeof openDeviceSocket;
   /** Called whenever `check()` may answer something new. */
   onCheck?: (instanceId: string) => void;
 }
@@ -97,7 +117,7 @@ function jitter(ms: number, random: () => number): number {
 
 /** Only codes and short messages reach the log; device answers and secrets never do (ADR 0006). */
 function describeFailure(error: unknown): { code: string; message: string } {
-  if (error instanceof PluginHttpError || error instanceof CredentialsRejectedError) {
+  if (error instanceof PluginHttpError || error instanceof CredentialsRejectedError || error instanceof StreamError) {
     return { code: error.code, message: error.message };
   }
   if (error instanceof InvalidSnapshotError) return { code: 'INVALID_SNAPSHOT', message: error.message };
@@ -110,6 +130,10 @@ export function collectorsOf(plugin: ServerPlugin, config: unknown): AnyCollecto
   const collectors = typeof plugin.collectors === 'function' ? plugin.collectors(config as never) : plugin.collectors;
   return (collectors ?? []) as AnyCollector[];
 }
+
+/** Everything of the instance that brings data. */
+const sourcesOf = ({ collectors, stream }: Runtime): readonly { last: Outcome }[] =>
+  stream ? [...collectors, stream] : collectors;
 
 /**
  * Runs the collectors of active instances (ADR 0003, 0007): jittered intervals, timeout, exponential backoff,
@@ -144,13 +168,14 @@ export class Scheduler {
     const runtime = this.#runtimes.get(instanceId);
     if (!runtime) return null;
     if (runtime.halted) return runtime.halted;
-    const runs = runtime.collectors.flatMap(({ last }) => (last ? [last] : []));
+    const sources = sourcesOf(runtime);
+    const runs = sources.flatMap(({ last }) => (last ? [last] : []));
     // Only failed runs count as an observation, so one that succeeds does not prolong the failure of another.
     for (const problem of ['insecure', 'failing'] as const) {
       const at = Math.max(...runs.filter((run) => run.problem === problem).map((run) => run.at));
       if (Number.isFinite(at)) return { problem, at };
     }
-    if (runs.length < runtime.collectors.length) return null;
+    if (runs.length < sources.length) return null;
     return { problem: null, at: Math.max(...runs.map((run) => run.at)) };
   }
 
@@ -191,9 +216,14 @@ export class Scheduler {
     const { config: rawConfig, secretValues } = this.#deps.instances.runtimeConfig(row);
     const config = plugin.config.schema.parse(rawConfig);
     const collectors = collectorsOf(plugin, config);
-    this.#removeOrphans(row.id, collectors);
-    if (collectors.length === 0) return;
-    const timeoutMs = Math.min(Math.max(...collectors.map((c) => c.timeoutMs)), HTTP_TIMEOUT_CAP_MS);
+    const stream = plugin.stream as StreamCollector<unknown> | undefined;
+    this.#removeOrphans(row.id, [...collectors, ...(stream ? [stream] : [])]);
+    if (collectors.length === 0 && !stream) return;
+    if (stream && [...this.#runtimes.values()].filter((other) => other.stream).length >= MAX_STREAMS) {
+      throw new StreamError('STREAM_LIMIT', `more than ${MAX_STREAMS} live connections`);
+    }
+    const timeouts = [...collectors.map((c) => c.timeoutMs), ...(stream ? [STREAM_CONNECT_MS] : [])];
+    const timeoutMs = Math.min(Math.max(...timeouts), HTTP_TIMEOUT_CAP_MS);
     const targets = this.#deps.instances.targets(plugin, row, config);
     const allowBlockedAddresses = plugin.allowBlockedAddresses?.(config) ?? false;
     const runtime: Runtime = {
@@ -208,6 +238,7 @@ export class Scheduler {
       halt: new AbortController(),
       limiter: plugin.maxConcurrent ? new Semaphore(plugin.maxConcurrent) : null,
       collectors: collectors.map((def) => ({ def, timer: null, running: false, last: null })),
+      stream: null,
       failures: 0,
       openUntil: null,
       halted: null,
@@ -217,6 +248,7 @@ export class Scheduler {
     };
     this.#runtimes.set(row.id, runtime);
     for (const state of runtime.collectors) this.#schedule(runtime, state, 0);
+    if (stream) this.#startStream(runtime, stream, { targets, allowBlockedAddresses });
     this.#publishInstance(runtime);
   }
 
@@ -227,6 +259,7 @@ export class Scheduler {
     if (!runtime) return;
     this.#runtimes.delete(instanceId);
     runtime.controller.abort();
+    runtime.stream?.connection.stop();
     for (const state of runtime.collectors) {
       if (state.timer) clearTimeout(state.timer);
       state.timer = null;
@@ -370,9 +403,19 @@ export class Scheduler {
       aborted,
     ]);
     if (runtime.controller.signal.aborted || runtime.halted) return;
-    const outcome = this.#deps.entities.applySnapshot(runtime.row.id, def.id, result, this.#deps.now(), {
-      graceMs: 2 * def.interval.backgroundMs,
-      onMissing: def.onMissing ?? 'unknown',
+    this.#store(runtime, def, result, 2 * def.interval.backgroundMs);
+  }
+
+  /** Writes a snapshot and tells the browsers what changed. */
+  #store(
+    runtime: Runtime,
+    { id, onMissing = 'unknown' }: Pick<AnyCollector, 'id' | 'onMissing'>,
+    result: CollectResult,
+    graceMs: number,
+  ): void {
+    const outcome = this.#deps.entities.applySnapshot(runtime.row.id, id, result, this.#deps.now(), {
+      graceMs,
+      onMissing,
     });
     const version = this.#deps.now();
     if (outcome.kinds.length > 0) {
@@ -383,14 +426,70 @@ export class Scheduler {
     }
   }
 
+  /**
+   * Opens the instance's live connection (ADR 0010). It counts for the health of the instance but not for the
+   * circuit breaker and the concurrency limits, since it has its own pauses and never ends.
+   */
+  #startStream(
+    runtime: Runtime,
+    def: StreamCollector<unknown>,
+    access: Pick<DeviceSocketOptions, 'targets' | 'allowBlockedAddresses'>,
+  ): void {
+    const { row, plugin, config, secrets, http, net, tokens } = runtime;
+    const { now } = this.#deps;
+    const log = this.#deps.log.child({ instanceId: row.id, pluginId: row.pluginId, collector: def.id });
+    const connection = new LiveConnection({
+      connect: (events) =>
+        (this.#deps.openSocket ?? openDeviceSocket)({
+          url: def.url(config),
+          rules: plugin.requests.stream ?? [],
+          timeoutMs: STREAM_CONNECT_MS,
+          ...access,
+          ...events,
+        }),
+      open: (io) => def.open({ config, secrets, http, net, tokens, log, now, ...io }),
+      write: (snapshot, settled) => {
+        // Before that nothing counts as missing: it would clear alerts that an outage must not clear.
+        if (settled) this.#store(runtime, def, snapshot, LOST_AFTER_MS);
+        else this.#store(runtime, { id: def.id }, snapshot, Number.MAX_SAFE_INTEGER);
+        const news = state.last?.problem !== null;
+        state.last = { problem: null, at: now() };
+        this.#settleHealth(runtime);
+        if (news) this.#deps.onCheck?.(row.id);
+      },
+      failed: (error) => {
+        const problem = haltProblem(error);
+        if (problem) return this.#halt(runtime, problem, error);
+        state.last = { problem: error instanceof ExcessiveAccessError ? 'insecure' : 'failing', at: now() };
+        log.warn(describeFailure(error), 'live connection failed');
+        this.#settleHealth(runtime);
+        this.#deps.onCheck?.(row.id);
+      },
+      lost: () => {
+        const kinds = this.#deps.entities.markUnreachable(row.id, def.id, now());
+        if (kinds.length > 0) this.#deps.bus.publish('entities', { instanceId: row.id, kinds, version: now() });
+      },
+      now,
+      random: this.#random,
+    });
+    const state: StreamState = { id: def.id, connection, last: null };
+    runtime.stream = state;
+    connection.start();
+  }
+
+  /** One source that works does not hide another that keeps failing, nor an open circuit. */
+  #settleHealth(runtime: Runtime): void {
+    if (runtime.openUntil !== null) return;
+    this.#setHealth(runtime, sourcesOf(runtime).some(({ last }) => last?.problem) ? 'failing' : 'ok');
+  }
+
   #succeeded(runtime: Runtime, state: CollectorState): number {
     const news = state.last?.problem !== null;
     state.last = { problem: null, at: this.#deps.now() };
     runtime.failures = 0;
     runtime.openUntil = null;
     runtime.breakerMs = BREAKER_FIRST_MS;
-    // One collector that works does not hide another that keeps failing.
-    this.#setHealth(runtime, runtime.collectors.some(({ last }) => last?.problem) ? 'failing' : 'ok');
+    this.#settleHealth(runtime);
     if (news) this.#deps.onCheck?.(runtime.row.id);
     return jitter(this.#interval(runtime, state.def), this.#random);
   }
@@ -416,7 +515,7 @@ export class Scheduler {
   }
 
   /** Entities of collectors that no longer exist (a removed check interval, a plugin update) go away. */
-  #removeOrphans(instanceId: string, collectors: readonly AnyCollector[]): void {
+  #removeOrphans(instanceId: string, collectors: readonly { id: string }[]): void {
     const kinds = this.#deps.entities.removeOrphans(
       instanceId,
       collectors.map((c) => c.id),
@@ -436,6 +535,7 @@ export class Scheduler {
     }
     runtime.halted = { problem, at: this.#deps.now() };
     runtime.halt.abort();
+    runtime.stream?.connection.halt();
     this.#deps.log.warn({ instanceId: runtime.row.id, problem, ...describeFailure(error) }, 'collectors stopped');
     this.#setHealth(runtime, problem);
     this.#deps.onCheck?.(runtime.row.id);

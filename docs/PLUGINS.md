@@ -232,6 +232,37 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur
   Code und Fehlerklasse.
 
+### Live-Verbindung statt Abfrage (ADR 0010)
+
+Meldet ein Gerät Änderungen selbst über einen WebSocket mit JSON, bekommt das Plugin höchstens einen `stream`:
+
+```ts
+requests: {
+  collect: [],
+  stream: [{ path: '/api/websocket', messages: ['auth', 'subscribe_entities', 'ping'] }],
+},
+stream: {
+  id: 'live',
+  url: (config) => `${originFor(config)}/api/websocket`,
+  open(ctx) {
+    // Stand dieser Verbindung hier halten, nicht im Modul.
+    return { message(data) { /* prüfen, Stand ändern, ctx.emit(ganzerStand) */ }, ping() { ctx.send({ type: 'ping' }); } };
+  },
+},
+```
+
+- **`messages`** ist die Allowlist für das Feld `type` ausgehender Nachrichten. Methode und Pfad begrenzen hier nichts:
+  Was schalten könnte, darf nicht in der Liste stehen.
+- **`emit`** bekommt immer den ganzen Stand, wie ein Collector-Lauf. Der Kern schreibt höchstens alle 2 s, Messwerte
+  einmal je Minute.
+- **`message`** bekommt ungeprüfte Daten des Geräts, also mit einem Schema prüfen. Wirft es, endet die Verbindung. Bei
+  abgelehnten Zugangsdaten `CredentialsRejectedError` werfen, dann stoppt die Instanz.
+- **Was der Kern übernimmt:** Verbinden, Neuverbinden mit wachsender Pause, Lebenszeichen nach 30 s Stille, neue
+  Verbindung alle 6 h, `unknown` nach 2 min ohne Verbindung.
+- **Anmeldung** gehört in eine Nachricht, nicht in die URL. Hat das Plugin auch Collectors mit denselben Zugangsdaten,
+  melden sich beide beim Start gleichzeitig an, auch bei `maxConcurrent: 1`.
+- **Testen** ohne Gerät: `open` mit einem nachgebauten Kontext aufrufen und Nachrichten hineingeben.
+
 ### Testdaten aufnehmen
 
 Mit `recording` kann ein Admin die Antworten des Geräts als Datei herunterladen (Seite der Integration, „Testdaten
@@ -424,6 +455,7 @@ pages: [
 
 - [ ] Manifest, Paketname und Registries stimmen; `pnpm lint` ist grün.
 - [ ] Ziele und Request-Allowlist sind so eng wie möglich, Ziel-Felder sind `adminOnly`.
+- [ ] Eine Live-Verbindung erlaubt in `messages` nichts, was schaltet oder ändert.
 - [ ] Secrets sind nur `secret: true`-Felder und tauchen in Log, `attrs` und Fehlermeldungen nicht auf.
 - [ ] `test()` unterscheidet Konfigurationsfehler von einem Gerät, das nicht erreichbar ist.
 - [ ] Collector-Schnappschüsse sind vollständig, Status mit Code.

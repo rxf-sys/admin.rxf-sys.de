@@ -32,6 +32,30 @@ export class PluginHttpError extends Error {
   }
 }
 
+export type StreamErrorCode =
+  /** The device did not accept the live connection, e.g. a wrong path or a proxy without WebSockets. */
+  | 'STREAM_REFUSED'
+  /** The device or the network ended the connection; also a message above the size limit. */
+  | 'STREAM_CLOSED'
+  /** Something other than JSON text arrived. */
+  | 'STREAM_BAD_MESSAGE'
+  /** Far more messages than a device has reason to send, or it stopped reading ours. */
+  | 'STREAM_FLOOD'
+  | 'STREAM_SILENT'
+  | 'STREAM_NO_STATE'
+  | 'STREAM_LIMIT';
+
+/** A live connection that ended or never came about (ADR 0010). The message never contains device data. */
+export class StreamError extends Error {
+  readonly code: StreamErrorCode;
+
+  constructor(code: StreamErrorCode, message: string) {
+    super(message);
+    this.name = 'StreamError';
+    this.code = code;
+  }
+}
+
 /**
  * The device refused the stored credentials. A plugin throws this only when it is sure, because the core then
  * stops the instance until an admin changes or restarts it: each further attempt counts as a failed sign-in, and

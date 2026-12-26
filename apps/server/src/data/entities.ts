@@ -255,6 +255,27 @@ export class EntityStore {
     return this.#rows(eq(entities.id, id))[0] ?? null;
   }
 
+  /**
+   * The live connection has been gone for a while (ADR 0010). Unlike `MISSING`, this neither raises nor clears an
+   * alert: nobody knows how the device is doing.
+   */
+  markUnreachable(instanceId: string, collectorId: string, now: number): EntityKind[] {
+    const rows = this.#handle.db
+      .update(entities)
+      .set({ status: 'unknown', statusReason: 'NO_CONNECTION', updatedAt: now })
+      .where(
+        and(
+          eq(entities.instanceId, instanceId),
+          eq(entities.collectorId, collectorId),
+          sql`${entities.statusReason} IS NOT 'MISSING'`,
+          sql`${entities.statusReason} IS NOT 'NO_CONNECTION'`,
+        ),
+      )
+      .returning({ kind: entities.kind })
+      .all();
+    return [...new Set(rows.map((row) => row.kind))];
+  }
+
   /** Paused instances keep their entities, shown as `paused` (ADR 0003). Returns the affected kinds. */
   markPaused(instanceId: string, now: number): EntityKind[] {
     const rows = this.#handle.db

@@ -110,8 +110,8 @@ Parallelitätsgrenze. Ein ausgefallenes Gerät blockiert keine andere Instanz.
 
 Ein Lauf liefert einen **vollständigen Schnappschuss** seiner Entitäten. Was
 fehlt, wird nach Ablauf einer Karenz als `unknown` markiert, nicht sofort
-gelöscht. Stream-Collectors liefern Teil-Updates und haben einen
-periodischen Voll-Abgleich.
+gelöscht. Stream-Collectors: seit dem 26.12.2026 gilt ADR 0010 (ganze
+Schnappschüsse statt Teil-Updates).
 
 #### Aktionen
 
@@ -248,8 +248,7 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
 
 ## Nachtrag: Umsetzung in Phase 4.4b (17.11.2026)
 
-- **Collectors** gibt es vorerst nur als `poll`. Stream-Collectors kommen mit dem ersten
-  Plugin, das sie braucht (Docker, Home Assistant).
+- **Collectors** fragen immer im Takt ab. Live-Verbindungen sind ein eigenes Feld `stream` am Plugin (ADR 0010).
 - **Intervalle und Timeout** stehen als Millisekunden im Code (`interval: { activeMs,
   backgroundMs }`, `timeoutMs`), nicht als Text wie `'10s'`. Das spart einen Parser, und
   TypeScript prüft die Werte.

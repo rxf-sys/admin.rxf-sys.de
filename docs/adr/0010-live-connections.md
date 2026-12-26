@@ -1,6 +1,6 @@
 # ADR 0010 – Live-Verbindungen zu Geräten
 
-- **Status:** Vorgeschlagen (26.12.2026). Der Merge durch den Owner ist die Freigabe.
+- **Status:** Angenommen (26.12.2026, durch den Merge von #131), umgesetzt mit C3
 - **Datum:** 26.12.2026
 - **Bezug:** ADR 0003 (Collectors), ADR 0007 (Stream-Collectors laufen dauerhaft), ADR 0008 (T8 bis T10); Schritte C2
   bis C4 in `docs/2026-12-23-handover.md`
@@ -43,6 +43,8 @@ interface StreamCollector<C> {
   id: string;
   /** Ziel aus `targets()`, Pfad aus `requests.stream`. */
   url(config: C): string;
+  /** Wie bei Abfragen: `unknown` (nach 2 min) oder `delete`. */
+  onMissing?: 'unknown' | 'delete';
   open(ctx: StreamContext<C>): StreamHandler;
 }
 
@@ -78,11 +80,19 @@ stream: [{ path: '/api/websocket', messages: ['auth', 'supported_features', 'sub
 - **Aktuell bleiben:** Solange die Verbindung nachweislich lebt, schreibt der Kern den letzten Stand alle 60 s erneut. So
   bleibt `lastSeen` richtig, auch wenn sich nichts ändert.
 - **Watchdog:** Kommt 30 s lang keine Nachricht, ruft der Kern `ping()` auf. Bleibt es weitere 10 s still, gilt die Verbindung
-  als tot. Kommt nach dem Verbinden binnen 30 s kein erster Stand, ebenso.
+  als tot. Kommt binnen 30 s nach Beginn des Verbindens kein erster Stand, ebenso.
 - **Neu verbinden:** nach 1 s, dann jeweils doppelt so lange, höchstens 5 min, mit ±10 % Streuung. Erst eine Verbindung, die
   60 s hält, setzt die Wartezeit zurück. Alle 6 h trennt der Kern von sich aus und verbindet neu; das ist der
   Voll-Abgleich.
-- **Kein Stand nach Abbruch:** Entitäten bleiben, wie sie waren, und werden nach 2 min ohne Verbindung `unknown`.
+- **Kein Stand nach Abbruch:** Entitäten bleiben, wie sie waren, und werden nach 2 min ohne Verbindung `unknown`
+  mit dem Grund `NO_CONNECTION`. Anders als `MISSING` beendet er keinen Alarm: Niemand weiß, wie es dem Gerät geht.
+- **Fehlendes** gilt erst als `MISSING` oder wird gelöscht, wenn die Verbindung seit 2 min Stände liefert. Ein Gerät, das
+  noch startet, meldet sonst zu wenig und beendet damit Alarme.
+- **Letzter Stand:** Was beim Abbruch noch auf das Schreiben wartet, schreibt der Kern sofort.
+- **Flut:** Mehr als 2000 Nachrichten oder 16 MB in 10 s beenden die Verbindung, ebenso mehr als 1 MB, das das Gerät nicht
+  abholt.
+- **Keine Zugangsdaten in der Adresse:** Query und Benutzer in der URL lehnt der Kern ab. Das Plugin erführe sonst nicht,
+  dass das Gerät sie ablehnt, und der Kern versuchte es immer weiter.
 - **Zustand der Instanz:** Jeder gescheiterte Versuch zählt als fehlgeschlagener Lauf für `health` und die Kernregel
   „Integration gestört“. In den Circuit Breaker der Abfragen geht er nicht ein, denn der Stream hat eigene Wartezeiten.
 - **Plätze:** Ein Stream belegt keinen der 8 Plätze und zählt nicht zu `maxConcurrent`. Dafür gilt: höchstens einer je
@@ -103,7 +113,7 @@ stream: [{ path: '/api/websocket', messages: ['auth', 'supported_features', 'sub
 | Weiterleitungen beim Verbinden werden abgelehnt | nichts zu tun |
 | `webSocket.maxPayloadSize` am `Agent` begrenzt eine Nachricht, voreingestellt sind 128 MB | der Kern setzt 1 MB, auch für den entpackten Inhalt |
 | Scheitert die Verbindung, nennt das Fehlerereignis keinen Grund | die Prüfung in `connect` muss den Grund selbst festhalten, sonst sähe ein geändertes Zertifikat wie ein Netzfehler aus, und der Kern verbände immer wieder neu |
-| `close()` wartet auf die Antwort der Gegenseite | der Kern kappt die Verbindung über `destroy()` am eigenen `Agent` des Streams |
+| `close()` wartet auf die Antwort der Gegenseite, und `destroy()` am `Agent` lässt einen offenen WebSocket stehen (bei der Umsetzung bemerkt) | der Client merkt sich den Socket aus `connect` und beendet ihn selbst |
 
 ### Grenzen
 

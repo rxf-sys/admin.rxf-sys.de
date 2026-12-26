@@ -14,6 +14,7 @@ export {
   type HttpErrorCode,
   httpErrorCodes,
   PluginHttpError,
+  StreamError,
 } from './errors.ts';
 export {
   createHttpClient,
@@ -59,8 +60,12 @@ export {
   type RecordingShape,
   type SelectOption,
   type ServerPlugin,
+  type StreamCollector,
+  type StreamContext,
+  type StreamHandler,
   type TestResult,
 } from './plugin.ts';
+export { type DeviceSocket, type DeviceSocketOptions, openDeviceSocket, type StreamRule } from './stream.ts';
 export {
   originOf,
   type Target,
