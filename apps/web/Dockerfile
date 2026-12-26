@@ -16,7 +16,7 @@ RUN pnpm --filter @rxf/web build
 
 # Caddy from source with current Go and dependencies (owner decision 16.12.2026): the official 2.11.9 binary
 # links x/net, stdlib and compress versions with known vulnerabilities. go.mod and go.sum pin every module.
-FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS caddy
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS caddy
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src
 COPY infrastructure-v2/caddy/go.mod infrastructure-v2/caddy/go.sum infrastructure-v2/caddy/main.go ./
