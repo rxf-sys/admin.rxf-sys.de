@@ -145,8 +145,7 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Fehlende Entitäten** werden nach 2 × Hintergrundintervall des Collectors `unknown` mit
   Grund `MISSING`. Gelöscht werden sie nicht. Eine Aufräumregel, etwa für entfernte
   Uptime-Checks, ist noch offen.
-- **Noch nicht umgesetzt:** `parent_id` und `entity_links`. Sie kommen mit dem ersten Plugin,
-  das Beziehungen liefert (Proxmox).
+- **Links** stehen im Nachtrag „Entitäts-Links“. `parent_id` ist nicht umgesetzt.
 - **Schreiben:** Der Kern prüft jeden Schnappschuss vor dem Schreiben:
   - Art und Status (`paused` setzt nur der Kern)
   - Längen und Code-Format von `statusReason`
@@ -287,3 +286,20 @@ Migration `0011_boards`. Umgesetzt ist die kleinere Form des Abschnitts „Board
 - **`GET`, `PUT` und `DELETE /api/board`** betreffen immer nur das eigene Konto, ab `viewer`. Unbekannte IDs sind
   erlaubt und harmlos: Was eine Karte zeigt, entscheiden die Routen dahinter.
 - **D7 (Import/Export)** nutzt dasselbe Schema (`boardLayout` in `@rxf/contracts`).
+
+## Nachtrag: Entitäts-Links (26.12.2026)
+
+Migration `0012_entity_identifiers`. Umgesetzt ist eine kleinere Form von `entity_links`:
+
+- **Gespeichert sind Kennungen, keine Links.** Collectors geben mit, woran andere eine Entität erkennen
+  (`host:gitea`, `pve-guest:102`). Der Kern verbindet beim Lesen Entitäten verschiedener Instanzen mit derselben
+  Kennung. Veraltete Links kann es deshalb nicht geben.
+- **Beziehungen:** `backed-up-by`, dazu die Gegenrichtung `backs-up`, und `same-as`. `runs-on` und `exposes` kommen,
+  wenn eine Anzeige sie braucht.
+- **Lieber kein Link als ein falscher:** Passt eine Kennung auf zwei Maschinen desselben Plugins, etwa dieselbe VMID
+  auf zwei Clustern, verbindet sie nichts. Allerweltsnamen wie `localhost` oder `debian` ergeben keine Kennung,
+  ebenso Tailscale-Geräte aus fremden Netzen. Was ein Gerät nicht mehr meldet, wird nicht verbunden, außer Backups.
+- **Zustand:** Fragt die Integration des Ziels gerade nicht erfolgreich ab, meldet `GET /api/entity-links` deren
+  Zustand als `unknown`. Sonst hieße ein Backup „aktuell“, obwohl der Backup-Server seit Tagen nicht antwortet.
+- **Grenze:** Namen sind nur ein Hinweis. Links dienen der Anzeige; Rechte, Aktionen und Alarme hängen nicht daran.
+- **Nicht umgesetzt:** `parent_id` und von Hand gesetzte Links (`user`), weil nichts sie braucht.

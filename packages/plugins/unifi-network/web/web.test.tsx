@@ -73,6 +73,7 @@ const devices = [
 function renderWidget(entities: Record<string, EntityResponse[]>, actions: ActionAccess, locale: 'de' | 'en' = 'de') {
   const data: DataAccess = {
     entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+    links: async () => [],
     series: async () => [],
     query: async () => ({}),
     points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
@@ -150,6 +151,7 @@ describe('DevicesWidget', () => {
       entities: async () => {
         throw new Error('down');
       },
+      links: async () => [],
       series: async () => [],
       query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
@@ -241,6 +243,7 @@ describe('pages', () => {
     const query = vi.fn(options.query ?? (async () => ({})));
     const data: DataAccess = {
       entities: async (_id, kind) => entities[kind ?? ''] ?? [],
+      links: async () => [],
       series: async () => [],
       query,
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),

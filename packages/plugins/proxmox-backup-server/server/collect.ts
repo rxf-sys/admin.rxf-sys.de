@@ -1,4 +1,11 @@
-import type { CollectResult, EntityInput, MetricInput, PluginContext } from '@rxf/sdk';
+import {
+  type CollectResult,
+  type EntityInput,
+  guestIdentifier,
+  hostIdentifier,
+  type MetricInput,
+  type PluginContext,
+} from '@rxf/sdk';
 import { datastoreUsage, groups, hostStatus, PbsError, pbsGet } from './api.ts';
 import { DEFAULT_OVERDUE_HOURS, type PbsConfig } from './config.ts';
 
@@ -85,6 +92,7 @@ export async function collectGroups(ctx: Ctx): Promise<CollectResult> {
       entities.push({
         ...entity,
         name: `${type}/${id}`,
+        identifiers: type === 'host' ? hostIdentifier(id) : guestIdentifier(id),
         status,
         ...(reason ? { statusReason: reason } : {}),
         attrs: {

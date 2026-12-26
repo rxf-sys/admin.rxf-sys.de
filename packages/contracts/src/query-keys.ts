@@ -14,6 +14,8 @@ export const queryKeys = {
   alertRules: ['alerts', 'rules'] as const,
   audit: (filter: object) => ['audit', filter] as const,
   entities: (instanceId: string, kind = 'all') => ['entities', instanceId, kind] as const,
+  /** Under `entities`, so news of the instance refresh its links as well. */
+  entityLinks: (instanceId: string) => ['entities', instanceId, 'links'] as const,
   actions: (instanceId: string) => ['instances', instanceId, 'actions'] as const,
   availableActions: (instanceId: string) => ['instances', instanceId, 'actions', 'available'] as const,
   actionRun: (runId: string) => ['action-runs', runId] as const,

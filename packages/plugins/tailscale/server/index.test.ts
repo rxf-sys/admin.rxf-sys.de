@@ -204,6 +204,7 @@ describe('devices', () => {
           kind: 'Client',
           externalId: 'n-nas',
           name: 'nas',
+          identifiers: ['host:nas'],
           status: 'ok',
           attrs: {
             os: 'linux',
@@ -219,6 +220,11 @@ describe('devices', () => {
       ],
       metrics: [],
     });
+  });
+
+  it('does not let a device shared from another tailnet pass for one of the own machines', async () => {
+    const { context } = ctx({ [TOKEN]: signedIn, [DEVICES]: list(device('nas', { isExternal: true })) });
+    expect((await collect(context)).entities[0]?.identifiers).toEqual([]);
   });
 
   const offline = { connectedToControl: false, lastSeen: inDays(-1) };

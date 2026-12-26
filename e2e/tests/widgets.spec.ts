@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { expectAccessible, shoot, test } from './support.ts';
-import { alerts, boards } from './widget-data.ts';
+import { alerts, boards, linksOf } from './widget-data.ts';
 
 const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
 
@@ -46,6 +46,7 @@ async function serveBoards(page: Page): Promise<string[]> {
       const board = boards.find((b) => b.instance.id === searchParams.get('instanceId'));
       return answer({ entities: board?.entities.filter((e) => kind === null || e.kind === kind) ?? [] });
     }
+    if (pathname === '/api/entity-links') return answer({ links: linksOf(searchParams.get('instanceId')) });
     const actionsOf = /^\/api\/instances\/([^/]+)\/actions$/.exec(pathname)?.[1];
     if (actionsOf) return answer({ actions: boards.find((b) => b.instance.id === actionsOf)?.actions ?? [] });
     if (pathname === '/api/metrics/series') {

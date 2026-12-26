@@ -73,6 +73,7 @@ function renderWidget(list: EntityResponse[], actions: ActionAccess, locale: 'de
       if (fail) throw new Error('down');
       return kind === 'Host' ? [entity(20, 'Host', 'ct110', 'ok', { engineVersion: '29.1.0' })] : list;
     },
+    links: async () => [],
     series: async () => [],
     query: async () => ({}),
     points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
@@ -109,6 +110,7 @@ describe('ContainerPage', () => {
   function renderPage(query: DataAccess['query'], externalId = web.externalId, locale: 'de' | 'en' = 'de') {
     const data: DataAccess = {
       entities: async () => [web],
+      links: async () => [],
       series: async () => [],
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
       query,

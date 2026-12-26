@@ -206,6 +206,37 @@ describe('instance lifecycle with collectors', () => {
     restarted.database.sqlite.close();
   });
 
+  it('links across integrations, and does not pass on a state that is no longer collected', async () => {
+    collected = {
+      entities: [{ kind: 'Guest', externalId: 'g', name: 'nas', status: 'ok', identifiers: ['host:nas'] }],
+      metrics: [],
+    };
+    const id = await createActiveInstance();
+    await vi.waitFor(() => expect(runs).toBe(1));
+    // Its collectors do not run, so its health is not `ok`.
+    const other = '00000000-0000-4000-8000-000000000001';
+    t.database.sqlite.exec(`
+      INSERT INTO plugin_instances (id, plugin_id, name, status, config_json, created_at, updated_at)
+        VALUES ('${other}', 'other', 'Other', 'active', '{}', 0, 0);
+      INSERT INTO entities (instance_id, collector_id, kind, external_id, name, status, updated_at)
+        VALUES ('${other}', 'c', 'Backup', 'b', 'host/nas', 'ok', 0);
+      INSERT INTO entity_identifiers (entity_id, identifier)
+        SELECT id, 'host:nas' FROM entities WHERE instance_id = '${other}';
+    `);
+    const links = async (instanceId: string) => {
+      const url = `/api/entity-links?instanceId=${instanceId}`;
+      return (await t.app.inject({ method: 'GET', url, headers: headers(admin) })).json().links;
+    };
+    expect(await links(id)).toMatchObject([
+      { relation: 'backed-up-by', target: { instanceId: other, instanceName: 'Other', status: 'unknown' } },
+    ]);
+    expect(await links(other)).toMatchObject([{ relation: 'backs-up', target: { instanceId: id, status: 'ok' } }]);
+
+    expect((await t.app.inject({ method: 'GET', url: `/api/entity-links?instanceId=${id}` })).statusCode).toBe(401);
+    const missing = await t.app.inject({ method: 'GET', url: '/api/entity-links', headers: headers(admin) });
+    expect(missing.statusCode).toBe(400);
+  });
+
   it('rejects empty or too long ranges and unknown series', async () => {
     const call = (url: string) => t.app.inject({ method: 'GET', url, headers: headers(admin) });
     expect((await call('/api/metrics/series/1/points?from=10&to=10')).json().error.code).toBe('INVALID_RANGE');

@@ -113,6 +113,7 @@ describe('EdgeWidget', () => {
                 cacheHitPct: 61.5,
               }),
             ],
+      links: async () => [],
       series: async () => [],
       query: async () => ({}),
       points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),

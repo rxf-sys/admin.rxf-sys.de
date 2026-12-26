@@ -40,4 +40,28 @@ export const entityQuery = z.object({
   kind: z.optional(entityKind),
 });
 
+/** `backs-up` is the other direction of `backed-up-by`; `same-as`: another plugin's view of the same machine. */
+const linkRelation = z.enum(['backed-up-by', 'backs-up', 'same-as']);
+
+export const entityLinksResponse = z.object({
+  links: z.array(
+    z.object({
+      /** The entity of the asked instance. */
+      entityId: z.number(),
+      relation: linkRelation,
+      target: z.object({
+        id: z.number(),
+        instanceId: z.string(),
+        instanceName: z.string(),
+        pluginId: z.string(),
+        kind: entityKind,
+        name: z.string(),
+        status: entityStatus,
+      }),
+    }),
+  ),
+});
+export const entityLinksQuery = z.object({ instanceId: z.string().check(z.regex(/^[0-9a-f-]{36}$/)) });
+
+export type EntityLink = z.infer<typeof entityLinksResponse>['links'][number];
 export type EntityResponse = z.infer<typeof entityResponse>;

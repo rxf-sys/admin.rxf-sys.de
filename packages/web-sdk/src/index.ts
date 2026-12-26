@@ -2,6 +2,7 @@ import type {
   ActionRunResponse,
   ActionSummary,
   EntityKind,
+  EntityLink,
   EntityResponse,
   MetricPointsResponse,
   MetricSeriesListResponse,
@@ -21,6 +22,8 @@ export type WidgetSize = 'S' | 'M' | 'L' | 'XL';
 /** Widgets and pages read through the core API only, never from the device (ADR 0003). */
 export interface DataAccess {
   entities(instanceId: string, kind?: EntityKind): Promise<EntityResponse[]>;
+  /** Entities of other integrations that are the same machine as, or a backup of, an entity of this instance. */
+  links(instanceId: string): Promise<EntityLink[]>;
   series(entityId: number): Promise<MetricSeriesListResponse['series']>;
   points(seriesId: number, range: { from: number; to: number }): Promise<MetricPointsResponse>;
   /**

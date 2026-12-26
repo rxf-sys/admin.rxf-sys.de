@@ -24,6 +24,7 @@ export {
   type RequestRule,
   type TlsInfo,
 } from './http.ts';
+export { guestIdentifier, hostIdentifier } from './identifiers.ts';
 export { type LocalizedText, type PluginManifest, pluginCategories, pluginManifest } from './manifest.ts';
 export {
   createNetClient,

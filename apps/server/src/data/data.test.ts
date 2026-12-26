@@ -8,6 +8,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 10, 17, 12);
+const PBS = 'proxmox-backup-server';
 const RETENTION: Retention = { rawMs: 2 * DAY, fiveMinMs: 30 * DAY, hourMs: 365 * DAY };
 
 let database: DatabaseHandle;
@@ -315,5 +316,96 @@ describe('metric tiers', () => {
     for (const table of ['metric_raw', 'metric_5m', 'metric_1h']) {
       expect(database.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 1 });
     }
+  });
+});
+
+describe('links between integrations', () => {
+  const named = (
+    kind: 'Guest' | 'Host' | 'Client' | 'Backup',
+    externalId: string,
+    identifiers: string[],
+    more = {},
+  ) => ({
+    kind,
+    externalId,
+    name: externalId,
+    status: 'ok' as const,
+    identifiers,
+    ...more,
+  });
+  const add = (id: string, pluginId: string) =>
+    database.sqlite
+      .prepare(
+        "INSERT INTO plugin_instances (id, plugin_id, name, status, config_json, created_at, updated_at) VALUES (?, ?, ?, 'active', '{}', 0, 0)",
+      )
+      .run(id, pluginId, id.toUpperCase());
+  const report = (id: string, list: object[], now = T0) =>
+    store.applySnapshot(id, 'c', { entities: list, metrics: [] }, now, { graceMs: MIN });
+  const seen = (id: string) => store.links(id).map((l) => [l.relation, l.target.instanceName, l.target.name]);
+
+  beforeEach(() => {
+    add('pve', 'proxmox-ve');
+    add('pbs', 'proxmox-backup-server');
+    add('docker', 'docker');
+    report('pve', [named('Guest', 'lxc/102', ['pve-guest:102', 'host:gitea']), named('Guest', 'lxc/103', [])]);
+    report('pbs', [
+      named('Backup', 'main/ct/102', ['pve-guest:102'], { status: 'crit' }),
+      named('Backup', 'offsite/ct/102', ['pve-guest:102']),
+    ]);
+    report('docker', [named('Host', 'engine', ['host:gitea'])]);
+  });
+
+  it('finds backups and the same machine elsewhere, from both sides', () => {
+    expect(seen('pve')).toEqual([
+      ['same-as', 'DOCKER', 'engine'],
+      ['backed-up-by', 'PBS', 'main/ct/102'],
+      ['backed-up-by', 'PBS', 'offsite/ct/102'],
+    ]);
+    expect(store.links('pve')[1]?.target).toMatchObject({ kind: 'Backup', status: 'crit', pluginId: PBS });
+    // Two backups of one guest are not linked to each other.
+    expect(seen('pbs')).toEqual([
+      ['backs-up', 'PVE', 'lxc/102'],
+      ['backs-up', 'PVE', 'lxc/102'],
+    ]);
+    expect(seen('docker')).toEqual([['same-as', 'PVE', 'lxc/102']]);
+    expect(seen('i1')).toEqual([]);
+  });
+
+  it('links nothing when an identifier fits two machines of one plugin', () => {
+    add('pve2', 'proxmox-ve');
+    report('pve2', [named('Guest', 'lxc/102', ['pve-guest:102'])]);
+    expect(seen('pve')).toEqual([['same-as', 'DOCKER', 'engine']]);
+    expect(seen('pbs')).toEqual([]);
+  });
+
+  it('follows renames, and leaves out what a device no longer reports', () => {
+    report('docker', [named('Host', 'engine', ['host:other'])]);
+    expect(seen('docker')).toEqual([]);
+    report('docker', [named('Host', 'engine', ['host:gitea'])]);
+    expect(seen('docker')).toHaveLength(1);
+    // The number went to a new VM; the old container is only remembered.
+    report('pve', [named('Guest', 'qemu/102', ['pve-guest:102'])], T0 + HOUR);
+    expect(seen('pbs')).toEqual([
+      ['backs-up', 'PVE', 'qemu/102'],
+      ['backs-up', 'PVE', 'qemu/102'],
+    ]);
+    // A deleted backup is worth knowing about.
+    report('pbs', [named('Backup', 'main/ct/102', ['pve-guest:102'])], T0 + HOUR);
+    expect(store.links('pve').map((l) => [l.target.name, l.target.status])).toEqual([
+      ['main/ct/102', 'ok'],
+      ['offsite/ct/102', 'unknown'],
+    ]);
+  });
+
+  it('writes identifiers only when they change', () => {
+    const changes = () => (database.sqlite.prepare('SELECT total_changes() AS n').get() as { n: number }).n;
+    const before = changes();
+    report('docker', [named('Host', 'engine', ['host:gitea'])]);
+    // The entity itself, nothing else.
+    expect(changes() - before).toBe(1);
+  });
+
+  it('refuses identifiers the helpers of the SDK do not make', () => {
+    expect(() => report('docker', [named('Host', 'engine', ['Host:Gitea'])])).toThrow(InvalidSnapshotError);
   });
 });

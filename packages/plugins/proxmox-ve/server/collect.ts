@@ -1,4 +1,11 @@
-import type { CollectResult, EntityInput, MetricInput, PluginContext } from '@rxf/sdk';
+import {
+  type CollectResult,
+  type EntityInput,
+  guestIdentifier,
+  hostIdentifier,
+  type MetricInput,
+  type PluginContext,
+} from '@rxf/sdk';
 import { PveError, pveGet, type Resource, resources } from './api.ts';
 import type { PveConfig } from './config.ts';
 
@@ -42,6 +49,7 @@ function node(r: Resource, out: Snapshot, ts: number) {
       kind: 'Host',
       externalId: `node/${name}`,
       name,
+      identifiers: hostIdentifier(name),
       status,
       ...(reason ? { statusReason: reason } : {}),
       attrs: {
@@ -87,6 +95,7 @@ function guest(r: Resource, offlineNodes: ReadonlySet<string>, out: Snapshot, ts
       kind: 'Guest',
       externalId: `${type}/${vmid}`,
       name: r.name ?? String(vmid),
+      identifiers: [...guestIdentifier(vmid), ...hostIdentifier(r.name)],
       status,
       ...(reason ? { statusReason: reason } : {}),
       attrs: {

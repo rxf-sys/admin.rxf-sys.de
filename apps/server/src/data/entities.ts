@@ -1,9 +1,9 @@
-import { type EntityKind, type EntityResponse, entityKind } from '@rxf/contracts';
+import { type EntityKind, type EntityLink, type EntityResponse, entityKind } from '@rxf/contracts';
 import type { CollectResult } from '@rxf/sdk';
-import { and, eq, lt, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod/mini';
 import type { DatabaseHandle } from '../db/database.ts';
-import { entities, pluginInstances } from '../db/schema.ts';
+import { entities, entityIdentifiers, pluginInstances } from '../db/schema.ts';
 import { writeMetrics } from './metrics.ts';
 
 const MAX_ATTRS_BYTES = 16_384;
@@ -18,6 +18,7 @@ const entityInput = z.object({
   status: z.enum(['ok', 'warn', 'crit', 'unknown']),
   statusReason: z.optional(z.string().check(z.regex(/^[A-Z0-9_]{1,64}$/))),
   attrs: z.optional(z.record(z.string(), z.unknown())),
+  identifiers: z.optional(z.array(z.string().check(z.regex(/^[a-z-]{1,20}:[a-z0-9-]{1,63}$/))).check(z.maxLength(5))),
 });
 
 const metricInput = z.object({
@@ -119,6 +120,7 @@ export class EntityStore {
           .get();
         ids.set(keyOf(entity.kind, entity.externalId), row.id);
       }
+      this.#writeIdentifiers(instanceId, result.entities, ids);
 
       const present = [...ids.values()];
       const notPresent = present.length > 0 ? notInArray(entities.id, present) : undefined;
@@ -155,6 +157,82 @@ export class EntityStore {
       const kinds = new Set<EntityKind>([...result.entities.map((e) => e.kind), ...missing.map((m) => m.kind)]);
       return { kinds: [...kinds], seriesIds };
     });
+  }
+
+  /** Collectors run every few seconds and names hardly ever change, so only differences are written. */
+  #writeIdentifiers(instanceId: string, inputs: CollectResult['entities'], ids: ReadonlyMap<string, number>): void {
+    const db = this.#handle.db;
+    const stored = new Map<number, Set<string>>();
+    const rows = db
+      .select({ entityId: entityIdentifiers.entityId, identifier: entityIdentifiers.identifier })
+      .from(entityIdentifiers)
+      .innerJoin(entities, eq(entities.id, entityIdentifiers.entityId))
+      .where(eq(entities.instanceId, instanceId))
+      .all();
+    for (const { entityId, identifier } of rows) {
+      stored.set(entityId, (stored.get(entityId) ?? new Set()).add(identifier));
+    }
+    for (const input of inputs) {
+      const entityId = ids.get(keyOf(input.kind, input.externalId)) as number;
+      const before = stored.get(entityId) ?? new Set<string>();
+      const after = new Set(input.identifiers ?? []);
+      if (before.size === after.size && [...after].every((identifier) => before.has(identifier))) continue;
+      db.delete(entityIdentifiers).where(eq(entityIdentifiers.entityId, entityId)).run();
+      for (const identifier of after) db.insert(entityIdentifiers).values({ entityId, identifier }).run();
+    }
+  }
+
+  /**
+   * Entities of other instances that stand for the same thing as one of this instance, or are its backup. A
+   * wrong link is worse than none: an identifier two machines of one plugin share, e.g. the same VMID on two
+   * clusters, links nothing.
+   */
+  links(instanceId: string): EntityLink[] {
+    const db = this.#handle.db;
+    const own = db
+      .select({ identifier: entityIdentifiers.identifier })
+      .from(entityIdentifiers)
+      .innerJoin(entities, eq(entities.id, entityIdentifiers.entityId))
+      .where(eq(entities.instanceId, instanceId));
+    const rows = db
+      .select({
+        identifier: entityIdentifiers.identifier,
+        id: entities.id,
+        instanceId: entities.instanceId,
+        instanceName: pluginInstances.name,
+        pluginId: pluginInstances.pluginId,
+        kind: entities.kind,
+        name: entities.name,
+        status: entities.status,
+      })
+      .from(entityIdentifiers)
+      .innerJoin(entities, eq(entities.id, entityIdentifiers.entityId))
+      .innerJoin(pluginInstances, eq(pluginInstances.id, entities.instanceId))
+      .where(
+        and(
+          inArray(entityIdentifiers.identifier, own),
+          // A machine that is no longer reported may have been replaced by another with its name or number. A
+          // backup that is gone still says something about its guest.
+          or(isNull(entities.statusReason), ne(entities.statusReason, 'MISSING'), eq(entities.kind, 'Backup')),
+        ),
+      )
+      .orderBy(pluginInstances.name, entities.name, entities.id)
+      .all();
+
+    const links = new Map<string, EntityLink>();
+    for (const group of Map.groupBy(rows, (row) => row.identifier).values()) {
+      const machines = group.filter((row) => row.kind !== 'Backup');
+      if (new Set(machines.map((row) => row.pluginId)).size < machines.length) continue;
+      for (const from of group) {
+        if (from.instanceId !== instanceId) continue;
+        for (const { identifier: _, ...target } of group) {
+          if (target.instanceId === instanceId || (from.kind === 'Backup' && target.kind === 'Backup')) continue;
+          const relation = target.kind === 'Backup' ? 'backed-up-by' : from.kind === 'Backup' ? 'backs-up' : 'same-as';
+          links.set(`${from.id}:${target.id}`, { entityId: from.id, relation, target });
+        }
+      }
+    }
+    return [...links.values()];
   }
 
   /** Deletes the entities (and series) of collectors the instance no longer has. Returns the affected kinds. */

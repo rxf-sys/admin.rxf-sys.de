@@ -213,6 +213,24 @@ export const entities = sqliteTable(
   ],
 );
 
+/**
+ * What an entity is known by outside its own plugin, e.g. `host:gitea` (ADR 0004). Entities of different
+ * instances that share one are linked; the links themselves are derived on reading and never go stale.
+ */
+export const entityIdentifiers = sqliteTable(
+  'entity_identifiers',
+  {
+    entityId: integer('entity_id')
+      .notNull()
+      .references(() => entities.id, { onDelete: 'cascade' }),
+    identifier: text('identifier').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entityId, table.identifier] }),
+    index('entity_identifiers_identifier').on(table.identifier),
+  ],
+);
+
 export const metricSeries = sqliteTable(
   'metric_series',
   {

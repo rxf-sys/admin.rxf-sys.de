@@ -1,4 +1,4 @@
-import type { CollectResult, EntityInput } from '@rxf/sdk';
+import { type CollectResult, type EntityInput, hostIdentifier } from '@rxf/sdk';
 import { KEY_WARN_DAYS } from '../shared/key.ts';
 import { type Ctx, type Device, listDevices } from './api.ts';
 
@@ -72,6 +72,8 @@ export async function collectDevices(ctx: Ctx): Promise<CollectResult> {
       kind: 'Client',
       externalId: device.nodeId,
       name: machineName(device).slice(0, 200),
+      // A device shared from another tailnet can carry any name, also one of the own machines.
+      identifiers: device.isExternal ? [] : hostIdentifier(machineName(device)),
       status,
       ...(reason ? { statusReason: reason } : {}),
       attrs: {

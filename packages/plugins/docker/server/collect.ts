@@ -1,4 +1,11 @@
-import { type CollectResult, type EntityInput, type MetricInput, type PluginContext, PluginHttpError } from '@rxf/sdk';
+import {
+  type CollectResult,
+  type EntityInput,
+  hostIdentifier,
+  type MetricInput,
+  type PluginContext,
+  PluginHttpError,
+} from '@rxf/sdk';
 import * as z from 'zod/mini';
 import {
   atLeast,
@@ -205,6 +212,7 @@ export async function collectContainers(ctx: Ctx): Promise<CollectResult> {
   entities.push({
     ...hostRef,
     name: (host.success && host.data.Name) || ctx.config.host,
+    identifiers: host.success ? hostIdentifier(host.data.Name) : [],
     status: 'ok',
     attrs: {
       type: 'docker',

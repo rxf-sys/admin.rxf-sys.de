@@ -56,6 +56,11 @@ export interface EntityInput {
   /** Stable code for the UI, e.g. `HTTP_STATUS`. */
   statusReason?: string;
   attrs?: Record<string, unknown>;
+  /**
+   * What this is known by in other plugins, from `hostIdentifier` and `guestIdentifier`. The core links entities
+   * of other instances with the same identifier. Leave it out for things that are not the person's own.
+   */
+  identifiers?: string[];
 }
 
 /** One measured value for an entity of the same snapshot. */
