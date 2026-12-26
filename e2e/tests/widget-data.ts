@@ -634,7 +634,38 @@ const tailscale = board(
   },
 );
 
-export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, tailscale, uptime];
+const fritzbox = board(
+  'fritzbox',
+  'network',
+  'FRITZ!Box',
+  [
+    [
+      'Service',
+      'Internet',
+      'ok',
+      {
+        connectedS: 57_199,
+        access: 'dsl',
+        linkUp: true,
+        downMbps: 318.557,
+        upMbps: 51.805,
+        marginDownDb: 8,
+        marginUpDb: 6.5,
+      },
+    ],
+    ['Host', 'FRITZ!Box 7590', 'ok', { firmware: '154.08.20', uptimeS: 2_518_179, update: '154.08.21' }],
+  ],
+  [],
+  {
+    Internetverbindung: [
+      'Verbunden',
+      '↓ 318,6 · ↑ 51,8 Mbit/s · Störabstand ↓ 8 · ↑ 6,5 dB',
+      'Update auf 154.08.21 verfügbar',
+    ],
+  },
+);
+
+export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, tailscale, fritzbox, uptime];
 
 /** The links the core would find between the guests above and the other boards. */
 export function linksOf(instanceId: string | null): EntityLink[] {

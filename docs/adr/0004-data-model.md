@@ -241,13 +241,14 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 ## Nachtrag: Alarmvorlagen, Umsetzung in Schritt B9 (23.12.2026)
 
 - **Regelart `instance`:** meldet Probleme der Integration selbst. `alert_state.entity_id` ist dann leer. Mitgeliefert
-  sind vier Regeln, alle kritisch:
+  sind diese Regeln, alle kritisch:
 
   | Regel | Bedingung | Dauer |
   |---|---|---|
   | `core/failing` | der letzte Lauf eines Collectors ist fehlgeschlagen (auch bei offenem Circuit Breaker) | 5 min |
   | `core/stopped` | die Integration startet nicht, z. B. wegen ungültiger Konfiguration | sofort |
   | `core/certificate-changed` | gepinntes Zertifikat passt nicht mehr | sofort |
+  | `core/credentials-rejected` | das Gerät lehnt die Zugangsdaten ab (`CredentialsRejectedError`, seit C6) | sofort |
   | `core/insecure` | der Zugang erlaubt mehr als nötig (`ExcessiveAccessError`), z. B. `PROXY_TOO_PERMISSIVE` | sofort |
 
 - **Beobachtet** heißt auch hier: Es zählen nur fehlgeschlagene Läufe, nicht die verstrichene Zeit. Ein guter Lauf

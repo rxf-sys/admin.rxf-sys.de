@@ -134,6 +134,13 @@ export default defineServerPlugin({
   `ping` pingt die geprüfte, aufgelöste Adresse, nie den Namen (DNS-Rebinding). `ctx.http.inspectTls`
   liest auch Zertifikate von `tls://`-Zielen.
 
+### Abgelehnte Zugangsdaten
+
+Manche Geräte sperren das Konto nach Fehlversuchen. Lehnt das Gerät das Kennwort eindeutig ab, wirft das Plugin
+`CredentialsRejectedError(code, message)`. Der Kern stoppt die Instanz dann sofort und meldet es, bis ein Admin sie ändert
+oder neu startet. Bei Zweifeln (abgelaufene Sitzung, Dienst nicht bereit) einen gewöhnlichen Fehler werfen. Referenz:
+`packages/plugins/fritzbox`.
+
 ### Zugangstoken auf Zeit (OAuth)
 
 Dienste mit Client Credentials geben ein Token auf Zeit aus. `ctx.tokens` behält es zwischen den Läufen einer Instanz.

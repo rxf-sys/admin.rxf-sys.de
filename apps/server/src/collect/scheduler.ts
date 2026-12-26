@@ -1,6 +1,7 @@
 import type { InstanceHealth, InstanceProblem } from '@rxf/contracts';
 import {
   type Collector,
+  CredentialsRejectedError,
   createHttpClient,
   createNetClient,
   createTokenCache,
@@ -43,6 +44,14 @@ export interface InstanceCheck {
   at: number;
 }
 
+/** Problems no further attempt can solve, only an admin. */
+type HaltProblem = 'certificate-changed' | 'credentials-rejected';
+
+function haltProblem(error: unknown): HaltProblem | null {
+  if (error instanceof PluginHttpError && error.code === 'TLS_PIN_MISMATCH') return 'certificate-changed';
+  return error instanceof CredentialsRejectedError ? 'credentials-rejected' : null;
+}
+
 interface Runtime {
   row: InstanceRow;
   plugin: ServerPlugin;
@@ -52,13 +61,15 @@ interface Runtime {
   net: NetClient;
   tokens: TokenCache;
   controller: AbortController;
+  /** Ends the runs still under way when the instance halts. */
+  halt: AbortController;
   limiter: Semaphore | null;
   collectors: CollectorState[];
   failures: number;
   /** Set while the circuit is open; the first run after it is the half-open trial. */
   openUntil: number | null;
-  /** Set when a pinned certificate changed; nothing runs until the instance restarts. */
-  haltedAt: number | null;
+  /** Set when going on would do harm; nothing runs until the instance restarts. */
+  halted: { problem: HaltProblem; at: number } | null;
   breakerMs: number;
   trialRunning: boolean;
   health: InstanceHealth;
@@ -86,7 +97,9 @@ function jitter(ms: number, random: () => number): number {
 
 /** Only codes and short messages reach the log; device answers and secrets never do (ADR 0006). */
 function describeFailure(error: unknown): { code: string; message: string } {
-  if (error instanceof PluginHttpError) return { code: error.code, message: error.message };
+  if (error instanceof PluginHttpError || error instanceof CredentialsRejectedError) {
+    return { code: error.code, message: error.message };
+  }
   if (error instanceof InvalidSnapshotError) return { code: 'INVALID_SNAPSHOT', message: error.message };
   if (error instanceof Error && error.name === 'CollectorTimeout') return { code: 'TIMEOUT', message: error.message };
   return { code: 'COLLECTOR_FAILED', message: error instanceof Error ? error.name : 'non-error thrown' };
@@ -130,7 +143,7 @@ export class Scheduler {
     if (notStarted !== undefined) return { problem: 'stopped', at: notStarted };
     const runtime = this.#runtimes.get(instanceId);
     if (!runtime) return null;
-    if (runtime.haltedAt !== null) return { problem: 'certificate-changed', at: runtime.haltedAt };
+    if (runtime.halted) return runtime.halted;
     const runs = runtime.collectors.flatMap(({ last }) => (last ? [last] : []));
     // Only failed runs count as an observation, so one that succeeds does not prolong the failure of another.
     for (const problem of ['insecure', 'failing'] as const) {
@@ -192,11 +205,12 @@ export class Scheduler {
       net: createNetClient({ targets, timeoutMs, allowBlockedAddresses }),
       tokens: createTokenCache(this.#deps.now),
       controller: new AbortController(),
+      halt: new AbortController(),
       limiter: plugin.maxConcurrent ? new Semaphore(plugin.maxConcurrent) : null,
       collectors: collectors.map((def) => ({ def, timer: null, running: false, last: null })),
       failures: 0,
       openUntil: null,
-      haltedAt: null,
+      halted: null,
       breakerMs: BREAKER_FIRST_MS,
       trialRunning: false,
       health: 'ok',
@@ -262,7 +276,7 @@ export class Scheduler {
   /** A viewer arrived: run now instead of waiting for the background interval. */
   #pullForward(instanceId: string): void {
     const runtime = this.#runtimes.get(instanceId);
-    if (!runtime || runtime.openUntil !== null || runtime.haltedAt !== null) return;
+    if (!runtime || runtime.openUntil !== null || runtime.halted) return;
     for (const state of runtime.collectors) {
       if (state.running || !state.timer) continue;
       clearTimeout(state.timer);
@@ -271,7 +285,7 @@ export class Scheduler {
   }
 
   #schedule(runtime: Runtime, state: CollectorState, delayMs: number): void {
-    if (this.#runtimes.get(runtime.row.id) !== runtime || runtime.haltedAt !== null) return;
+    if (this.#runtimes.get(runtime.row.id) !== runtime || runtime.halted) return;
     state.timer = setTimeout(() => {
       state.timer = null;
       void this.#run(runtime, state);
@@ -296,16 +310,11 @@ export class Scheduler {
     let delay: number;
     try {
       await this.#global.run(() =>
-        runtime.limiter ? runtime.limiter.run(() => this.#collect(runtime, state)) : this.#collect(runtime, state),
+        runtime.limiter ? runtime.limiter.run(() => this.#attempt(runtime, state)) : this.#attempt(runtime, state),
       );
       delay = this.#succeeded(runtime, state);
     } catch (error) {
-      if (runtime.controller.signal.aborted) return;
-      if (error instanceof PluginHttpError && error.code === 'TLS_PIN_MISMATCH') {
-        state.running = false;
-        if (trial) runtime.trialRunning = false;
-        return this.#halt(runtime);
-      }
+      if (runtime.controller.signal.aborted || runtime.halted) return;
       delay = this.#failed(runtime, state, error);
     } finally {
       state.running = false;
@@ -314,11 +323,26 @@ export class Scheduler {
     this.#schedule(runtime, state, delay);
   }
 
+  /**
+   * Halts the instance while the run still holds its slot. The run waiting for that slot starts before the caller
+   * of this one hears of the failure, and would try the rejected password once more.
+   */
+  async #attempt(runtime: Runtime, state: CollectorState): Promise<void> {
+    if (runtime.halted) return;
+    try {
+      await this.#collect(runtime, state);
+    } catch (error) {
+      const problem = haltProblem(error);
+      if (problem && !runtime.halted && !runtime.controller.signal.aborted) this.#halt(runtime, problem, error);
+      throw error;
+    }
+  }
+
   async #collect(runtime: Runtime, state: CollectorState): Promise<void> {
     if (runtime.controller.signal.aborted) return;
     const { def } = state;
     const timeout = AbortSignal.timeout(def.timeoutMs);
-    const signal = AbortSignal.any([runtime.controller.signal, timeout]);
+    const signal = AbortSignal.any([runtime.controller.signal, runtime.halt.signal, timeout]);
     const log = this.#deps.log.child({ instanceId: runtime.row.id, pluginId: runtime.row.pluginId, collector: def.id });
     // A collector that ignores its signal must not hold the slot: the race ends with the timeout.
     const aborted = new Promise<never>((_resolve, reject) => {
@@ -345,7 +369,7 @@ export class Scheduler {
       }),
       aborted,
     ]);
-    if (runtime.controller.signal.aborted) return;
+    if (runtime.controller.signal.aborted || runtime.halted) return;
     const outcome = this.#deps.entities.applySnapshot(runtime.row.id, def.id, result, this.#deps.now(), {
       graceMs: 2 * def.interval.backgroundMs,
       onMissing: def.onMissing ?? 'unknown',
@@ -401,26 +425,25 @@ export class Scheduler {
   }
 
   /**
-   * A pinned certificate changed (ADR 0008, T10): no more runs until an admin trusts the new one, which
-   * restarts the instance. Retrying would only hammer a device that may be impersonated.
+   * No more runs until an admin restarts the instance, by trusting the new certificate (ADR 0008, T10), changing
+   * the credentials, or pausing and resuming. Retrying would hammer a device that may be impersonated, or lock
+   * the account out.
    */
-  #halt(runtime: Runtime): void {
+  #halt(runtime: Runtime, problem: HaltProblem, error: unknown): void {
     for (const state of runtime.collectors) {
       if (state.timer) clearTimeout(state.timer);
       state.timer = null;
     }
-    runtime.haltedAt = this.#deps.now();
-    this.#deps.log.warn(
-      { instanceId: runtime.row.id, code: 'TLS_PIN_MISMATCH' },
-      'certificate changed, collectors stopped',
-    );
-    this.#setHealth(runtime, 'certificate-changed');
+    runtime.halted = { problem, at: this.#deps.now() };
+    runtime.halt.abort();
+    this.#deps.log.warn({ instanceId: runtime.row.id, problem, ...describeFailure(error) }, 'collectors stopped');
+    this.#setHealth(runtime, problem);
     this.#deps.onCheck?.(runtime.row.id);
   }
 
   #setHealth(runtime: Runtime, health: InstanceHealth): void {
-    // A run that finishes after the halt must not hide the changed certificate.
-    if (runtime.health === health || (runtime.haltedAt !== null && health !== 'certificate-changed')) return;
+    // A run that finishes after the halt must not hide its reason.
+    if (runtime.health === health || (runtime.halted && health !== runtime.halted.problem)) return;
     runtime.health = health;
     this.#publishInstance(runtime);
   }

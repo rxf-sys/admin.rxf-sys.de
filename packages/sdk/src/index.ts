@@ -8,7 +8,13 @@ export {
   field,
   secretFieldNames,
 } from './config.ts';
-export { ExcessiveAccessError, type HttpErrorCode, httpErrorCodes, PluginHttpError } from './errors.ts';
+export {
+  CredentialsRejectedError,
+  ExcessiveAccessError,
+  type HttpErrorCode,
+  httpErrorCodes,
+  PluginHttpError,
+} from './errors.ts';
 export {
   createHttpClient,
   type HttpClient,

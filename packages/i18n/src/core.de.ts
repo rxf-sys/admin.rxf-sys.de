@@ -120,6 +120,7 @@ export const coreDe = {
   'dashboard.failing': 'Abfragen schlagen fehl',
   'dashboard.breakerOpen': 'Abfragen ausgesetzt, neuer Versuch folgt automatisch',
   'dashboard.certificateChanged': 'Zertifikat hat sich geändert, Abfragen gestoppt',
+  'dashboard.credentialsRejected': 'Anmeldung abgelehnt, Abfragen gestoppt. Bitte die Zugangsdaten prüfen.',
   'trust.open': 'Zertifikat prüfen',
   'trust.title': 'Zertifikat von {name} prüfen',
   'trust.intro':
@@ -328,6 +329,7 @@ export const coreDe = {
   'alerts.rule.core/failing': 'Abfragen schlagen fehl',
   'alerts.rule.core/stopped': 'Integration startet nicht',
   'alerts.rule.core/certificate-changed': 'Zertifikat hat sich geändert',
+  'alerts.rule.core/credentials-rejected': 'Anmeldung abgelehnt',
   'alerts.rule.core/insecure': 'Zugang erlaubt zu viel',
   'alerts.expires': 'Tage bis zum Ablauf: {days}',
   'alerts.expired': 'Abgelaufen',
@@ -388,6 +390,7 @@ export const coreDe = {
   'rules.problem.failing': 'Zum Beispiel, weil das Gerät nicht erreichbar ist',
   'rules.problem.stopped': 'Die gespeicherte Konfiguration ist ungültig oder unvollständig',
   'rules.problem.certificate-changed': 'Die Integration ruht, bis ein Admin dem neuen Zertifikat vertraut',
+  'rules.problem.credentials-rejected': 'Die Integration ruht, bis ein Admin die Zugangsdaten korrigiert',
   'rules.problem.insecure': 'Die Integration nutzt ihn nicht, bis die Rechte eingeschränkt sind',
   'rules.metric': 'Messwert',
   'rules.noMetrics': 'Noch keine Messwerte. Richte zuerst eine Integration ein.',
