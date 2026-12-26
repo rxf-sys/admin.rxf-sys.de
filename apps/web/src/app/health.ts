@@ -9,5 +9,6 @@ export function healthNote(instance: InstanceResponse): string | null {
   }
   if (instance.health === 'breaker-open') return t('dashboard.breakerOpen');
   if (instance.health === 'certificate-changed') return t('dashboard.certificateChanged');
+  if (instance.health === 'credentials-rejected') return t('dashboard.credentialsRejected');
   return null;
 }

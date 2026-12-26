@@ -4,6 +4,48 @@
 >
 > avm.de, fritz.com und fritz.support sind per DNS gesperrt. Die AVM-PDFs (TR-064 First Steps, Service-SCPDs, AHA-HTTP-Interface, Technical Note Session-ID) waren nur über Suchsnippets erreichbar, daher [S]. Technische Details stammen überwiegend aus `kbr/fritzconnection`, den Home-Assistant-Integrationen `fritz`/`fritzbox`, `pyfritzhome`, dem openHAB-TR-064-Binding und ioBroker-Adaptern [D*]. Ein [D] gibt es in dieser Datei nicht.
 
+## Umsetzung (Schritt C6, 26.12.2026)
+
+Umgesetzt als `packages/plugins/fritzbox`, nur lesend: Internetverbindung, Leitung und Firmware. Telefon, Smart Home,
+Gast-WLAN und Reconnect sind Schritt C7. Wo die Analyse darunter abweicht, gilt dieser Abschnitt.
+
+- **Zugang:** eigener Benutzer mit „FRITZ!Box Einstellungen“, TR-064 mit HTTP Digest. Felder: `host`, `username`,
+  `password`, `tlsMode`.
+- **Verbindung:**
+
+  | `tlsMode` | Ziel | Wofür |
+  |---|---|---|
+  | `tofu` (Standard) | `https://<box>:49443` | Zertifikat beim Anlegen bestätigen, danach gepinnt |
+  | `off` | `http://<box>:49000` | nur wenn die Box ihr Zertifikat bei jedem Neustart oder IP-Wechsel erneuert. Digest überträgt das Kennwort nicht, schützt aber weder den Inhalt noch die gewählte Action: Wer sich im LAN dazwischenschaltet, kann aus einer lesenden Anfrage eine schreibende machen und das Kennwort offline raten |
+
+- **Nur IP-Adressen** als `host`: `fritz.box` ist auch eine Domain im Internet. Nutzt der Server einen anderen DNS-Server als
+  die Box, ginge die Anmeldung an Fremde. Benutzernamen sind auf ASCII begrenzt, weil sie in einem Header stehen.
+- **Nur lesen:** Die Box trennt Lesen und Schreiben nicht, und SOAP schickt beides an denselben Pfad. Die Allowlist im
+  Kern allein genügt darum nicht: Das Plugin kennt nur eine feste Liste von `Get…`-Actions (`server/api.ts`).
+  `DeviceConfig` (Neustart) ist auch als Pfad nicht erlaubt.
+- **Ein Versuch je Kennwort:** Weist die Box die Anmeldung ab, hält der Kern die Instanz sofort an, denn jeder weitere
+  Fehlversuch verlängert die Sperre der Box. Es geht weiter, sobald ein Admin die Zugangsdaten ändert oder die Instanz
+  pausiert und fortsetzt. Der Stopp steht nur im Speicher: Auch ein Neustart des Dashboards, etwa nach einem Update,
+  versucht es einmal erneut. Darauf weist die Kernregel „Anmeldung abgelehnt“ hin. Eine abgelaufene Nonce
+  (`stale=true`) zählt nicht als falsches Kennwort.
+- **Collectors:** `internet` alle 60 s, wenn jemand zusieht, sonst alle 120 s. `box` alle 5 bzw. 15 min. Die Collectors
+  stellen immer nur eine Anfrage zugleich (`maxConcurrent: 1`).
+- **Gespeichert:** Zustand und Beginn der Verbindung, Zugangsart, Sync-Raten, Störabstand, Modell, FRITZ!OS, Laufzeit,
+  verfügbares Update. **Nicht** gespeichert: öffentliche IP, Benutzername beim Anbieter, Seriennummer und Ereignisprotokoll
+  der Box, denn jede Rolle liest Entitäten.
+- **Status:** `Connected` ist `ok`, Aufbau und Abbau sind `warn` (`WAN_CONNECTING`), `Disconnected` ist `crit`
+  (`WAN_DOWN`). `Unconfigured` ist `unknown` (`WAN_UNCONFIGURED`): Diese Box stellt die Verbindung nicht selbst her, etwa
+  als IP-Client.
+- **Alarme:** Getrennt meldet die Kernregel „Ausfall“, dazu kommt `connection-warning` (`warn`, 10 min). Hängt das
+  Dashboard selbst an dieser Verbindung, kommt eine Meldung über das Internet erst an, wenn sie wieder steht.
+- **Fehlercodes:** `AUTH_INVALID`, `AUTH_STALE`, `AUTH_UNSUPPORTED`, `RIGHT_MISSING`, `NOT_SUPPORTED`, `SOAP_FAULT`,
+  `HTTP_STATUS`. Im Test zusätzlich `RIGHTS_UNUSED` (der Benutzer darf mehr als nötig).
+- **Control-URLs** stehen fest im Plugin statt aus `tr64desc.xml`, damit die Box nicht bestimmt, wohin Anfragen gehen.
+- **Kein XML-Parser:** Die Antworten sind flach und ohne Attribute, `fast-xml-parser` ist dafür nicht nötig.
+- **Testdaten aufnehmen** geht hier noch nicht, die Aufnahme versteht nur JSON und Text ohne Struktur.
+- **Offen:** An einer echten FRITZ!Box ist noch nichts geprüft. Am wichtigsten: das Verhalten bei falschem Kennwort, die
+  Rechte mit nur „FRITZ!Box Einstellungen“ und ob das Zertifikat einen Neustart übersteht.
+
 ## Überblick
 
 - Kategorie: Router

@@ -2,8 +2,18 @@ import * as z from 'zod/mini';
 import { entityKind } from './entities.ts';
 
 /** Collector health of an instance, as shown next to its status (ADR 0003, 0007). */
-/** `certificate-changed`: a pinned certificate no longer matches; collectors stay stopped until re-trusted. */
-export const instanceHealth = z.enum(['idle', 'ok', 'failing', 'breaker-open', 'certificate-changed']);
+/**
+ * `certificate-changed`: a pinned certificate no longer matches; collectors stay stopped until re-trusted.
+ * `credentials-rejected`: the device refused the sign-in; collectors stay stopped until the instance restarts.
+ */
+export const instanceHealth = z.enum([
+  'idle',
+  'ok',
+  'failing',
+  'breaker-open',
+  'certificate-changed',
+  'credentials-rejected',
+]);
 export type InstanceHealth = z.infer<typeof instanceHealth>;
 
 /**

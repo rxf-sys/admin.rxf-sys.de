@@ -55,6 +55,7 @@ const CORE_RULES: readonly ShippedRule[] = [
   instanceRule('failing', 300),
   instanceRule('stopped', 0),
   instanceRule('certificate-changed', 0),
+  instanceRule('credentials-rejected', 0),
   instanceRule('insecure', 0),
 ];
 

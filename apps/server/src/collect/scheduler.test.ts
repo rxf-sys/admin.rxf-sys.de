@@ -1,5 +1,6 @@
 import {
   type CollectResult,
+  CredentialsRejectedError,
   defineConfig,
   defineServerPlugin,
   ExcessiveAccessError,
@@ -431,7 +432,33 @@ describe('Scheduler with collectors from the config', () => {
   });
 });
 
-describe('Scheduler and changed certificates', () => {
+describe('Scheduler and problems only an admin can solve', () => {
+  it('stops after rejected credentials instead of locking the account out, until a restart', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 1 });
+    behaviours = [
+      async () => {
+        // Long enough for the other collector to queue up behind this one.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        throw new CredentialsRejectedError('AUTH_INVALID', 'user name or password was rejected');
+      },
+    ];
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(scheduler.health(row.id)).toBe('credentials-rejected');
+    expect(scheduler.check(row.id)).toMatchObject({ problem: 'credentials-rejected' });
+    // The other collector was waiting for its turn and must not try the password again.
+    expect(calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    scheduler.refresh(row.id);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls).toBe(1);
+
+    await scheduler.restart(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scheduler.health(row.id)).toBe('ok');
+    await scheduler.stopAll();
+  });
+
   it('stops all collectors of the instance when a pinned certificate changed, until a restart', async () => {
     const { scheduler, row } = setup({ maxConcurrent: 2 });
     behaviours = [

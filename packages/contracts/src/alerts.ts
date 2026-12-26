@@ -12,9 +12,16 @@ export type AlertRuleType = (typeof alertRuleTypes)[number];
  * - `failing`: a collector's last run failed
  * - `stopped`: it could not start, e.g. because its stored configuration is no longer valid
  * - `certificate-changed`: a pinned certificate no longer matches; nothing runs until it is trusted again
+ * - `credentials-rejected`: the device refused the stored credentials; nothing runs until an admin steps in
  * - `insecure`: the access allows more than it should, so the plugin refuses to use it
  */
-export const instanceProblems = ['failing', 'stopped', 'certificate-changed', 'insecure'] as const;
+export const instanceProblems = [
+  'failing',
+  'stopped',
+  'certificate-changed',
+  'credentials-rejected',
+  'insecure',
+] as const;
 export type InstanceProblem = (typeof instanceProblems)[number];
 
 /**

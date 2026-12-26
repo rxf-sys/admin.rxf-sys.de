@@ -216,7 +216,7 @@ describe('alerts', () => {
   });
 
   it('reports at once what only an admin can solve, until the integration is paused', async () => {
-    for (const next of ['stopped', 'certificate-changed', 'insecure'] as const) {
+    for (const next of ['stopped', 'certificate-changed', 'credentials-rejected', 'insecure'] as const) {
       problem(MIN, next);
       expect(engine.active().map((a) => a.ruleOrigin)).toEqual([`core/${next}`]);
     }
@@ -392,6 +392,7 @@ describe('alerts', () => {
     // Rules of plugins without an instance are left out.
     expect(rules.map((r: { id: string }) => r.id)).toEqual([
       'core-certificate-changed',
+      'core-credentials-rejected',
       'core-expiry',
       'core-failing',
       'core-insecure',

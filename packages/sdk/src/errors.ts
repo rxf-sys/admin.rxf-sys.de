@@ -33,6 +33,21 @@ export class PluginHttpError extends Error {
 }
 
 /**
+ * The device refused the stored credentials. A plugin throws this only when it is sure, because the core then
+ * stops the instance until an admin changes or restarts it: each further attempt counts as a failed sign-in, and
+ * devices like the FRITZ!Box answer those by locking the account out.
+ */
+export class CredentialsRejectedError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'CredentialsRejectedError';
+    this.code = code;
+  }
+}
+
+/**
  * The access works but allows more than it should, e.g. a raw Docker socket. A plugin throws this to refuse
  * it, in the test as well as in every run; the core reports it as a security problem, not as an outage.
  */

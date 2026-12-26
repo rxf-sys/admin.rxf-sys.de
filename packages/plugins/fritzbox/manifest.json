@@ -1,0 +1,33 @@
+{
+  "id": "fritzbox",
+  "name": {
+    "de": "FRITZ!Box",
+    "en": "FRITZ!Box"
+  },
+  "description": {
+    "de": "Internetverbindung, Leitung und Firmware der FRITZ!Box.",
+    "en": "Internet connection, line and firmware of the FRITZ!Box."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "router",
+  "category": "network",
+  "multiInstance": true,
+  "docs": "docs/integrations/fritzbox.md",
+  "alerts": [
+    {
+      "id": "connection-warning",
+      "name": {
+        "de": "Internetverbindung im Aufbau",
+        "en": "Internet connection being set up"
+      },
+      "severity": "warn",
+      "forSeconds": 600,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Service"],
+        "status": "warn"
+      }
+    }
+  ]
+}

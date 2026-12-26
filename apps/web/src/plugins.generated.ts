@@ -6,6 +6,7 @@ export const webPluginRegistry: Readonly<Record<string, () => Promise<{ default:
   'cloudflare': () => import('@rxf/plugin-cloudflare/web'),
   'docker': () => import('@rxf/plugin-docker/web'),
   'email': () => import('@rxf/plugin-email/web'),
+  'fritzbox': () => import('@rxf/plugin-fritzbox/web'),
   'proxmox-backup-server': () => import('@rxf/plugin-proxmox-backup-server/web'),
   'proxmox-ve': () => import('@rxf/plugin-proxmox-ve/web'),
   'tailscale': () => import('@rxf/plugin-tailscale/web'),
