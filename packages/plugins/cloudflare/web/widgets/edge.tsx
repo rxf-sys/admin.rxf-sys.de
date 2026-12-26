@@ -1,12 +1,11 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
-import type { ActionAccess, WidgetProps } from '@rxf/web-sdk';
+import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import styles from '../cf.module.css';
 import { translator } from '../i18n.ts';
 
 type T = ReturnType<typeof translator>;
 const TUNNEL_STATES = ['healthy', 'degraded', 'down', 'inactive'] as const;
-const number = new Intl.NumberFormat('de-DE');
 
 function tunnelState(entity: EntityResponse, t: T): string {
   const state = entity.attrs.state;
@@ -27,23 +26,23 @@ function certText(cert: EntityResponse | undefined, t: T): string | null {
 function trafficText(zone: EntityResponse, t: T): string {
   const { requests, cacheHitPct } = zone.attrs;
   if (typeof requests !== 'number') return t('zone.noTraffic');
-  const count = number.format(requests);
   return typeof cacheHitPct === 'number'
-    ? t('zone.traffic', { requests: count, hit: cacheHitPct })
-    : t('zone.trafficNoHit', { requests: count });
+    ? t('zone.traffic', { requests, hit: cacheHitPct })
+    : t('zone.trafficNoHit', { requests });
 }
 
 function Purge({
   zone,
   action,
   actions,
-  t,
+  locale,
 }: {
   zone: EntityResponse;
   action: ActionSummary;
   actions: ActionAccess;
-  t: T;
+  locale: Locale;
 }) {
+  const t = translator(locale);
   const run = useMutation({
     mutationFn: () => actions.run(zone.instanceId, action, { entityId: zone.id, name: zone.name }),
   });
@@ -60,10 +59,10 @@ function Purge({
         type="button"
         className={styles.actionButton}
         disabled={run.isPending}
-        aria-label={t('action.for', { action: action.label.de, name: zone.name })}
+        aria-label={t('action.for', { action: action.label[locale], name: zone.name })}
         onClick={() => run.mutate()}
       >
-        {action.label.de}
+        {action.label[locale]}
       </button>
       <span className={styles.actionResult} role="status">
         {run.isPending ? t('action.running') : outcome}
@@ -155,7 +154,7 @@ export default function EdgeWidget({ instanceId, data, actions, locale }: Widget
                   state={zone.attrs.state === 'active' ? t('zone.active') : t('zone.inactive')}
                   sub={[trafficText(zone, t), certText(cert, t)].filter(Boolean).join(' · ')}
                 >
-                  {purge ? <Purge zone={zone} action={purge} actions={actions} t={t} /> : null}
+                  {purge ? <Purge zone={zone} action={purge} actions={actions} locale={locale} /> : null}
                 </Row>
               );
             })}

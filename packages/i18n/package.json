@@ -8,6 +8,11 @@
       "@rxf/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./en": {
+      "@rxf/source": "./src/core.en.ts",
+      "types": "./dist/core.en.d.ts",
+      "default": "./dist/core.en.js"
     }
   }
 }

@@ -11,7 +11,7 @@ import type { ActionAccess } from '@rxf/web-sdk';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getJson, sendJson } from '../api.ts';
-import { t } from '../i18n.ts';
+import { localized, t } from '../i18n.ts';
 import { useSession } from '../session.ts';
 import { errorText } from '../ui/errors.ts';
 import { FormError } from '../ui/Field.tsx';
@@ -172,10 +172,10 @@ function ActionDialog({
       >
         <div className={ui.field}>
           <h2 id="action-title" className={ui.cardTitle}>
-            {t('action.confirmTitle', { label: action.label.de })}
+            {t('action.confirmTitle', { label: localized(action.label) })}
           </h2>
           {target ? <p className={ui.muted}>{t('action.target', { name: target.name })}</p> : null}
-          {action.description ? <p>{action.description.de}</p> : null}
+          {action.description ? <p>{localized(action.description)}</p> : null}
         </div>
         <p className={styles.warning} data-risk={action.risk}>
           {action.risk === 'high' ? t('action.warnHigh') : t('action.warnMedium')}
@@ -320,7 +320,7 @@ export function ManageActions({ instanceId, name }: { instanceId: string; name: 
                       }}
                     />
                     <span>
-                      <span className={styles.optionLabel}>{action.label.de}</span>
+                      <span className={styles.optionLabel}>{localized(action.label)}</span>
                       <span className={ui.muted}>
                         {t(`action.risk.${action.risk}`)} ·{' '}
                         {action.role === 'admin' ? t('action.roleAdmin') : t('action.roleOperator')}

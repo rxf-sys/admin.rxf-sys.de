@@ -1,10 +1,15 @@
 import { isTimeZone } from '@rxf/contracts';
-import { type CoreCatalog, coreDe, createTranslator } from '@rxf/i18n';
+import { type CoreCatalog, coreDe, createTranslator, type Translate, type Translation } from '@rxf/i18n';
+import type { Locale } from '@rxf/web-sdk';
 
-const LOCALE = 'de-DE';
+/** British English: day before month and a 24-hour clock, like the German texts. */
+const TAGS = { de: 'de-DE', en: 'en-GB' } as const satisfies Record<Locale, string>;
+const STORAGE_KEY = 'rxf.locale';
 
-/** German is the only UI language until the language setting arrives (roadmap). */
-export const t = createTranslator(coreDe, LOCALE);
+let current: Locale = 'de';
+let translate = createTranslator(coreDe, TAGS.de);
+
+export const t: Translate<CoreCatalog> = (key, params) => translate(key, params);
 
 export type MessageKey = keyof CoreCatalog & string;
 
@@ -12,8 +17,48 @@ export function hasMessage(key: string): key is MessageKey {
   return Object.hasOwn(coreDe, key);
 }
 
+/** The language of this page load. */
+export const currentLocale = (): Locale => current;
+
+/** Text a plugin brings in both languages. */
+export const localized = (text: Readonly<Record<Locale, string>>): string => text[current];
+
+/** What this browser was set to; German unless someone chose otherwise. */
+function storedLocale(): Locale {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'de';
+  } catch {
+    // Storage is blocked in this browser, so there is no choice to read.
+    return 'de';
+  }
+}
+
+/** Remembers the language for this browser; false when it keeps nothing. It applies from the next page load. */
+export function storeLocale(locale: Locale): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEY, locale);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function use(locale: Locale, catalog: Translation<CoreCatalog>): void {
+  current = locale;
+  translate = createTranslator(catalog, TAGS[locale]);
+  dateTime = formatter();
+  document.documentElement.lang = locale;
+}
+
+/** Call before the first render. The English texts are a chunk of their own, so German users do not load them. */
+export async function loadLocale(): Promise<void> {
+  if (storedLocale() === 'de') return use('de', coreDe);
+  const { coreEn } = await import('@rxf/i18n/en');
+  use('en', coreEn);
+}
+
 const formatter = (timeZone?: string) =>
-  new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  new Intl.DateTimeFormat(TAGS[current], { dateStyle: 'medium', timeStyle: 'short', timeZone });
 
 let dateTime = formatter();
 

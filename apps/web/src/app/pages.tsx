@@ -1,9 +1,9 @@
 import { backupCodesResponse, passkeyListResponse, sessionListResponse } from '@rxf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import * as z from 'zod/mini';
 import { getJson, okResponse, sendJson } from '../api.ts';
-import { formatDateTime, t } from '../i18n.ts';
+import { currentLocale, formatDateTime, storeLocale, t } from '../i18n.ts';
 import { passkeysSupported, registerPasskey } from '../passkeys.ts';
 import { BackupCodes } from '../ui/BackupCodes.tsx';
 import { errorText } from '../ui/errors.ts';
@@ -265,6 +265,56 @@ function Passkeys() {
   );
 }
 
+/** Changes this browser only. Reloading is simpler than translating what is on screen, and asked for by a button. */
+function LanguageChoice() {
+  const [locale, setLocale] = useState(currentLocale());
+  const [failed, setFailed] = useState(false);
+  const id = useId();
+  return (
+    <section className={ui.card} aria-labelledby={`${id}-title`}>
+      <div className={ui.field}>
+        <h2 id={`${id}-title`} className={ui.cardTitle}>
+          {t('language.title')}
+        </h2>
+        <p className={ui.muted}>{t('language.intro')}</p>
+      </div>
+      <FormError message={failed ? t('language.failed') : null} />
+      <form
+        className={ui.form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (storeLocale(locale)) window.location.reload();
+          else setFailed(true);
+        }}
+      >
+        <div className={ui.field}>
+          <label className={ui.label} htmlFor={`${id}-select`}>
+            {t('language.label')}
+          </label>
+          <select
+            id={`${id}-select`}
+            className={ui.input}
+            value={locale}
+            onChange={(event) => setLocale(event.target.value === 'en' ? 'en' : 'de')}
+          >
+            <option value="de" lang="de">
+              Deutsch
+            </option>
+            <option value="en" lang="en">
+              English
+            </option>
+          </select>
+        </div>
+        <div className={ui.actions}>
+          <button type="submit" className={`${ui.btn} ${ui.outline}`} disabled={locale === currentLocale()}>
+            {t('language.save')}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function SecurityPage() {
   return (
     <>
@@ -273,6 +323,7 @@ export function SecurityPage() {
       <ChangePassword />
       <Passkeys />
       <BackupCodeRenewal />
+      <LanguageChoice />
     </>
   );
 }

@@ -82,7 +82,7 @@ const action = (
   cutsAccess = false,
 ): ActionSummary => ({
   id,
-  label: { de: label, en: label },
+  label: { de: label, en: `Run ${id}` },
   description: null,
   risk,
   role: risk === 'high' ? 'admin' : 'operator',
