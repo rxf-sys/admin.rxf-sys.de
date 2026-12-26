@@ -10,6 +10,12 @@ import { originOf, type Target, type TlsSettings } from './targets.ts';
 export interface RequestRule {
   method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
+  /**
+   * Only with exactly this `SOAPAction` header. A SOAP service takes reading and writing actions on the same path,
+   * so without it the rule allows both. The core compares the header; the plugin has to name the same action in the
+   * body.
+   */
+  soapAction?: string;
 }
 
 export interface TlsInfo {
@@ -86,8 +92,17 @@ function matchesPattern(pattern: string, path: string): boolean {
 }
 
 /** Whether a rule covers a request; `path` is the pathname of the URL. */
-export function matchesRule(rule: RequestRule, method: string, path: string): boolean {
-  return rule.method === method && matchesPattern(rule.path, path);
+export function matchesRule(
+  rule: RequestRule,
+  method: string,
+  path: string,
+  headers: Readonly<Record<string, string>> = {},
+): boolean {
+  if (rule.method !== method || !matchesPattern(rule.path, path)) return false;
+  if (rule.soapAction === undefined) return true;
+  // Names differ in case only: two such headers would leave it to the device which one counts.
+  const actions = Object.keys(headers).filter((name) => name.toLowerCase() === 'soapaction');
+  return actions.length === 1 && headers[actions[0] ?? ''] === rule.soapAction;
 }
 
 const sha256Hex = (data: Buffer) => createHash('sha256').update(data).digest('hex');
@@ -209,7 +224,10 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
       if (!target) throw new PluginHttpError('TARGET_NOT_ALLOWED', `${origin} is not a target of this instance`);
       // Encoded slashes would let one "segment" span several on servers that decode them.
       const encodedSeparator = /%2f|%5c/i.test(parsed.pathname);
-      if (encodedSeparator || !options.requests.some((rule) => matchesRule(rule, method, parsed.pathname))) {
+      if (
+        encodedSeparator ||
+        !options.requests.some((rule) => matchesRule(rule, method, parsed.pathname, init.headers))
+      ) {
         throw new PluginHttpError('REQUEST_NOT_ALLOWED', `${method} ${parsed.pathname} is not an allowed request`);
       }
       if (

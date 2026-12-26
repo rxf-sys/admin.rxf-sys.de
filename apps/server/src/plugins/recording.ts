@@ -22,7 +22,10 @@ type Exchange = RecordingResponse['exchanges'][number];
 /** Requests a recording may send: those the plugin describes, and never more than its collectors may. */
 export function recordingRules(plugin: ServerPlugin): RecordingRule[] {
   return (plugin.recording ?? []).filter((rule) =>
-    plugin.requests.collect.some((allowed) => allowed.method === rule.method && allowed.path === rule.path),
+    plugin.requests.collect.some(
+      (allowed) =>
+        allowed.method === rule.method && allowed.path === rule.path && allowed.soapAction === rule.soapAction,
+    ),
   );
 }
 
@@ -94,7 +97,7 @@ export async function recordCollectors(
     ...ctx.http,
     async request(method, url, init = {}) {
       const { pathname, searchParams } = new URL(url);
-      const rule = rules.find((candidate) => matchesRule(candidate, method, pathname));
+      const rule = rules.find((candidate) => matchesRule(candidate, method, pathname, init.headers));
       if (!rule) throw new PluginHttpError('REQUEST_NOT_ALLOWED', 'the plugin does not describe this answer');
       const signal = init.signal ? AbortSignal.any([init.signal, runSignal]) : runSignal;
       if (exchanges.length >= MAX_EXCHANGES || chars > MAX_TOTAL_CHARS) {

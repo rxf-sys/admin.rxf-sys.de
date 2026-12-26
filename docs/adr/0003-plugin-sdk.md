@@ -346,7 +346,8 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
 
 - **Anlass:** Die Container-Seite zeigt Logs ab Operator (Owner-Entscheidung 24.12.2026). `attrs` liest jede Rolle, und
   Logs gehören nicht in die Datenbank.
-- **`queries`** am Server-Plugin: Rolle, Zielart, eigene Request-Allowlist (nur `GET`), Ergebnis-Schema. Route
+- **`queries`** am Server-Plugin: Rolle, Zielart, eigene Request-Allowlist (nur `GET`, seit C7
+  auch `POST` mit fester SOAP-Action), Ergebnis-Schema. Route
   `POST /api/instances/:id/queries/:queryId`. `POST`, damit das CSRF-Token greift.
 - **Abgrenzung zu Aktionen:** Eine Abfrage ändert nichts. Sie braucht deshalb weder Freischaltung noch Dialog noch
   einen Eintrag in `action_runs`. Ein Aktionsergebnis ist eine kurze Zeile und wird gespeichert, das passt für Logs nicht.

@@ -121,7 +121,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     enabled: collectors,
   });
   registerPluginRoutes(app, { db, store, host, scheduler, dispatcher, entities, bus, now });
-  registerQueryRoutes(app, { db, store, host, entities, now });
+  registerQueryRoutes(app, { db, store, host, entities, scheduler, now });
   const runner = new ActionRunner({ db, instances: store, scheduler, bus, log: app.log, now });
   registerActionRoutes(app, { db, store, host, entities, runner, now });
   app.addHook('onReady', async () => {

@@ -1,10 +1,11 @@
 import { type Capability, CredentialsRejectedError, defineServerPlugin, PluginHttpError, type TlsInfo } from '@rxf/sdk';
 import { FritzError, openSession, REQUESTS } from './api.ts';
+import { queries } from './calls.ts';
 import { collectBox, collectInternet, readConnection } from './collect.ts';
 import { config, originOfConfig } from './config.ts';
 
-/** Rights of the box user this plugin never needs; `BoxAdmin` is the one it does. */
-const UNUSED = ['Phone', 'Dial', 'NAS', 'HomeAuto', 'App'];
+/** Rights of the box user this plugin never needs. It needs `BoxAdmin`, and `Phone` for the call list. */
+const UNUSED = ['Dial', 'NAS', 'HomeAuto', 'App'];
 
 /** `<path>Phone</path><access>readwrite</access>`; the list arrives as text inside the answer. */
 export function rightsOf(xml: string): Map<string, string> {
@@ -21,7 +22,7 @@ function failed(id: string, error: unknown): Capability {
   throw error;
 }
 
-/** Internet connection and box, read only (plan step C6). Calls, smart home and actions are not part of it. */
+/** Internet connection, box and call list, read only (plan steps C6 and C7). Smart home and actions are not part of it. */
 export default defineServerPlugin({
   config,
 
@@ -30,6 +31,7 @@ export default defineServerPlugin({
   targets: (cfg) => [{ origin: originOfConfig(cfg), tls: { mode: cfg.tlsMode === 'off' ? 'system' : 'tofu' } }],
 
   requests: { collect: REQUESTS },
+  queries,
 
   // The box is slow and answers one request after the other.
   maxConcurrent: 1,
@@ -66,6 +68,7 @@ export default defineServerPlugin({
       if (unused.length > 0) {
         capabilities.push({ id: 'rights', status: 'excessive', code: 'RIGHTS_UNUSED', message: unused.join(', ') });
       }
+      if ((rights.get('Phone') ?? 'none') !== 'none') capabilities.push({ id: 'calls', status: 'ok' });
     } catch (error) {
       // Only advice: a box that does not tell the rights can be watched all the same.
       if (!(error instanceof FritzError || error instanceof PluginHttpError)) {

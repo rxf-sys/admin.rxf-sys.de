@@ -285,7 +285,7 @@ Migration `0011_boards`. Umgesetzt ist die kleinere Form des Abschnitts „Board
 - **Alarme** lassen sich verschieben, aber nicht ausblenden.
 - **`GET`, `PUT` und `DELETE /api/board`** betreffen immer nur das eigene Konto, ab `viewer`. Unbekannte IDs sind
   erlaubt und harmlos: Was eine Karte zeigt, entscheiden die Routen dahinter.
-- **D7 (Import/Export)** nutzt dasselbe Schema (`boardLayout` in `@rxf/contracts`).
+- **D7 (Import/Export)** entfällt (Owner-Entscheidung 26.12.2026).
 
 ## Nachtrag: Entitäts-Links (26.12.2026)
 

@@ -6,6 +6,7 @@ import * as z from 'zod/mini';
 import { failureCode } from '../actions/runner.ts';
 import { recordAudit } from '../audit.ts';
 import { assertSessionLive } from '../auth/sessions.ts';
+import type { Scheduler } from '../collect/scheduler.ts';
 import type { EntityStore } from '../data/entities.ts';
 import type { Db } from '../db/database.ts';
 import { AppError } from '../http/errors.ts';
@@ -19,6 +20,7 @@ export interface QueryRouteDeps {
   store: InstanceStore;
   host: PluginHost;
   entities: EntityStore;
+  scheduler: Pick<Scheduler, 'health' | 'reporter'>;
   now: () => number;
 }
 
@@ -42,12 +44,12 @@ class Slots {
   readonly #running = new Set<{ userId: number; instanceId: string }>();
 
   /** Null when a limit is reached, else the function that frees the slot. */
-  take(userId: number, instanceId: string): (() => void) | null {
+  take(userId: number, instanceId: string, perInstance: number): (() => void) | null {
     const all = [...this.#running];
     if (
       all.length >= MAX_RUNNING.total ||
       all.filter((slot) => slot.userId === userId).length >= MAX_RUNNING.user ||
-      all.filter((slot) => slot.instanceId === instanceId).length >= MAX_RUNNING.instance
+      all.filter((slot) => slot.instanceId === instanceId).length >= Math.min(MAX_RUNNING.instance, perInstance)
     ) {
       return null;
     }
@@ -63,7 +65,7 @@ class Slots {
  * and its target, not the content.
  */
 export function registerQueryRoutes(app: FastifyInstance, deps: QueryRouteDeps): void {
-  const { db, store, host, entities, now } = deps;
+  const { db, store, host, entities, scheduler, now } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
   const running = new Slots();
 
@@ -78,6 +80,7 @@ export function registerQueryRoutes(app: FastifyInstance, deps: QueryRouteDeps):
   }): Promise<Record<string, unknown>> {
     const { row, plugin, query, signal, log } = input;
     const { kind, externalId, name, attrs } = input.target;
+    const report = scheduler.reporter(row.id);
     const { ctx } = callContext(row, plugin, {
       store,
       log,
@@ -91,7 +94,10 @@ export function registerQueryRoutes(app: FastifyInstance, deps: QueryRouteDeps):
       signal.addEventListener('abort', () => reject(coded('TIMEOUT')), { once: true });
     });
     try {
-      const answer = await Promise.race([query.run(ctx as never, { kind, externalId, name, attrs }), ended]);
+      const run = query.run(ctx as never, { kind, externalId, name, attrs });
+      // Apart from the race: a rejection counts for the device even when nobody waits for the answer any more.
+      run.catch(report);
+      const answer = await Promise.race([run, ended]);
       const parsed = query.result.safeParse(answer);
       if (!parsed.success || JSON.stringify(parsed.data).length > MAX_RESULT) throw coded('INVALID_RESULT');
       return parsed.data;
@@ -144,7 +150,12 @@ export function registerQueryRoutes(app: FastifyInstance, deps: QueryRouteDeps):
         throw new AppError(403, 'FORBIDDEN', 'Your role does not allow this query');
       }
 
-      const release = running.take(session.userId, row.id);
+      // Each click would be another failed sign-in, and devices lock an account after a few.
+      if (scheduler.health(row.id) === 'credentials-rejected') {
+        audit('failure', 'CREDENTIALS_REJECTED');
+        throw new AppError(409, 'CREDENTIALS_REJECTED', 'The device rejected the stored credentials');
+      }
+      const release = running.take(session.userId, row.id, plugin.maxConcurrent ?? MAX_RUNNING.instance);
       if (!release) throw new AppError(429, 'QUERY_BUSY', 'Too many queries are running, try again shortly');
       const gone = new AbortController();
       const onClose = () => {

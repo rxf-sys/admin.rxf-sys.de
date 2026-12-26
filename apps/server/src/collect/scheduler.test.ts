@@ -433,6 +433,22 @@ describe('Scheduler with collectors from the config', () => {
 });
 
 describe('Scheduler and problems only an admin can solve', () => {
+  it('stops after credentials rejected in a query, but not when they were changed meanwhile', async () => {
+    const { scheduler, row } = setup();
+    const rejected = new CredentialsRejectedError('AUTH_INVALID', 'user name or password was rejected');
+    await scheduler.start(row);
+    const late = scheduler.reporter(row.id);
+    await scheduler.restart(row);
+    late(rejected);
+    scheduler.reporter(row.id)(new Error('timeout'));
+    expect(scheduler.health(row.id)).not.toBe('credentials-rejected');
+    scheduler.reporter(row.id)(rejected);
+    expect(scheduler.health(row.id)).toBe('credentials-rejected');
+    await scheduler.stopAll();
+    // Without a running instance there is nothing to stop.
+    scheduler.reporter(row.id)(rejected);
+  });
+
   it('stops after rejected credentials instead of locking the account out, until a restart', async () => {
     const { scheduler, row } = setup({ maxConcurrent: 1 });
     behaviours = [

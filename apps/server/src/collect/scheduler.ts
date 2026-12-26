@@ -184,6 +184,21 @@ export class Scheduler {
     return { problem: null, at: Math.max(...runs.map((run) => run.at)) };
   }
 
+  /**
+   * Reports an error of a request someone made outside the collectors, e.g. a query: a rejected password halts the
+   * instance there as well. It only ever halts what runs now, so a late error cannot stop an instance whose
+   * password was changed in between.
+   */
+  reporter(instanceId: string): (error: unknown) => void {
+    const runtime = this.#runtimes.get(instanceId);
+    return (error) => {
+      const problem = haltProblem(error);
+      if (runtime && problem && !runtime.halted && !runtime.controller.signal.aborted) {
+        this.#halt(runtime, problem, error);
+      }
+    };
+  }
+
   isRunning(instanceId: string): boolean {
     return this.#runtimes.has(instanceId);
   }

@@ -6,8 +6,9 @@
 
 ## Umsetzung (Schritt C6, 26.12.2026)
 
-Umgesetzt als `packages/plugins/fritzbox`, nur lesend: Internetverbindung, Leitung und Firmware. Telefon, Smart Home,
-Gast-WLAN und Reconnect sind Schritt C7. Wo die Analyse darunter abweicht, gilt dieser Abschnitt.
+Umgesetzt als `packages/plugins/fritzbox`, nur lesend: Internetverbindung, Leitung, Firmware und Anrufliste (Schritt C7,
+siehe unten). Smart Home, Gast-WLAN und Reconnect entfallen (Owner-Entscheidung 26.12.2026). Wo die Analyse darunter
+abweicht, gilt dieser Abschnitt.
 
 - **Zugang:** eigener Benutzer mit „FRITZ!Box Einstellungen“, TR-064 mit HTTP Digest. Felder: `host`, `username`,
   `password`, `tlsMode`.
@@ -20,10 +21,10 @@ Gast-WLAN und Reconnect sind Schritt C7. Wo die Analyse darunter abweicht, gilt 
 
 - **Nur IP-Adressen** als `host`: `fritz.box` ist auch eine Domain im Internet. Nutzt der Server einen anderen DNS-Server als
   die Box, ginge die Anmeldung an Fremde. Benutzernamen sind auf ASCII begrenzt, weil sie in einem Header stehen.
-- **Nur lesen:** Die Box trennt Lesen und Schreiben nicht, und SOAP schickt beides an denselben Pfad. Die Allowlist im
-  Kern allein genügt darum nicht: Das Plugin kennt nur eine feste Liste von `Get…`-Actions (`server/api.ts`).
-  `DeviceConfig` (Neustart) ist auch als Pfad nicht erlaubt.
-- **Ein Versuch je Kennwort:** Weist die Box die Anmeldung ab, hält der Kern die Instanz sofort an, denn jeder weitere
+- **Nur lesen:** Die Box trennt Lesen und Schreiben nicht, und SOAP schickt beides an denselben Pfad. Darum steht in
+  jeder Regel der Allowlist auch die Action (`soapAction`), und der Kern lässt nur Anfragen mit dem Header
+  einer dieser festen `Get…`-Actions durch (`server/api.ts`); Header und Inhalt baut das Plugin aus demselben Eintrag. `DeviceConfig` (Neustart) ist auch als Pfad nicht erlaubt.
+- **Ein Versuch je Kennwort:** Weist die Box die Anmeldung ab, auch bei der Anrufliste, hält der Kern die Instanz sofort an, denn jeder weitere
   Fehlversuch verlängert die Sperre der Box. Es geht weiter, sobald ein Admin die Zugangsdaten ändert oder die Instanz
   pausiert und fortsetzt. Der Stopp steht nur im Speicher: Auch ein Neustart des Dashboards, etwa nach einem Update,
   versucht es einmal erneut. Darauf weist die Kernregel „Anmeldung abgelehnt“ hin. Eine abgelaufene Nonce
@@ -45,6 +46,27 @@ Gast-WLAN und Reconnect sind Schritt C7. Wo die Analyse darunter abweicht, gilt 
 - **Testdaten aufnehmen** geht hier noch nicht, die Aufnahme versteht nur JSON und Text ohne Struktur.
 - **Offen:** An einer echten FRITZ!Box ist noch nichts geprüft. Am wichtigsten: das Verhalten bei falschem Kennwort, die
   Rechte mit nur „FRITZ!Box Einstellungen“ und ob das Zertifikat einen Neustart übersteht.
+
+## Anrufliste (Schritt C7, 26.12.2026)
+
+- **Seite „Anrufe“:** die letzten 100 Anrufe mit Name, Nummer, Gerät, Zeit und Dauer, filterbar nach verpasst, angenommen
+  und ausgehend. Ab Operator, bei jedem Öffnen frisch gelesen, nicht gespeichert; im Protokoll steht nur, wer wann
+  gefragt hat. Eigene Rufnummern und die Pfade der Sprachnachrichten verwirft der Server.
+- **Recht in der Box:** zusätzlich „Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste“. Damit könnte der
+  Benutzer auch Nachrichten abhören und das Telefonbuch ändern, das Plugin tut es nicht. Ohne das Recht läuft alles
+  andere weiter, die Seite nennt dann das fehlende Recht.
+- **Ablauf:** `X_AVM-DE_OnTel` `GetCallList` (`/upnp/control/x_contact`) liefert eine Adresse mit Sitzungs-ID. Das Plugin
+  nimmt daraus nur die ID und fragt `/calllist.lua?sid=…&max=100` an der eingetragenen Adresse. Die ID erscheint weder in
+  Logs noch in Fehlermeldungen.
+- **Zeiten** nennt die Box ohne Zeitzone. Die Seite zeigt sie unverändert, die Dauer auf Minuten genau wie in der Box.
+- **Modus `off`:** Sitzungs-ID und Anrufliste gehen dann im Klartext durchs LAN, Mithören genügt. Das Recht für die
+  Anrufliste darum nur mit `tofu` vergeben.
+- **Fehlendes Recht oder falsches Kennwort:** Das Plugin liest zuerst die Geräteinfo. Klappt das und lehnt die Box nur
+  die Anrufliste ab, gilt das als fehlendes Recht und hält die Instanz nicht an.
+- **Fehlercode** zusätzlich: `UNEXPECTED_ANSWER` (keine Sitzung oder keine Anrufliste in der Antwort).
+- **Grundlage:** `kbr/fritzconnection` und das TR-064-Binding von openHAB [D*]. **Offen:** An einer echten Box ungeprüft,
+  vor allem, ob `calllist.lua` auch auf Port 49443 antwortet, was die Box bei fehlendem Recht sagt und wie weit die
+  Sitzungs-ID reicht.
 
 ## Überblick
 

@@ -1,11 +1,19 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
-import { defineConfig, defineServerPlugin, field, originOf, type PluginManifest } from '@rxf/sdk';
+import {
+  CredentialsRejectedError,
+  defineConfig,
+  defineServerPlugin,
+  field,
+  originOf,
+  type PluginManifest,
+} from '@rxf/sdk';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
+import { Scheduler } from '../collect/scheduler.ts';
 import { auditEvents, sessions, users } from '../db/schema.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import { elevate, type SignedInClient, signedInAdmin, type TestApp, testApp } from '../test-support.ts';
@@ -83,6 +91,15 @@ const fixture = defineServerPlugin({
       result,
       run: async () => {
         throw new Error('the device said hunter2');
+      },
+    },
+    'service.rejected': {
+      role: 'operator',
+      target: 'Service',
+      requests: [],
+      result,
+      run: async () => {
+        throw new CredentialsRejectedError('AUTH_INVALID', 'wrong password hunter2');
       },
     },
     'service.held': {
@@ -211,6 +228,38 @@ describe('plugin queries', () => {
     expect((await post(`/api/instances/${instanceId}/pause`)).statusCode).toBe(200);
     expect(await codeOf('service.log')).toBe('INVALID_STATE');
     expect(deviceCalls).toEqual([]);
+  });
+
+  it('does not try credentials the device has already rejected', async () => {
+    const health = vi.spyOn(Scheduler.prototype, 'health').mockReturnValue('credentials-rejected');
+    const res = await query('service.log');
+    health.mockRestore();
+    expect([res.statusCode, res.json().error.code]).toEqual([409, 'CREDENTIALS_REJECTED']);
+    expect(deviceCalls).toEqual([]);
+    expect(audits()).toMatchObject([{ result: 'failure', details: { code: 'CREDENTIALS_REJECTED' } }]);
+  });
+
+  it('tells the scheduler about credentials the device rejects', async () => {
+    const report = vi.fn();
+    const reporter = vi.spyOn(Scheduler.prototype, 'reporter').mockReturnValue(report);
+    const res = await query('service.rejected');
+    reporter.mockRestore();
+    expect([res.statusCode, res.json().error.code]).toEqual([502, 'AUTH_INVALID']);
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(CredentialsRejectedError));
+    expect(logged).not.toContain('hunter2');
+  });
+
+  it('asks a weak device one thing at a time', async () => {
+    fixture.maxConcurrent = 1;
+    try {
+      const running = query('service.held');
+      await waiting(1);
+      expect((await query('service.held')).json().error.code).toBe('QUERY_BUSY');
+      held[0]?.release();
+      expect((await running).statusCode).toBe(200);
+    } finally {
+      delete fixture.maxConcurrent;
+    }
   });
 
   it('refuses more than three queries at a time for one account instead of queueing them', async () => {
