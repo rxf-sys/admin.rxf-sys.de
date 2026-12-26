@@ -24,6 +24,10 @@ export const pluginRegistry: readonly RegisteredPlugin[] = [
     load: () => import('@rxf/plugin-fritzbox/server'),
   },
   {
+    manifest: {"id":"home-assistant","name":{"de":"Home Assistant","en":"Home Assistant"},"description":{"de":"Ausgewählte Geräte und Sensoren aus Home Assistant, live und nur lesend.","en":"Chosen devices and sensors of Home Assistant, live and read only."},"version":"0.1.0","core":"^2.0.0","icon":"house","category":"smart-home","multiInstance":true,"docs":"docs/integrations/home-assistant.md","alerts":[{"id":"entity-warning","name":{"de":"Gerät nicht verfügbar oder mit Problem","en":"Device unavailable or with a problem"},"severity":"warn","forSeconds":600,"condition":{"type":"outage","kinds":["Service","Host"],"status":"warn"}}]},
+    load: () => import('@rxf/plugin-home-assistant/server'),
+  },
+  {
     manifest: {"id":"proxmox-backup-server","name":{"de":"Proxmox Backup Server","en":"Proxmox Backup Server"},"description":{"de":"Datastores, letzte Sicherung je Gast und was überfällig ist.","en":"Datastores, the last backup per guest and what is overdue."},"version":"0.1.0","core":"^2.0.0","icon":"archive","category":"backup","multiInstance":true,"docs":"docs/integrations/proxmox-backup-server.md","alerts":[{"id":"backup","name":{"de":"Backup lange überfällig oder Verify fehlgeschlagen","en":"Backup long overdue or verification failed"},"severity":"crit","forSeconds":0,"condition":{"type":"outage","kinds":["Backup"]}},{"id":"backup-warning","name":{"de":"Backup überfällig oder Job mit Fehler","en":"Backup overdue or job with an error"},"severity":"warn","forSeconds":0,"condition":{"type":"outage","kinds":["Backup"],"status":"warn"}},{"id":"storage","name":{"de":"Datastore voll oder gestört","en":"Datastore full or broken"},"severity":"crit","forSeconds":300,"condition":{"type":"outage","kinds":["StoragePool"]}},{"id":"storage-warning","name":{"de":"Datastore fast voll","en":"Datastore almost full"},"severity":"warn","forSeconds":300,"condition":{"type":"outage","kinds":["StoragePool"],"status":"warn"}}]},
     load: () => import('@rxf/plugin-proxmox-backup-server/server'),
   },

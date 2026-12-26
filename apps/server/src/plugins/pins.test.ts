@@ -4,10 +4,19 @@ import { createServer, type Server } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineConfig, defineServerPlugin, field, originOf, PluginHttpError, type PluginManifest } from '@rxf/sdk';
+import {
+  CredentialsRejectedError,
+  defineConfig,
+  defineServerPlugin,
+  field,
+  originOf,
+  PluginHttpError,
+  type PluginManifest,
+} from '@rxf/sdk';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
+import { Scheduler } from '../collect/scheduler.ts';
 import { auditEvents } from '../db/schema.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import { elevate, type SignedInClient, signedInAdmin, type TestApp, testApp } from '../test-support.ts';
@@ -180,6 +189,13 @@ describe('stored TLS pins and options providers', () => {
     expect((await options('zones')).json().error.code).toBe('INVALID_OPTIONS');
     listed = new PluginHttpError('HTTP_TIMEOUT', 'slow');
     expect((await options('zones')).json().error.code).toBe('HTTP_TIMEOUT');
+    listed = new CredentialsRejectedError('TOKEN_INVALID', 'no');
+    expect((await options('zones')).json().error.code).toBe('TOKEN_INVALID');
+    // Once the device rejected the credentials, looking at the form must not try them again.
+    const health = vi.spyOn(Scheduler.prototype, 'health').mockReturnValue('credentials-rejected');
+    listed = [];
+    expect((await options('zones')).json().error.code).toBe('CREDENTIALS_REJECTED');
+    health.mockRestore();
     expect((await options('nope')).statusCode).toBe(404);
     // Inherited members of the provider object are no providers.
     expect((await options('constructor')).statusCode).toBe(404);

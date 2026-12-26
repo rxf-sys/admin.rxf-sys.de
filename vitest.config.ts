@@ -31,6 +31,10 @@ export default defineConfig({
       { extends: true, test: { name: 'plugin-docker', root: 'packages/plugins/docker', environment: 'node' } },
       { extends: true, test: { name: 'plugin-tailscale', root: 'packages/plugins/tailscale', environment: 'node' } },
       { extends: true, test: { name: 'plugin-fritzbox', root: 'packages/plugins/fritzbox', environment: 'node' } },
+      {
+        extends: true,
+        test: { name: 'plugin-home-assistant', root: 'packages/plugins/home-assistant', environment: 'node' },
+      },
       { extends: true, test: { name: 'plugin-email', root: 'packages/plugins/email', environment: 'node' } },
       { extends: true, test: { name: 'server', root: 'apps/server', environment: 'node' } },
       { extends: true, test: { name: 'web', root: 'apps/web', environment: 'jsdom' } },

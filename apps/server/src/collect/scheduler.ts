@@ -122,7 +122,12 @@ function describeFailure(error: unknown): { code: string; message: string } {
   }
   if (error instanceof InvalidSnapshotError) return { code: 'INVALID_SNAPSHOT', message: error.message };
   if (error instanceof Error && error.name === 'CollectorTimeout') return { code: 'TIMEOUT', message: error.message };
-  return { code: 'COLLECTOR_FAILED', message: error instanceof Error ? error.name : 'non-error thrown' };
+  // Of an error of a plugin only the code, if it has one: the message could quote the device.
+  const code = error instanceof Error && 'code' in error ? error.code : null;
+  return {
+    code: typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code) ? code : 'COLLECTOR_FAILED',
+    message: error instanceof Error ? error.name : 'non-error thrown',
+  };
 }
 
 /** A plugin's collectors, fixed or derived from the instance's config (ADR 0003). */

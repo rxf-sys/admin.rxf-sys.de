@@ -1,0 +1,33 @@
+{
+  "id": "home-assistant",
+  "name": {
+    "de": "Home Assistant",
+    "en": "Home Assistant"
+  },
+  "description": {
+    "de": "Ausgewählte Geräte und Sensoren aus Home Assistant, live und nur lesend.",
+    "en": "Chosen devices and sensors of Home Assistant, live and read only."
+  },
+  "version": "0.1.0",
+  "core": "^2.0.0",
+  "icon": "house",
+  "category": "smart-home",
+  "multiInstance": true,
+  "docs": "docs/integrations/home-assistant.md",
+  "alerts": [
+    {
+      "id": "entity-warning",
+      "name": {
+        "de": "Gerät nicht verfügbar oder mit Problem",
+        "en": "Device unavailable or with a problem"
+      },
+      "severity": "warn",
+      "forSeconds": 600,
+      "condition": {
+        "type": "outage",
+        "kinds": ["Service", "Host"],
+        "status": "warn"
+      }
+    }
+  ]
+}

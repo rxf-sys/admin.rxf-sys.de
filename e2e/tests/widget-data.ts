@@ -665,7 +665,69 @@ const fritzbox = board(
   },
 );
 
-export const boards: Board[] = [proxmoxVe, backupServer, unifi, docker, cloudflare, tailscale, fritzbox, uptime];
+const homeAssistant = board(
+  'home-assistant',
+  'smart-home',
+  'Home Assistant',
+  [
+    ['Host', 'Home Assistant', 'ok', { version: '2026.12.3' }],
+    ['Service', 'Wohnzimmer', 'ok', { domain: 'climate', state: 'heat', value: 20.5, target: 21, unit: '°C' }],
+    [
+      'Service',
+      'Keller',
+      'crit',
+      { domain: 'binary_sensor', state: 'on', deviceClass: 'moisture', since: NOW - HOUR },
+      'DANGER',
+    ],
+    ['Service', 'Haustür', 'ok', { domain: 'lock', state: 'locked', since: NOW - 3 * HOUR }],
+    [
+      'Service',
+      'Küchenfenster',
+      'ok',
+      { domain: 'binary_sensor', state: 'on', deviceClass: 'window', since: NOW - HOUR },
+    ],
+    [
+      'Service',
+      'Bewegungsmelder Batterie',
+      'warn',
+      { domain: 'sensor', state: '12', deviceClass: 'battery', value: 12, unit: '%' },
+      'BATTERY_LOW',
+    ],
+    [
+      'Service',
+      'Serverraum',
+      'ok',
+      { domain: 'sensor', state: '24.6', deviceClass: 'temperature', value: 24.6, unit: '°C' },
+    ],
+    ['Service', 'Verbrauch', 'ok', { domain: 'sensor', state: '412', deviceClass: 'power', value: 412, unit: 'W' }],
+    ['Service', LONG, 'warn', { domain: 'light', state: 'unavailable', since: NOW - 5 * HOUR }, 'UNAVAILABLE'],
+    ['Service', 'sensor.alter_name', 'warn', { domain: 'sensor' }, 'ENTITY_NOT_FOUND'],
+    [
+      'Service',
+      'Müllabfuhr',
+      'ok',
+      { domain: 'sensor', state: 'Restmüll morgen, Papier am Dienstag', since: NOW - HOUR },
+    ],
+    ['Service', 'Lampe Büro', 'ok', { domain: 'light', state: 'on', since: NOW - HOUR }],
+    ['Service', 'Musik', 'ok', { domain: 'media_player', state: 'playing', since: NOW - HOUR }],
+    ['Service', 'Steckdose Drucker', 'ok', { domain: 'switch', state: 'off', since: NOW - HOUR }],
+  ],
+  [],
+  { 'Smart Home': ['Erkannt', 'Nicht verfügbar', 'In Home Assistant nicht gefunden'] },
+  { Geräte: ['Heizen · Soll 21 °C', 'Verriegelt', 'Restmüll morgen, Papier am Dienstag', 'Weitere'] },
+);
+
+export const boards: Board[] = [
+  proxmoxVe,
+  backupServer,
+  unifi,
+  docker,
+  cloudflare,
+  tailscale,
+  fritzbox,
+  homeAssistant,
+  uptime,
+];
 
 /** The links the core would find between the guests above and the other boards. */
 export function linksOf(instanceId: string | null): EntityLink[] {

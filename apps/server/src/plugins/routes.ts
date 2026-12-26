@@ -9,7 +9,14 @@ import {
   trustCertificateRequest,
   updateInstanceRequest,
 } from '@rxf/contracts';
-import { type Capability, originOf, PluginHttpError, type ServerPlugin, type TestResult } from '@rxf/sdk';
+import {
+  type Capability,
+  CredentialsRejectedError,
+  originOf,
+  PluginHttpError,
+  type ServerPlugin,
+  type TestResult,
+} from '@rxf/sdk';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import * as z from 'zod/mini';
@@ -364,6 +371,10 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
       if (!provider || !Object.hasOwn(plugin.options ?? {}, request.params.providerId)) {
         throw new AppError(404, 'OPTIONS_NOT_FOUND', 'The plugin has no such options provider');
       }
+      // Opening the form must not count as another failed sign-in on the device.
+      if (scheduler.health(row.id) === 'credentials-rejected') {
+        throw new AppError(409, 'CREDENTIALS_REJECTED', 'The device rejected the stored credentials');
+      }
       const { ctx } = contextOf(request, row, plugin, OPTIONS_TOTAL_MS);
       try {
         const listed = await provider(ctx);
@@ -372,6 +383,9 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
         return { options: parsed.data };
       } catch (error) {
         if (error instanceof PluginHttpError) throw new AppError(502, error.code, 'The device did not answer');
+        if (error instanceof CredentialsRejectedError) {
+          throw new AppError(502, error.code, 'The device rejected the credentials');
+        }
         throw error;
       } finally {
         await ctx.http.close();

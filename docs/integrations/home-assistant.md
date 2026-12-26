@@ -2,6 +2,80 @@
 
 > Stand: 17.10.2026 · Quellen: [D] Primärquelle · [A] Altcode · [S] nur Websuche · [?] unbestätigt
 
+## Umsetzung (Schritt C4, 26.12.2026)
+
+Umgesetzt ist **nur Lesen**: ausgewählte Entitäten (höchstens 200), live über den WebSocket (ADR 0010). Schalten entfällt
+vorerst (Owner-Entscheidung 24.12.2026). Alles ab „Überblick“ ist die Vorrecherche vom Oktober; wo sie abweicht, gilt
+dieser Abschnitt.
+
+**Geprüft** am 26.12.2026 gegen ein echtes Home Assistant 2026.12.3 mit der Integration `demo`: Verbindungstest,
+Auswahlliste, Live-Zustände, Messwerte, Lebenszeichen, Admin-Token, falsches Token und Neustart. Nicht geprüft: HTTPS mit
+selbstsigniertem Zertifikat und die Instanz des Owners.
+
+### Einrichten
+
+1. In Home Assistant als Admin: Einstellungen › Personen › eine Person `rxf-dashboard` mit Anmeldung anlegen, **ohne**
+   „Administrator“.
+2. Abmelden, als `rxf-dashboard` anmelden. Ein Token gehört immer der angemeldeten Person.
+3. Unten links auf den Namen › Sicherheit › Langlebige Zugangstoken › Token erstellen, sofort kopieren.
+4. Im Dashboard Adresse (`http://<IP>:8123`) und Token speichern. Der Test meldet dann, dass noch nichts gewählt ist: mit
+   „Zurück“ ins Formular, die Liste laden, Entitäten wählen, erneut speichern, aktivieren.
+
+### Rechte und Grenzen
+
+- Home Assistant kennt **keine Token nur zum Lesen**. Auch das Token eines Nicht-Admins kann fast alles schalten. Die
+  Grenze zieht das Plugin: Es darf nur `auth`, `auth/current_user`, `get_config`, `subscribe_entities` und `ping` senden,
+  per REST nur `GET /api/config` und `GET /api/states`. `call_service` ist nicht erlaubt.
+- **Token eines Admins oder Besitzers** liefert keine Daten. Das fällt erst nach dem Aktivieren auf (Alarm „Zugang erlaubt
+  zu viel“), weil nur der WebSocket diese Auskunft gibt. Test und Auswahlliste gehen vorher schon. Der Kern prüft es mit
+  wachsender Pause erneut. Wird die Person später Admin, fällt das beim nächsten Verbinden auf, spätestens nach 6 h.
+- **Falsches Token:** Im Betrieb ein Versuch, dann Stopp, bis ein Admin die Integration ändert. Von Hand kommt je Speichern
+  der Test dazu, je Klick das Laden der Liste. Jeder Fehlversuch erzeugt in Home Assistant eine Benachrichtigung; mit
+  `login_attempts_threshold` sperrt es danach die Adresse (Standard: aus).
+- **Ohne HTTPS** geht das Token unverschlüsselt durchs Netz. Das Formular weist darauf hin.
+- **Gespeichert** werden je Entität nur Name, Zustand (höchstens 100 Zeichen), Einheit, Klasse, letzte Änderung und bei
+  Thermostaten Ist- und Solltemperatur. Andere Attribute (Koordinaten, Bilder, Kamera-Token) verwirft der Server.
+- **Das Ausgewählte sehen alle Rollen**, und der Zustand selbst kann privat sein: bei Personen und Trackern der Ort, bei
+  Textfeldern der Inhalt, bei manchen Sensoren eine Anschrift. Solche Entitäten nur bewusst wählen.
+- **Abgewählte Entitäten** verschwinden erst, wenn die neue Verbindung 2 min Stände geliefert hat.
+
+### Zustände
+
+| Zustand in Home Assistant | Status | Grund |
+|---|---|---|
+| `binary_sensor` an, Klasse `smoke`, `heat`, `gas`, `carbon_monoxide`, `moisture`, `safety`; Alarmanlage ausgelöst | `crit` | `DANGER` |
+| `binary_sensor` an, Klasse `problem`, `battery`, `tamper`; Schloss blockiert | `warn` | `PROBLEM` |
+| Batteriesensor unter 20 | `warn` | `BATTERY_LOW` |
+| `unavailable` | `warn` | `UNAVAILABLE` |
+| Entität fehlt (umbenannt oder gelöscht) | `warn` | `ENTITY_NOT_FOUND` |
+| `unknown` | `unknown` | `STATE_UNKNOWN` |
+| Wiederherstellungs- / abgesicherter Modus von Home Assistant | `crit` / `warn` | `RECOVERY_MODE` / `SAFE_MODE` |
+
+- **Alarme:** `crit` meldet der Kern. Die mitgelieferte Regel „Gerät nicht verfügbar oder mit Problem“ meldet `warn` nach
+  10 min; sie lässt sich abschalten. Das ist eine zweite Meldung, **kein Ersatz** für Rauchmelder oder Alarmanlage.
+- **Keine falsche Entwarnung:** Fällt ein Melder während seines Alarms aus oder startet Home Assistant neu, bleibt der
+  Alarm bestehen, bis der Melder wieder etwas anderes meldet.
+- **Messwerte** einmal je Minute, nach Klasse benannt (`ha.temperature`, `ha.power`, sonst `ha.value`). Eine Regel mit
+  Grenzwert gilt für alle Sensoren dieser Klasse und vergleicht nur die Zahl: Melden Sensoren W und kW, passt sie nicht für
+  beide.
+
+### Fehlercodes
+
+| Code | Bedeutung |
+|---|---|
+| `TOKEN_INVALID` | Token falsch, widerrufen oder Benutzer deaktiviert |
+| `ADDRESS_BANNED` | Home Assistant sperrt die Adresse des Dashboards (`ip_bans.yaml`) |
+| `NOT_HOME_ASSISTANT` | Unter der Adresse antwortet etwas anderes |
+| `NO_ENTITIES`, `ENTITY_NOT_FOUND` | nichts gewählt / gewählte Entitäten fehlen |
+| `LIST_TOO_LONG` | Mehr als 1 MiB Entitäten: Auswahl nur über die ID. Die Anzeige geht, solange die gewählten zusammen unter 1 MiB bleiben |
+| `HTTP_STATUS` | Home Assistant oder ein Proxy davor antwortet mit einem anderen Fehler |
+| `TOKEN_IS_ADMIN` | nur im Log: Token gehört einem Admin oder Besitzer |
+| `COMMAND_REFUSED`, `UNEXPECTED_ANSWER` | Home Assistant lehnt eine Abfrage ab oder antwortet unerwartet |
+
+### Nicht umgesetzt
+
+Verlaufskurven, Bereiche, Schalten, Abfrage im Takt als Ersatz für den WebSocket.
+
 ## Überblick
 
 - Kategorie: Smart Home

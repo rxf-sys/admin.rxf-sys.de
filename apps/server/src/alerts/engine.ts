@@ -86,6 +86,8 @@ interface Observation {
 }
 
 const NOT_HOLDING: Observation = { holds: false, at: 0 };
+/** Reasons a plugin gives when the hub answers but cannot say how a device is doing (docs/PLUGINS.md). */
+const UNSEEN = new Set(['UNAVAILABLE', 'ENTITY_NOT_FOUND']);
 
 /** The value a metric rule looks at: for expiry the one that runs out first. */
 function valueFor(condition: AlertCondition, values: readonly Value[]): Value | null {
@@ -104,6 +106,10 @@ function observe(condition: AlertCondition, entity: EntityRow, values: readonly 
   if (condition.type === 'instance') return NOT_HOLDING;
   const seen = entity.lastSeen;
   if (entity.status === 'paused' || seen === null) return NOT_HOLDING;
+  // A leak detector that drops out during its alarm is no all-clear. Only rules about warnings look at this one.
+  if (entity.status === 'warn' && UNSEEN.has(entity.statusReason ?? '')) {
+    if (condition.type !== 'outage' || condition.status !== 'warn') return { holds: null, at: seen };
+  }
   if (condition.type === 'outage') {
     if (!condition.kinds.includes(entity.kind)) return NOT_HOLDING;
     // Gone from the device is not down; any other "unknown" neither confirms nor clears an outage.
