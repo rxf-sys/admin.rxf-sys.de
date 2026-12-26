@@ -80,7 +80,14 @@ deren Lehren übernommen werden.
 ### Sperre mit Backoff
 
 - Je Konto: ab 5 Fehlversuchen Wartezeit 30 s, verdoppelt bis 15 min; nie
-  dauerhaft gesperrt (sonst DoS gegen den Admin).
+  dauerhaft gesperrt (sonst DoS gegen den Admin). Falsche Codes des zweiten
+  Faktors zählen getrennt von falschen Passwörtern (seit 26.12.2026); nur ein
+  richtiger Code oder ein Admin, der Passwort oder zweiten Faktor zurücksetzt,
+  löscht sie. Ein gültiger Backup-Code gilt auch während dieser Sperre, damit
+  jemand mit dem Passwort sie nicht nutzen kann, um das Konto zuzuhalten.
+  Restrisiko: Die Sperre nach falschen Passwörtern kann weiterhin jeder
+  auslösen, der den Namen kennt; dann hilft die Anmeldung mit Passkey. Eine
+  fehlgeschlagene Re-Authentifizierung zählt immer auch beim Passwort.
 - Je IP: 20 Fehlversuche in 10 min → HTTP 429.
 - Zustand in `login_attempts` (persistent, begrenzt, alte Einträge werden
   geräumt – Lehre #7). Client-IP aus `CF-Connecting-IP` nur, wenn der

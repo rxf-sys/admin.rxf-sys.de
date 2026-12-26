@@ -17,7 +17,7 @@ import { AppError } from '../http/errors.ts';
 import { hashPassword } from './passwords.ts';
 import { resetSecondFactor } from './second-factor.ts';
 import { assertSessionLive, type Role, revokeUserSessions, type Session } from './sessions.ts';
-import { accountKey, type Throttle } from './throttle.ts';
+import { accountKey, secondFactorKey, type Throttle } from './throttle.ts';
 import { groupCode, randomBase32 } from './tokens.ts';
 
 const INITIAL_PASSWORD_LENGTH = 20; // 100 bits
@@ -187,6 +187,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountDeps): 
           .run();
         const sessionsRevoked = revokeUserSessions(db, id);
         throttle.clear(accountKey(username));
+        throttle.clear(secondFactorKey(username));
         audit(request, { event: 'user.password_reset', ...onUser(id), details: { sessionsRevoked } });
       });
       return { user: getAccount(db, id), password };

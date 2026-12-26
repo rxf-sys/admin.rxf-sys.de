@@ -14,6 +14,7 @@ import {
 import { updateAccount } from './accounts.ts';
 import { hashPassword, verifyPassword } from './passwords.ts';
 import { createSession } from './sessions.ts';
+import { secondFactorKey, Throttle } from './throttle.ts';
 
 vi.mock('./passwords.ts', async (original) => {
   const actual = await original<typeof import('./passwords.ts')>();
@@ -164,9 +165,12 @@ describe('account management', () => {
     sessionFor(user.id);
     for (let i = 0; i < 5; i++) await login('mara', 'definitely wrong');
     expect((await login('mara', password)).statusCode).toBe(429);
+    const throttle = new Throttle(t.database.db, () => t.clock.now);
+    for (let i = 0; i < 5; i++) throttle.recordAccountFailure(secondFactorKey('mara'));
     const reset = await call('POST', `/api/users/${user.id}/reset-password`);
     expect(reset.statusCode).toBe(200);
     expect(sessionCount(user.id)).toBe(0);
+    expect(throttle.accountWait(secondFactorKey('mara'))).toBe(0);
     expect((await login('mara', reset.json().password)).statusCode).toBe(200);
     expect((await login('mara', password)).statusCode).toBe(401);
     expect(audits().map((e) => e.event)).toContain('user.password_reset');
@@ -229,8 +233,11 @@ describe('account management', () => {
     const { user } = await create();
     sessionFor(user.id);
     t.database.db.insert(userTotp).values({ userId: user.id, confirmedAt: t.clock.now }).run();
+    const throttle = new Throttle(t.database.db, () => t.clock.now);
+    for (let i = 0; i < 5; i++) throttle.recordAccountFailure(secondFactorKey('mara'));
     const reset = await call('POST', `/api/users/${user.id}/reset-2fa`);
     expect(reset.json()).toMatchObject({ id: user.id, mfa: false });
+    expect(throttle.accountWait(secondFactorKey('mara'))).toBe(0);
     expect(sessionCount(user.id)).toBe(0);
     expect(audits()).toContainEqual({
       event: 'auth.mfa_reset',
