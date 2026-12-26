@@ -4,6 +4,7 @@ import type { ConfigDefinition, ConfigOf, FieldSpec } from './config.ts';
 import type { HttpClient, RequestRule, TlsInfo } from './http.ts';
 import type { LocalizedText } from './manifest.ts';
 import type { NetClient } from './net.ts';
+import type { StreamRule } from './stream.ts';
 import type { Target } from './targets.ts';
 import type { TokenCache } from './tokens.ts';
 
@@ -96,6 +97,39 @@ export interface Collector<C> {
    */
   onMissing?: 'unknown' | 'delete';
   run(ctx: PluginContext<C>): Promise<CollectResult>;
+}
+
+/** What a live connection gets: the plugin context plus the way to the device and into the database. */
+export interface StreamContext<C> extends PluginContext<C> {
+  /** Sends a message as JSON; throws for a `type` that `requests.stream` does not list. */
+  send(message: Readonly<Record<string, unknown>>): void;
+  /** The whole state, not only what changed. The core writes at most every 2 s; the last state wins. */
+  emit(snapshot: CollectResult): void;
+}
+
+export interface StreamHandler {
+  /**
+   * One message of the device, not yet validated. Throwing ends the connection; `CredentialsRejectedError` stops
+   * the instance.
+   */
+  message(data: unknown): void;
+  /** Asks the device for a sign of life, e.g. `{ type: 'ping' }`; called after 30 s of silence. */
+  ping(): void;
+}
+
+/**
+ * A live connection instead of polling (ADR 0010), at most one per instance. The core connects, watches over it
+ * and reconnects; `signal` in the context belongs to one connection.
+ */
+export interface StreamCollector<C> {
+  /** Unlike every collector id of the plugin. */
+  id: string;
+  /** `http(s)://…` of a target with a path from `requests.stream`. */
+  url(config: C): string;
+  /** Like `Collector.onMissing`; `unknown` after two minutes. */
+  onMissing?: 'unknown' | 'delete';
+  /** Called for each connection once it is open; keep the state in here, not in the module. */
+  open(ctx: StreamContext<C>): StreamHandler;
 }
 
 /** The entity an action runs on, as stored by the core. */
@@ -217,7 +251,7 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
   /** Opt-in to blocked ranges (loopback, link-local), driven by an admin-only config field. Default: never. */
   allowBlockedAddresses?(config: ConfigOf<ConfigDefinition<F>>): boolean;
   /** Requests collectors may send (ADR 0008, T9). Action rules arrive with the action framework. */
-  requests: { collect: RequestRule[] };
+  requests: { collect: RequestRule[]; stream?: readonly StreamRule[] };
   /**
    * Lets an admin record the collectors' answers as anonymized test data. It needs every request the
    * collectors send; without it the instance offers no recording. Reading requests only.
@@ -229,6 +263,7 @@ export interface ServerPlugin<F extends Record<string, FieldSpec> = Record<strin
    * collector disappears, the core removes the entities it owned.
    */
   collectors?: Collector<ConfigOf<ConfigDefinition<F>>>[] | CollectorFactory<ConfigOf<ConfigDefinition<F>>>;
+  stream?: StreamCollector<ConfigOf<ConfigDefinition<F>>>;
   actions?: ActionDefinition<ConfigOf<ConfigDefinition<F>>>[];
   /** Queries by id, asked from the web through `DataAccess.query`. */
   queries?: Readonly<Record<string, QueryDefinition<ConfigOf<ConfigDefinition<F>>>>>;

@@ -1,9 +1,9 @@
 import { createHash, X509Certificate } from 'node:crypto';
-import { isIP, type LookupFunction } from 'node:net';
+import { isIP, type LookupFunction, type Socket } from 'node:net';
 import { type PeerCertificate, type TLSSocket, connect as tlsConnect } from 'node:tls';
 import { Agent, buildConnector, request } from 'undici';
 import { PluginHttpError } from './errors.ts';
-import { bareHost, createAddressGuard } from './guard.ts';
+import { type AddressGuard, bareHost, createAddressGuard } from './guard.ts';
 import { originOf, type Target, type TlsSettings } from './targets.ts';
 
 /** Method plus path pattern; `*` matches one path segment, `**` the rest of the path. */
@@ -119,7 +119,7 @@ function requestSignal(init: { timeoutMs?: number; signal?: AbortSignal }, clien
   return init.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
 }
 
-function mapNetworkError(error: unknown, origin: string): PluginHttpError {
+export function mapNetworkError(error: unknown, origin: string): PluginHttpError {
   if (error instanceof PluginHttpError) return error;
   const code = (error as { code?: string }).code ?? '';
   const cause = (error as { cause?: { code?: string } }).cause?.code ?? '';
@@ -138,6 +138,41 @@ function mapNetworkError(error: unknown, origin: string): PluginHttpError {
   return new PluginHttpError('NETWORK_ERROR', `request to ${origin} failed`);
 }
 
+/** Opens the connections to one target: checks the resolved address and applies the target's TLS mode and pin. */
+export function targetConnector(
+  target: Target,
+  guard: AddressGuard,
+  options: { timeoutMs: number; allowH2?: boolean },
+): (...args: Parameters<buildConnector.connector>) => Socket {
+  const origin = originOf(target.origin);
+  const { tls } = target;
+  // `tofu` without a stored pin verifies like `system`; the core swaps in the pin once an admin trusted it.
+  const verify = tls.mode === 'system' || tls.mode === 'ca' || tls.mode === 'tofu';
+  const connector = buildConnector({
+    lookup: guard.lookup,
+    timeout: options.timeoutMs,
+    rejectUnauthorized: verify,
+    // A resumed TLS session carries no certificate, so the pin could not be checked.
+    maxCachedSessions: 0,
+    ...(options.allowH2 === undefined ? {} : { allowH2: options.allowH2 }),
+    ...(tls.mode === 'ca' && tls.caPem ? { ca: tls.caPem } : {}),
+  });
+  // The socket is returned while it still connects, so that the caller can give up on it.
+  return (connectOptions, callback) =>
+    connector(connectOptions, (error, socket) => {
+      if (error || !socket) return callback(error ?? new Error('no socket'), null);
+      if (tls.mode === 'pin-leaf' || tls.mode === 'pin-spki') {
+        try {
+          checkPin(tls, tlsInfo(origin, socket as TLSSocket));
+        } catch (pinError) {
+          socket.destroy();
+          return callback(pinError as Error, null);
+        }
+      }
+      return callback(null, socket);
+    }) as unknown as Socket;
+}
+
 /**
  * HTTP client for one plugin instance (ADR 0008, T8–T10). It refuses origins outside the instance's
  * targets and requests outside its rules before connecting, checks the resolved address of every
@@ -154,34 +189,10 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     const origin = originOf(target.origin);
     let agent = agents.get(origin);
     if (agent) return agent;
-    const { tls } = target;
-    // `tofu` without a stored pin verifies like `system`; the core swaps in the pin once an admin trusted it.
-    const verify = tls.mode === 'system' || tls.mode === 'ca' || tls.mode === 'tofu';
-    const connector = buildConnector({
-      lookup: guard.lookup,
-      timeout: options.timeoutMs,
-      rejectUnauthorized: verify,
-      // A resumed TLS session carries no certificate, so the pin could not be checked.
-      maxCachedSessions: 0,
-      ...(tls.mode === 'ca' && tls.caPem ? { ca: tls.caPem } : {}),
-    });
     agent = new Agent({
       headersTimeout: options.timeoutMs,
       bodyTimeout: options.timeoutMs,
-      connect: (connectOptions, callback) => {
-        connector(connectOptions, (error, socket) => {
-          if (error || !socket) return callback(error ?? new Error('no socket'), null);
-          if (tls.mode === 'pin-leaf' || tls.mode === 'pin-spki') {
-            try {
-              checkPin(tls, tlsInfo(origin, socket as TLSSocket));
-            } catch (pinError) {
-              socket.destroy();
-              return callback(pinError as Error, null);
-            }
-          }
-          return callback(null, socket);
-        });
-      },
+      connect: targetConnector(target, guard, { timeoutMs: options.timeoutMs }),
     });
     agents.set(origin, agent);
     return agent;

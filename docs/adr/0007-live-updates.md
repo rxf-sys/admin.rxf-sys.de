@@ -71,6 +71,7 @@ So gibt es nur einen Pfad für Berechtigungen und Caching.
   und der Browser verbindet sich mit `resync` neu.
 - Stream-Collectors (Docker `/events`, HA WebSocket) laufen unabhängig vom
   Zuschauer-Zähler dauerhaft (Owner-Entscheidung vom 17.10.2026 für HA).
+  Umgesetzt für WebSockets, siehe ADR 0010; Docker bleibt beim Abfragen im Takt.
 
 ## Nachtrag: Umsetzung in Phase 4.4b (17.11.2026)
 
