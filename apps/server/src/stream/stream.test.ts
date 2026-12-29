@@ -1,9 +1,12 @@
 import { get, type IncomingMessage } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect, type Socket } from 'node:net';
 import { type CollectResult, defineConfig, defineServerPlugin, field } from '@rxf/sdk';
+import Fastify from 'fastify';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import * as OTPAuth from 'otpauth';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as z from 'zod/mini';
+import type { Scheduler } from '../collect/scheduler.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import {
   elevate,
@@ -13,6 +16,8 @@ import {
   type TestApp,
   testApp,
 } from '../test-support.ts';
+import { EventBus } from './bus.ts';
+import { registerStreamRoutes } from './routes.ts';
 
 let collected: CollectResult;
 let runs = 0;
@@ -301,6 +306,40 @@ describe('GET /api/stream', () => {
     await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('session'));
     expect(stream.events().at(-1)?.data).toEqual({ revoked: true });
     await vi.waitFor(() => expect(stream.response?.complete).toBe(true));
+  });
+
+  it('drops a client that does not even take the end of its stream, and survives it', async () => {
+    // Only the stream, on a bus of its own: it takes megabytes until the network accepts nothing more.
+    const bus = new EventBus();
+    const app = Fastify();
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
+    app.decorateRequest('session', null);
+    app.addHook('onRequest', async (request) => {
+      request.session = { tokenHash: 'any' } as typeof request.session;
+    });
+    const scheduler = { unwatch: () => undefined } as unknown as Scheduler;
+    registerStreamRoutes(app, { db: t.database.db, bus, scheduler, now: () => t.clock.now, heartbeatMs: 40 });
+    let stalled: Socket | undefined;
+    app.server.on('connection', (socket) => {
+      stalled = socket;
+    });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const client = connect((app.server.address() as AddressInfo).port, '127.0.0.1').pause();
+    client.on('error', () => undefined);
+    onTestFinished(async () => {
+      client.destroy();
+      await app.close();
+    });
+    client.write(`GET /api/stream HTTP/1.1\r\nHost: x\r\nCookie: ${headers(admin).cookie}\r\n\r\n`);
+    await vi.waitFor(() => {
+      bus.publish('entities', { instanceId: 'x'.repeat(64 * 1024), kinds: [], version: 1 });
+      expect(stalled?.writableLength).toBeGreaterThan(0);
+    }, 5_000);
+    expect(stalled?.destroyed).toBe(false);
+
+    await t.app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(admin) });
+    await vi.waitFor(() => expect(stalled?.destroyed).toBe(true));
   });
 
   it('only lets the session that opened a stream steer it, and caps connections per session', async () => {

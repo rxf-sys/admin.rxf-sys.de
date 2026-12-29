@@ -71,7 +71,8 @@ export function registerStreamRoutes(app: FastifyInstance, deps: StreamRouteDeps
     const connectionId = randomBytes(16).toString('base64url');
 
     const send = (chunk: string) => {
-      if (res.destroyed) return;
+      // After its end the response stays open until the client has taken everything, and a write would throw.
+      if (res.destroyed || res.writableEnded) return;
       if (res.writableLength > MAX_PENDING_BYTES) {
         res.destroy();
         return;
@@ -85,6 +86,11 @@ export function registerStreamRoutes(app: FastifyInstance, deps: StreamRouteDeps
     // tab notice a dead one, so it is an event: a page never sees comments. It also re-checks the session
     // without extending it, so logout, revocation and timeouts end the stream within one beat (ADR 0005, 0007).
     const heartbeat = setInterval(() => {
+      // Ended a beat ago, and the client has not even taken that.
+      if (res.writableEnded) {
+        res.destroy();
+        return;
+      }
       if (!resolveSession(db, token, now(), { touch: false })) {
         send(frame({ type: 'session', data: { revoked: true } }));
         res.end();
