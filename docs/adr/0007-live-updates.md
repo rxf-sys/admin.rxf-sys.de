@@ -119,3 +119,10 @@ er laut Spezifikation endgültig auf. Genau das passiert beim Deploy: Solange de
 - **Lehnt der Server ab**, fragt der Tab die Sitzung ab. Ist sie beendet, geht es zur Anmeldung, und der Tab verwirft
   alle geladenen Daten.
 - **Sichtbar im Kopf der Seite:** „Live“ oder „Keine Verbindung, Stand 14:31“, dies erst nach 3 s.
+- **Anmeldung in einem anderen Tab:** Erscheint dort ein anderes Konto, lädt sich der offene Tab neu, denn er zeigt
+  noch, was das erste Konto sehen durfte. Dasselbe Konto behält seine Seite und bekommt nur frische Werte.
+- **Zuschauer:** Wer innerhalb der Karenz von 60 s zurückkommt, löst keinen zusätzlichen Lauf aus, weil die Collectors
+  dann noch im schnellen Takt laufen. Geht nur die Meldung der sichtbaren Instanzen verloren, wiederholt der Tab sie
+  nach 5 s.
+- **Ende eines Streams:** Nimmt ein Browser nicht einmal das Ende ab, trennt ihn der Server beim nächsten Herzschlag.
+  Vorher schrieb er in den schon beendeten Stream weiter, und dieser Fehler beendete den ganzen Prozess.
