@@ -245,8 +245,13 @@ describe('session gate and first start', () => {
       session = anonymous(false);
       return json({ ok: true });
     });
+    const logout = routes.get('POST /api/auth/logout') as Handler;
+    on('POST', '/api/auth/logout', () => fail(502, 'BAD_GATEWAY'));
     renderAt('/');
     await screen.findByRole('heading', { name: 'Zweiter Faktor' });
+    submit('Abbrechen und abmelden');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Abmelden hat nicht geklappt/);
+    on('POST', '/api/auth/logout', logout);
     submit('Abbrechen und abmelden');
     await screen.findByRole('heading', { name: 'Anmelden' });
   });
@@ -294,6 +299,22 @@ describe('language of the account', () => {
     await client.invalidateQueries({ queryKey: ['session'] });
     expect(localStorage.getItem('rxf.locale')).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+  });
+
+  it('loads the page again when another account appears in an open tab: nothing of the first may stay', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    let session = signedIn('done');
+    on('GET', '/api/auth/session', () => json(session));
+    on('GET', '/api/instances', { instances: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt('/', client);
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    expect(reload).not.toHaveBeenCalled();
+    session = { ...session, user: { id: 2, username: 'eve', role: 'viewer', locale: null } };
+    void client.invalidateQueries({ queryKey: ['session'] });
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('eve')).toBeNull();
   });
 
   it('saves the choice for the account and reports a refusal', async () => {
@@ -553,6 +574,56 @@ describe('live connection', () => {
     ).toEqual(['session']);
     await pass(60_000);
     expect(FakeEventSource.opened).toHaveLength(2);
+  });
+
+  it('stays up to date when the person signed out and in again in another tab', async () => {
+    await openOverview();
+    await stream.greet();
+    const before = callsOf('GET /api/instances');
+    await act(async () => (FakeEventSource.opened.at(-1) as FakeEventSource).emit('session', { revoked: true }));
+    await stream.fail();
+    on('GET', '/api/instances', { instances: [{ ...instance('active'), name: 'Neue Dienste' }] });
+    await pass(1_000);
+    await stream.greet();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Neue Dienste' })).toBeTruthy();
+    expect(callsOf('GET /api/instances')).toBeGreaterThan(before);
+  });
+
+  it('says so when signing out fails, and goes on with fresh values', async () => {
+    await openOverview();
+    await stream.greet();
+    on('GET', '/api/auth/session', () => fail(502, 'BAD_GATEWAY'));
+    submit('Abmelden');
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Abmelden hat nicht geklappt, du bist noch angemeldet. Bitte versuche es noch einmal.',
+    );
+    on('GET', '/api/instances', { instances: [{ ...instance('active'), name: 'Neue Dienste' }] });
+    await act(async () =>
+      (FakeEventSource.opened.at(-1) as FakeEventSource).emit('instance', {
+        instanceId: 'x',
+        status: 'active',
+        health: 'ok',
+      }),
+    );
+    expect(await screen.findByRole('heading', { level: 2, name: 'Neue Dienste' })).toBeTruthy();
+  });
+
+  it('repeats the report of what is on screen when only that got lost', async () => {
+    const reports = () => callsOf('POST /api/stream/watch');
+    on('GET', '/api/instances', { instances: [instance('active')] });
+    on('POST', '/api/stream/watch', () => fail(502, 'BAD_GATEWAY'));
+    await openOverview();
+    await screen.findByRole('heading', { level: 2, name: 'Dienste' });
+    await stream.greet();
+    await pass(300);
+    expect(reports()).toBe(1);
+    await pass(5_000);
+    expect(reports()).toBe(2);
+    on('POST', '/api/stream/watch', { ok: true });
+    await pass(5_000);
+    expect(reports()).toBe(3);
+    await pass(10_000);
+    expect(reports()).toBe(3);
   });
 
   it('stays on the page while the session cannot be asked for', async () => {

@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useLogout } from '../auth/pages.tsx';
 import { formatTime, t } from '../i18n.ts';
 import { LiveProvider, useLive } from '../live.ts';
+import { FormError } from '../ui/Field.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { ReauthProvider } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
@@ -80,6 +81,7 @@ export function AppLayout({ name, username, isAdmin }: { name: string; username:
               </button>
             </header>
             <main id="main" className={styles.main} tabIndex={-1}>
+              <FormError message={logout.isError ? t('nav.logoutError') : null} />
               <Outlet />
             </main>
           </div>

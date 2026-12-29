@@ -57,6 +57,7 @@ export const coreDe = {
   'nav.instance': 'Instanz',
   'nav.settings': 'Sicherheit',
   'nav.logout': 'Abmelden',
+  'nav.logoutError': 'Abmelden hat nicht geklappt, du bist noch angemeldet. Bitte versuche es noch einmal.',
   'nav.signedInAs': 'Angemeldet als {name}',
   'login.or': 'oder',
   'login.passkey': 'Mit Passkey anmelden',

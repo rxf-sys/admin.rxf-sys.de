@@ -59,6 +59,7 @@ export const coreEn: Translation<CoreCatalog> = {
   'nav.instance': 'Instance',
   'nav.settings': 'Security',
   'nav.logout': 'Sign out',
+  'nav.logoutError': 'Signing out failed, you are still signed in. Please try again.',
   'nav.signedInAs': 'Signed in as {name}',
   'login.or': 'or',
   'login.passkey': 'Sign in with a passkey',

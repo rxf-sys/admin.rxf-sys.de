@@ -127,12 +127,14 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => sendJson('POST', '/api/auth/logout', okResponse),
+    // Without a network it fails at once: whoever leaves the device has to know that they are still signed in.
+    networkMode: 'always',
     // Also when the server is gone right after: the app must not stay on screen as if still signed in.
-    onSuccess: () => queryClient.setQueryData<SessionResponse>(sessionKey, { authenticated: false, setupOpen: false }),
-    onSettled: async () => {
+    onSuccess: () => {
+      queryClient.setQueryData<SessionResponse>(sessionKey, { authenticated: false, setupOpen: false });
       forgetSessionData(queryClient);
-      await refresh();
     },
+    onSettled: refresh,
   });
 }
 
@@ -184,6 +186,7 @@ export function VerifyPage() {
           {backup ? t('verify.useTotp') : t('verify.useBackup')}
         </button>
       </p>
+      <FormError message={logout.isError ? t('nav.logoutError') : null} />
       <button type="button" className={`${styles.btn} ${styles.ghost}`} onClick={() => logout.mutate()}>
         {t('verify.cancel')}
       </button>

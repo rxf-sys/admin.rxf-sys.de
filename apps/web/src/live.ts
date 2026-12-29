@@ -12,12 +12,14 @@ import {
 } from 'react';
 import { ApiError, isUnreachable, okResponse, sendJson } from './api.ts';
 import { type LiveChange, openLiveConnection, readEvent } from './live-connection.ts';
-import { forgetSessionData, sessionKey } from './session.ts';
+import { sessionKey } from './session.ts';
 
 /** After this long in a hidden tab, the tab reports that nothing is visible (ADR 0007). */
 const HIDDEN_GRACE_MS = 30_000;
 /** Several widgets mount at once; one watch request covers them all. */
 const WATCH_DEBOUNCE_MS = 250;
+/** After this long, a report that got lost is made again. */
+const WATCH_RETRY_MS = 5_000;
 /** Interruptions shorter than this are not worth a message. */
 const DOWN_GRACE_MS = 3_000;
 
@@ -48,8 +50,8 @@ function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): v
       return;
     }
     case 'session':
-      // The server ended the session: loading it again sends the tab to the sign-in screen.
-      forgetSessionData(queryClient);
+      // The server ended the session: loading it again sends the tab to the sign-in screen, unless the person has
+      // signed in again in another tab.
       void queryClient.invalidateQueries({ queryKey: sessionKey });
   }
 }
@@ -73,6 +75,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [hidden, setHidden] = useState(false);
   const [watched, setWatched] = useState<ReadonlyMap<string, number>>(new Map());
   const sent = useRef<string | null>(null);
+  /** A new object for each loss, so that a report that gets lost twice is made a third time. */
+  const [lost, setLost] = useState<{ key: string } | null>(null);
 
   useEffect(() => {
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -120,16 +124,21 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     const instanceIds = hidden ? [] : [...watched.keys()].sort();
     const key = `${connectionId}|${instanceIds.join(',')}`;
     if (sent.current === key) return;
-    const timer = setTimeout(() => {
+    const report = () => {
       sent.current = key;
       sendJson('POST', '/api/stream/watch', okResponse, { connectionId, instanceIds }).catch((error: unknown) => {
         // The connection has gone in between. The next one has a new id, and its greeting repeats the report.
-        if (isUnreachable(error) || (error instanceof ApiError && error.code === 'STREAM_NOT_FOUND')) return;
-        throw error;
+        if (error instanceof ApiError && error.code === 'STREAM_NOT_FOUND') return;
+        if (!isUnreachable(error)) throw error;
+        // Something newer may be on its way already.
+        if (sent.current !== key) return;
+        sent.current = null;
+        setLost({ key });
       });
-    }, WATCH_DEBOUNCE_MS);
+    };
+    const timer = setTimeout(report, lost?.key === key ? WATCH_RETRY_MS : WATCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [connectionId, hidden, watched]);
+  }, [connectionId, hidden, watched, lost]);
 
   const register = useCallback<Register>((instanceId, visible) => {
     setWatched((current) => {
