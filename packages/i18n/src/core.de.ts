@@ -47,6 +47,8 @@ export const coreDe = {
   'codes.label': 'Backup-Codes',
   'codes.copy': 'Alle kopieren',
   'codes.copied': 'Kopiert',
+  'live.on': 'Live',
+  'live.off': 'Keine Verbindung, Stand {time}',
   'nav.main': 'Hauptnavigation',
   'nav.overview': 'Übersicht',
   'nav.integrations': 'Integrationen',

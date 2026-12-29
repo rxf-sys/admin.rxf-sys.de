@@ -63,4 +63,5 @@ Einrichtung, Sicherungen und Wiederherstellen: `docs/OPERATIONS.md`.
 
 ## Plan
 
-Offene Schritte mit Reihenfolge: `docs/2026-12-23-handover.md`, Abschnitt 5.
+Offene Schritte mit Reihenfolge: `docs/2026-12-23-handover.md`, Abschnitt 5, und der freigegebene Verbesserungsplan
+`docs/2026-12-26-improvement-plan.md`.

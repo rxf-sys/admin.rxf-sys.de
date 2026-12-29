@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import { watchRequest } from '@rxf/contracts';
+import { STREAM_HEARTBEAT_MS, watchRequest } from '@rxf/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import * as z from 'zod/mini';
@@ -19,9 +19,7 @@ export interface StreamRouteDeps {
   heartbeatMs?: number;
 }
 
-/** Cloudflare closes idle connections after about 100 s (ADR 0007). */
-const HEARTBEAT_MS = 25_000;
-/** Bytes a slow client may fall behind before the server drops it; it then reconnects with a resync. */
+/** Bytes a slow client may fall behind before the server drops it; it then reconnects and loads afresh. */
 const MAX_PENDING_BYTES = 256 * 1024;
 const MAX_CONNECTIONS_PER_SESSION = 10;
 const MAX_CONNECTIONS = 200;
@@ -33,9 +31,8 @@ interface Connection {
   stop: () => void;
 }
 
-function frame(event: { id?: string; type: string; data: unknown }): string {
-  const id = event.id ? `id: ${event.id}\n` : '';
-  return `${id}event: ${event.type}\ndata: ${JSON.stringify(event.data)}\n\n`;
+function frame(event: BusEvent): string {
+  return `event: ${event.type}\ndata: ${JSON.stringify(event.data)}\n\n`;
 }
 
 export function registerStreamRoutes(app: FastifyInstance, deps: StreamRouteDeps): void {
@@ -82,25 +79,19 @@ export function registerStreamRoutes(app: FastifyInstance, deps: StreamRouteDeps
       res.write(chunk);
     };
     send(frame({ type: 'hello', data: { connectionId } }));
+    const unsubscribe = bus.subscribe((event) => send(frame(event)));
 
-    const lastEventId = request.headers['last-event-id'];
-    if (typeof lastEventId === 'string') {
-      const missed = bus.since(lastEventId);
-      if (missed === null) send(frame({ type: 'resync', data: {} }));
-      else for (const event of missed) send(frame(event));
-    }
-    const unsubscribe = bus.subscribe((event: BusEvent) => send(frame(event)));
-
-    // The heartbeat also re-checks the session without extending it, so logout, revocation and timeouts
-    // end the stream within one beat (ADR 0005, 0007).
+    // The heartbeat keeps proxies from closing an idle connection (Cloudflare: after about 100 s) and lets the
+    // tab notice a dead one, so it is an event: a page never sees comments. It also re-checks the session
+    // without extending it, so logout, revocation and timeouts end the stream within one beat (ADR 0005, 0007).
     const heartbeat = setInterval(() => {
       if (!resolveSession(db, token, now(), { touch: false })) {
         send(frame({ type: 'session', data: { revoked: true } }));
         res.end();
         return;
       }
-      send(': ping\n\n');
-    }, deps.heartbeatMs ?? HEARTBEAT_MS);
+      send(frame({ type: 'ping', data: {} }));
+    }, deps.heartbeatMs ?? STREAM_HEARTBEAT_MS);
     heartbeat.unref();
 
     const stop = () => {

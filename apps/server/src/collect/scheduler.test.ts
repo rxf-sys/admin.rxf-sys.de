@@ -87,7 +87,7 @@ let checked: string[];
 function setup(options: { maxConcurrent?: number; timeoutMs?: number; enabled?: boolean } = {}) {
   const fake = plugin(options.maxConcurrent, options.timeoutMs);
   const host = new PluginHost([{ manifest, load: async () => ({ default: fake as never }) }]);
-  const bus = new EventBus(Date.now);
+  const bus = new EventBus();
   bus.subscribe((event) => events.push(event));
   const scheduler = new Scheduler({
     host,
@@ -410,7 +410,7 @@ describe('Scheduler with collectors from the config', () => {
         })),
     });
     const host = new PluginHost([{ manifest, load: async () => ({ default: derived as never }) }]);
-    const bus = new EventBus(Date.now);
+    const bus = new EventBus();
     bus.subscribe((event) => events.push(event));
     const entities = new EntityStore(database);
     const scheduler = new Scheduler({ host, instances, entities, bus, log: silent, now: Date.now, enabled: true });

@@ -1,9 +1,10 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { ActionsProvider, useActionAccess } from './app/actions.tsx';
+import { FakeEventSource } from './fake-event-source.ts';
 import { formatDateTime } from './i18n.ts';
 import { createAppRouter } from './router.tsx';
 import { ReauthProvider } from './ui/reauth.tsx';
@@ -50,29 +51,6 @@ function on(method: string, path: string, handler: Handler | unknown) {
   routes.set(`${method} ${path}`, typeof handler === 'function' ? (handler as Handler) : () => json(handler));
 }
 
-class FakeEventSource {
-  static instances: FakeEventSource[] = [];
-  listeners = new Map<string, (event: MessageEvent<string>) => void>();
-  closed = false;
-  readonly url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeEventSource.instances.push(this);
-  }
-  addEventListener(type: string, listener: (event: MessageEvent<string>) => void) {
-    this.listeners.set(type, listener);
-  }
-  removeEventListener(type: string) {
-    this.listeners.delete(type);
-  }
-  close() {
-    this.closed = true;
-  }
-  emit(type: string, data: unknown) {
-    this.listeners.get(type)?.(new MessageEvent(type, { data: JSON.stringify(data) }));
-  }
-}
-
 beforeAll(() => {
   // jsdom has <dialog> without the modal API.
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal: () => void };
@@ -104,7 +82,7 @@ beforeEach(() => {
   on('GET', '/api/alerts', { alerts: [] });
   on('GET', '/api/board', { layout: null });
   calls.length = 0;
-  FakeEventSource.instances = [];
+  FakeEventSource.opened = [];
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal(
     'fetch',
@@ -124,10 +102,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderAt(path: string) {
+function renderAt(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <App router={router} />
     </QueryClientProvider>,
   );
@@ -136,6 +114,16 @@ function renderAt(path: string) {
 
 const submit = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+const callsOf = (key: string) => calls.filter((c) => c.key === key).length;
+const liveStatus = () => within(screen.getByRole('banner')).getByRole('status').textContent;
+/** What the server says or does on the newest connection. */
+const stream = {
+  greet: (connectionId = 'c'.repeat(22)) =>
+    act(async () => (FakeEventSource.opened.at(-1) as FakeEventSource).emit('hello', { connectionId })),
+  fail: () => act(async () => (FakeEventSource.opened.at(-1) as FakeEventSource).fail()),
+};
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe('session gate and first start', () => {
   it('walks from setup through enrolment and backup codes to the overview', async () => {
@@ -198,7 +186,7 @@ describe('session gate and first start', () => {
     submit('Codes gesichert, weiter');
     expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/');
-    expect(FakeEventSource.instances[0]?.url).toBe('/api/stream');
+    expect(FakeEventSource.opened[0]?.url).toBe('/api/stream');
   });
 
   it('explains a weak password and a wrong setup code', async () => {
@@ -396,13 +384,12 @@ describe('signed in', () => {
     on('GET', '/api/auth/session', () => json(session));
     renderAt('/');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
-    const source = FakeEventSource.instances[0] as FakeEventSource;
+    const source = FakeEventSource.opened[0] as FakeEventSource;
     source.emit('entities', { instanceId: 'x', kinds: ['Service'], version: 1 });
     source.emit('metrics', { seriesIds: [1], until: 1 });
     source.emit('instance', { instanceId: 'x', status: 'active', health: 'ok' });
-    source.emit('resync', {});
     source.emit('entities', 'not an object');
-    source.listeners.get('metrics')?.(new MessageEvent('metrics', { data: '{broken' }));
+    source.emitRaw('metrics', '{broken');
 
     session = anonymous(false);
     source.emit('session', { revoked: true });
@@ -460,6 +447,125 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   secrets: {},
   createdAt: 0,
   updatedAt: 0,
+});
+
+describe('live connection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.UTC(2026, 11, 29, 13, 31) });
+    on('GET', '/api/auth/session', {
+      ...signedIn('done'),
+      instance: { name: 'rxf-sys Control', timeZone: 'Europe/Berlin' },
+    });
+    on('GET', '/api/instances', { instances: [] });
+    on('POST', '/api/stream/watch', { ok: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function openOverview(client?: QueryClient) {
+    renderAt('/', client);
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+  }
+
+  it('says from when the values are while the server is away, and loads everything once when it is back', async () => {
+    await openOverview();
+    expect(liveStatus()).toBe('');
+    await stream.greet();
+    expect(liveStatus()).toBe('Live');
+    const before = callsOf('GET /api/instances');
+
+    await stream.fail();
+    await pass(2_900);
+    expect(liveStatus()).toBe('Live');
+    await pass(200);
+    expect(liveStatus()).toBe('Keine Verbindung, Stand 14:31');
+    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+    expect(callsOf('GET /api/instances')).toBe(before);
+
+    await stream.greet();
+    expect(liveStatus()).toBe('Live');
+    await waitFor(() => expect(callsOf('GET /api/instances')).toBe(before + 1));
+    await pass(5_000);
+    expect(callsOf('GET /api/instances')).toBe(before + 1);
+    expect(liveStatus()).toBe('Live');
+  });
+
+  it('keeps quiet about an interruption of a second or two', async () => {
+    await openOverview();
+    await stream.greet();
+    await stream.fail();
+    await pass(1_000);
+    await stream.greet();
+    await pass(5_000);
+    expect(liveStatus()).toBe('Live');
+  });
+
+  it('names the day once an outage lasts past midnight', async () => {
+    await openOverview();
+    await stream.greet();
+    await stream.fail();
+    await pass(3_100);
+    vi.setSystemTime(Date.UTC(2026, 11, 30, 7));
+    await stream.fail();
+    expect(liveStatus()).toBe('Keine Verbindung, Stand 29.12.2026, 14:31');
+  });
+
+  it('says so too when the first connection never stands', async () => {
+    await openOverview();
+    await stream.fail();
+    await pass(3_100);
+    expect(liveStatus()).toBe('Keine Verbindung, Stand 14:31');
+  });
+
+  it('never repeats plugin queries by itself: they ask the device and are audited', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await openOverview(client);
+    client.setQueryData(['plugin-query', 'x'], 1);
+    client.setQueryData(['entities', 'x'], 1);
+    await stream.greet();
+    await stream.fail();
+    await pass(1_000);
+    await stream.greet();
+    expect(client.getQueryState(['entities', 'x'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['plugin-query', 'x'])?.isInvalidated).toBe(false);
+  });
+
+  it('goes to the sign-in when the session ended meanwhile, and keeps nothing for the next person', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await openOverview(client);
+    client.setQueryData(['accounts'], 'only for admins');
+    await stream.greet();
+    const asked = callsOf('GET /api/auth/session');
+    on('GET', '/api/auth/session', anonymous(false));
+    await stream.fail();
+    // A broken connection says nothing about the session, a refused one does.
+    expect(callsOf('GET /api/auth/session')).toBe(asked);
+    await pass(1_000);
+    await stream.fail();
+    await screen.findByRole('heading', { name: 'Anmelden' });
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.queryKey[0]),
+    ).toEqual(['session']);
+    await pass(60_000);
+    expect(FakeEventSource.opened).toHaveLength(2);
+  });
+
+  it('stays on the page while the session cannot be asked for', async () => {
+    await openOverview();
+    await stream.greet();
+    on('GET', '/api/auth/session', () => fail(502, 'BAD_GATEWAY'));
+    await stream.fail();
+    await pass(1_000);
+    await stream.fail();
+    await pass(2_000);
+    await stream.fail();
+    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+  });
 });
 
 describe('arranging the overview', () => {
@@ -610,13 +716,17 @@ describe('dashboard with plugin widgets', () => {
     expect(await screen.findByRole('img', { name: 'Antwortzeit der letzten 24 Stunden: 40 bis 60 ms' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Noch keine Antwortzeiten der letzten 24 Stunden' })).toBeTruthy();
 
-    (FakeEventSource.instances[0] as FakeEventSource).emit('hello', { connectionId: 'c'.repeat(22) });
-    await waitFor(() =>
-      expect(calls.find((c) => c.key === 'POST /api/stream/watch')?.body).toEqual({
-        connectionId: 'c'.repeat(22),
-        instanceIds: [INSTANCE_ID],
-      }),
-    );
+    await stream.greet();
+    const reports = () => calls.filter((c) => c.key === 'POST /api/stream/watch').map((c) => c.body);
+    await waitFor(() => expect(reports()).toEqual([{ connectionId: 'c'.repeat(22), instanceIds: [INSTANCE_ID] }]));
+
+    // The server restarts while a report is on its way: it gets lost without an error, and is made again.
+    on('POST', '/api/stream/watch', () => fail(502, 'BAD_GATEWAY'));
+    await stream.greet('d'.repeat(22));
+    await waitFor(() => expect(reports()).toHaveLength(2));
+    on('POST', '/api/stream/watch', { ok: true });
+    await stream.greet('e'.repeat(22));
+    await waitFor(() => expect(reports().at(-1)).toMatchObject({ connectionId: 'e'.repeat(22) }));
   });
 
   it('marks paused instances and keeps viewers away from onboarding', async () => {
@@ -1357,7 +1467,7 @@ describe('alerts', () => {
     expect(screen.queryByRole('button', { name: /übernehmen/ })).toBeNull();
 
     on('GET', '/api/alerts', { alerts: [] });
-    (FakeEventSource.instances[0] as FakeEventSource).emit('alerts', {});
+    (FakeEventSource.opened[0] as FakeEventSource).emit('alerts', {});
     expect(await screen.findByText('Keine Alarme.')).toBeTruthy();
   });
 

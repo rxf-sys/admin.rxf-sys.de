@@ -3,6 +3,7 @@ import {
   currentLocale,
   followAccount,
   formatDateTime,
+  formatTime,
   loadLocale,
   localized,
   setTimeZone,
@@ -39,6 +40,15 @@ describe('language of the browser', () => {
     expect(t('security.othersRevoked', { count: 1234 })).toContain('1,234');
     expect(formatDateTime(NOON)).toBe('26 Dec 2026, 13:00');
     expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('gives the time alone for today, and names any other day', async () => {
+    await loadLocale();
+    setTimeZone('Europe/Berlin');
+    // 23:30 UTC is already the 27th in Berlin.
+    const now = Date.UTC(2026, 11, 26, 23, 30);
+    expect(formatTime(now - 60_000, now)).toBe('00:29');
+    expect(formatTime(NOON, now)).toBe('26.12.2026, 13:00');
   });
 
   it('follows the account, and asks for a new page load only when that changes something', () => {

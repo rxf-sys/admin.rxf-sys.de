@@ -1,8 +1,8 @@
 # Verbesserungsplan: admin.rxf-sys.de (26.12.2026)
 
-Status: **Vorschlag, wartet auf Freigabe.** Umgesetzt ist davon noch nichts.
-Dazu gehört die klickbare Vorschau `2026-12-26-ui-preview.html` mit Demo-Daten, noch nicht im Repo. Sie zeigt den Stand
-nach Schritt 16.
+Status: **Freigegeben am 29.12.2026**, alle drei Etappen. Erledigt: Schritt 1.
+Dazu gehört die klickbare Vorschau `2026-12-26-ui-preview.html` mit Demo-Daten. Sie zeigt den Stand nach Schritt 16 und
+bleibt auf Wunsch des Owners außerhalb des Repos.
 
 ## 1. Kurzfassung
 
@@ -63,7 +63,7 @@ Ein Schritt ist ein PR, nur 5 und 15 werden auf mehrere verteilt. Größe: S, M,
 
 | Nr. | Schritt | Wo | Fertig, wenn | Größe |
 |---|---|---|---|---|
-| 1 | **Live-Verbindung übersteht den Deploy.** Neu verbinden mit wachsendem Abstand (1 bis 10 s), sofort bei Rückkehr in den Tab oder ins Netz. Danach alle Daten einmal frisch laden. Der Zustand ist sichtbar: „Live“ oder „Keine Verbindung, Stand 14:31“. Eine beendete Sitzung führt zur Anmeldung. | `apps/web/src/live.ts`, `AppLayout.tsx`, `apps/server/src/stream/routes.ts` | Review. e2e-Test: Server 8 s weg, spätestens 10 s nach seiner Rückkehr stimmen die Werte | M |
+| 1 | **Live-Verbindung übersteht den Deploy.** Neu verbinden mit wachsendem Abstand (1 bis 8 s), sofort bei Rückkehr in den Tab oder ins Netz. Danach alle Daten einmal frisch laden. Der Zustand ist sichtbar: „Live“ oder „Keine Verbindung, Stand 14:31“. Eine beendete Sitzung führt zur Anmeldung. | `apps/web/src/live.ts`, `AppLayout.tsx`, `apps/server/src/stream/routes.ts` | Review. e2e-Test: Server 8 s weg, spätestens 10 s nach seiner Rückkehr stimmen die Werte | M |
 | 2 | **Kein kaputter Tab nach dem Deploy.** Fehlende Dateien unter `/assets/` geben 404 ohne Jahres-Cache. Fehlt einem alten Tab beim Seitenwechsel eine Datei, lädt er einmal neu. Sonst erscheint „Neue Version, bitte neu laden“ statt einer leeren Karte, damit keine Eingabe verloren geht. | `infrastructure-v2/Caddyfile`, `apps/web/src/main.tsx`, `boundary.tsx`, `dashboard.tsx`, Job `image (web)` in `ci-v2.yml` | CI fragt am gebauten Image eine fehlende Datei ab und erwartet 404 | M |
 | 3 | **Messwerte gezielt und gebündelt laden.** Neu geladen wird nur, was das Ereignis nennt, und nicht öfter als die Auflösung hergibt. Neuer Endpunkt für mehrere Verläufe in einer Anfrage. | `live.ts`, `apps/server/src/data/{routes,metrics}.ts`, `packages/contracts/src/metrics.ts`, `packages/web-sdk` | Fremdes Ereignis: 0 Anfragen. 25 Verläufe: 1 Anfrage | M |
 | 4 | **Seltene Seiten erst bei Bedarf laden** (Einstellungen, Einrichtung, Alarmregeln). Der Fokus bleibt erhalten, wenn die fertige Seite die Ladeanzeige ablöst (Befund 9). | `apps/web/src/router.tsx` | Startpaket unter 140 KB (in einer Kopie gemessen: 138,3 KB, Typprüfung und Web-Tests dort grün). e2e-Test: Der Sprunglink trifft auch bei langsamer Sitzungsabfrage | S |
@@ -96,8 +96,8 @@ sie auf den Seiten aus 6 und 11 stehen.
 **Proxy:** Schritt 2 ändert mit dem Caddyfile die Konfiguration des Proxys im Betrieb. Sie steckt im Web-Image und geht
 deshalb, wie jeder andere Schritt, erst mit deinem Merge live.
 
-**Vorlage:** Mit deiner Freigabe kommt die neue Vorschau nach `design/` und legt Aufbau und Navigation fest. Der alte
-Prototyp wandert nach `design/_archiv/`. Farben, Schriften und Regeln aus `docs/design/README.md` gelten weiter.
+**Vorlage:** Aufbau und Navigation legen die Beschreibungen oben fest, weil die Vorschau nicht ins Repo kommt. Farben,
+Schriften und Regeln aus `docs/design/README.md` gelten weiter, der alte Prototyp unter `design/` bleibt.
 
 **Doku:** Jeder Schritt zieht nach, was er ändert. Betroffen sind ADR 0002 (eigene Diagramme statt uPlot), 0003
 (Web-Vertrag der Plugins), 0004 (Board) und 0007 (Live-Verbindung), dazu `docs/PLUGINS.md`, `docs/design/README.md` und

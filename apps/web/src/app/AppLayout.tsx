@@ -1,13 +1,24 @@
 import { Link, Outlet } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { useLogout } from '../auth/pages.tsx';
-import { t } from '../i18n.ts';
-import { LiveProvider } from '../live.ts';
+import { formatTime, t } from '../i18n.ts';
+import { LiveProvider, useLive } from '../live.ts';
 import { Logo } from '../ui/Logo.tsx';
 import { ReauthProvider } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import { ActionsProvider } from './actions.tsx';
 import styles from './app.module.css';
+
+/** Whether changes arrive by themselves; without a connection it says from when the values are. */
+function LiveStatus() {
+  const state = useLive();
+  return (
+    <span role="status" className={styles.live} data-live={state?.live}>
+      {state?.live === true ? t('live.on') : null}
+      {state?.live === false ? t('live.off', { time: formatTime(state.since) }) : null}
+    </span>
+  );
+}
 
 export function AppLayout({ name, username, isAdmin }: { name: string; username: string; isAdmin: boolean }) {
   const logout = useLogout();
@@ -55,6 +66,7 @@ export function AppLayout({ name, username, isAdmin }: { name: string; username:
                   {t('nav.settings')}
                 </Link>
               </nav>
+              <LiveStatus />
               <span className={styles.user} title={t('nav.signedInAs', { name: username })}>
                 {username}
               </span>

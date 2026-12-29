@@ -136,6 +136,7 @@ export {
 export {
   type InstanceHealth,
   instanceHealth,
+  STREAM_HEARTBEAT_MS,
   type StreamEventData,
   type StreamEventType,
   streamEventData,

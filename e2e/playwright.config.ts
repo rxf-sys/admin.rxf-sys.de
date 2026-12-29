@@ -35,6 +35,13 @@ export default defineConfig({
   projects: [
     // Creates the admin through the real first-start flow and records its credentials for the others.
     { name: 'setup', testMatch: 'setup.spec.ts', use: { ...desktop, colorScheme: 'dark' } },
+    // Waits out an outage in real time, and takes its screenshots in all four variants itself: once is enough.
+    {
+      name: 'outage',
+      testMatch: 'live.spec.ts',
+      dependencies: ['setup'],
+      use: { ...desktop, colorScheme: 'dark' },
+    },
     ...(
       [
         ['desktop-dark', desktop, 'dark'],
@@ -44,7 +51,7 @@ export default defineConfig({
       ] as const
     ).map(([name, device, colorScheme]) => ({
       name,
-      testIgnore: 'setup.spec.ts',
+      testIgnore: ['setup.spec.ts', 'live.spec.ts'],
       dependencies: ['setup'],
       use: { ...device, colorScheme },
     })),

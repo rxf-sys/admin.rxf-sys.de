@@ -57,7 +57,7 @@ export function followAccount(locale: Locale | null): boolean {
 function use(locale: Locale, catalog: Translation<CoreCatalog>): void {
   current = locale;
   translate = createTranslator(catalog, TAGS[locale]);
-  dateTime = formatter();
+  setTimeZone(null);
   document.documentElement.lang = locale;
 }
 
@@ -68,16 +68,28 @@ export async function loadLocale(): Promise<void> {
   use('en', coreEn);
 }
 
-const formatter = (timeZone?: string) =>
-  new Intl.DateTimeFormat(TAGS[current], { dateStyle: 'medium', timeStyle: 'short', timeZone });
+const formatters = (timeZone?: string) => {
+  const format = (style: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(TAGS[current], { ...style, timeZone }).format;
+  return {
+    day: format({ dateStyle: 'medium' }),
+    time: format({ timeStyle: 'short' }),
+    dateTime: format({ dateStyle: 'medium', timeStyle: 'short' }),
+  };
+};
 
-let dateTime = formatter();
+let dates = formatters();
 
 /** The time zone of the instance; null, or one this browser does not know, means the zone of the device. */
 export function setTimeZone(name: string | null): void {
-  dateTime = formatter(name !== null && isTimeZone(name) ? name : undefined);
+  dates = formatters(name !== null && isTimeZone(name) ? name : undefined);
 }
 
 export function formatDateTime(ms: number): string {
-  return dateTime.format(ms);
+  return dates.dateTime(ms);
+}
+
+/** The time alone for today, with its date for any other day. */
+export function formatTime(ms: number, now = Date.now()): string {
+  return dates.day(ms) === dates.day(now) ? dates.time(ms) : dates.dateTime(ms);
 }

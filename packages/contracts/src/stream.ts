@@ -16,12 +16,16 @@ export const instanceHealth = z.enum([
 ]);
 export type InstanceHealth = z.infer<typeof instanceHealth>;
 
+/** The server sends a `ping` this often; a tab that hears nothing for longer takes the connection for dead. */
+export const STREAM_HEARTBEAT_MS = 25_000;
+
 /**
  * Events on `GET /api/stream` (ADR 0007). They only say what changed; the browser fetches data through the
  * normal API, so role checks live in one place.
  */
 export const streamEventData = {
   hello: z.object({ connectionId: z.string() }),
+  ping: z.object({}),
   entities: z.object({ instanceId: z.string(), kinds: z.array(entityKind), version: z.number() }),
   metrics: z.object({ seriesIds: z.array(z.number()), until: z.number() }),
   instance: z.object({
@@ -39,7 +43,6 @@ export const streamEventData = {
   /** An alert fired, was acknowledged or resolved. */
   alerts: z.object({}),
   session: z.object({ revoked: z.literal(true) }),
-  resync: z.object({}),
 };
 
 export type StreamEventType = keyof typeof streamEventData;

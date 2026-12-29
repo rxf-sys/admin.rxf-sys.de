@@ -49,6 +49,8 @@ export const coreEn: Translation<CoreCatalog> = {
   'codes.label': 'Backup codes',
   'codes.copy': 'Copy all',
   'codes.copied': 'Copied',
+  'live.on': 'Live',
+  'live.off': 'No connection, as of {time}',
   'nav.main': 'Main navigation',
   'nav.overview': 'Overview',
   'nav.integrations': 'Integrations',

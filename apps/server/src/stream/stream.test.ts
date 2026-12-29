@@ -78,10 +78,10 @@ afterEach(async () => {
 });
 
 /** Opens the event stream and collects frames until the test is done with it. */
-function openStream(client: SignedInClient, extra: Record<string, string> = {}) {
+function openStream(client: SignedInClient) {
   let body = '';
   let response: IncomingMessage | undefined;
-  const request = get(`${base}/api/stream`, { headers: { cookie: headers(client).cookie, ...extra } }, (res) => {
+  const request = get(`${base}/api/stream`, { headers: { cookie: headers(client).cookie } }, (res) => {
     response = res;
     res.setEncoding('utf8');
     res.on('data', (chunk: string) => {
@@ -101,7 +101,6 @@ function openStream(client: SignedInClient, extra: Record<string, string> = {}) 
         .split('\n\n')
         .filter((block) => block.includes('event: '))
         .map((block) => ({
-          id: /^id: (.+)$/m.exec(block)?.[1],
           type: /^event: (.+)$/m.exec(block)?.[1] as string,
           data: JSON.parse(/^data: (.+)$/m.exec(block)?.[1] ?? 'null'),
         })),
@@ -289,25 +288,15 @@ describe('GET /api/stream', () => {
     stream.close();
   });
 
-  it('replays missed events after Last-Event-ID and asks for a resync when it cannot', async () => {
-    const first = openStream(admin);
-    await createActiveInstance();
-    await vi.waitFor(() => expect(first.events().some((e) => e.type === 'metrics')).toBe(true));
-    const events = first.events().filter((e) => e.id);
-    first.close();
-
-    const replay = openStream(admin, { 'last-event-id': events[0]?.id as string });
-    await vi.waitFor(() => expect(replay.events().filter((e) => e.id).length).toBe(events.length - 1));
-    replay.close();
-
-    const resync = openStream(admin, { 'last-event-id': '00000000-1' });
-    await vi.waitFor(() => expect(resync.events().map((e) => e.type)).toEqual(['hello', 'resync']));
-    resync.close();
+  it('beats as an event: a page never sees comments, and has to notice a connection that went silent', async () => {
+    const stream = openStream(admin);
+    await vi.waitFor(() => expect(stream.events().filter((e) => e.type === 'ping').length).toBeGreaterThan(1));
+    stream.close();
   });
 
   it('ends the stream within one heartbeat after logout', async () => {
     const stream = openStream(admin);
-    await vi.waitFor(() => expect(stream.body).toContain(': ping'));
+    await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('ping'));
     await t.app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(admin) });
     await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('session'));
     expect(stream.events().at(-1)?.data).toEqual({ revoked: true });

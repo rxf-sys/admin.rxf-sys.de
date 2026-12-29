@@ -5,6 +5,11 @@ import { followAccount, setTimeZone } from './i18n.ts';
 
 export const sessionKey = ['session'] as const;
 
+/** Nothing of an ended session may stay in the cache for the next person at this browser. */
+export function forgetSessionData(client: QueryClient): void {
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
+}
+
 async function loadSession({ client }: { client: QueryClient }): Promise<SessionResponse> {
   const before = client.getQueryData<SessionResponse>(sessionKey);
   const session = await getJson('/api/auth/session', sessionResponse);
@@ -15,6 +20,7 @@ async function loadSession({ client }: { client: QueryClient }): Promise<Session
     window.location.reload();
     return new Promise(() => undefined);
   }
+  if (before?.authenticated && !session.authenticated) forgetSessionData(client);
   setCsrfToken(session.authenticated ? session.csrfToken : null);
   setTimeZone(session.authenticated ? session.instance.timeZone : null);
   return session;

@@ -104,7 +104,7 @@ async function start(): Promise<void> {
     error: warn,
     child: () => log,
   } as unknown as FastifyBaseLogger;
-  const bus = new EventBus(Date.now);
+  const bus = new EventBus();
   bus.subscribe((event) => events.push(event));
   scheduler = new Scheduler({
     host: new PluginHost([{ manifest, load: async () => ({ default: fake as never }) }]),

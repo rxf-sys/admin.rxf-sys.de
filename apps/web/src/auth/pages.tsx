@@ -5,7 +5,7 @@ import { okResponse, sendJson } from '../api.ts';
 import { describeAgent } from '../app/agent.ts';
 import { t } from '../i18n.ts';
 import { passkeysSupported, registerPasskey, signInWithPasskey } from '../passkeys.ts';
-import { sessionKey } from '../session.ts';
+import { forgetSessionData, sessionKey } from '../session.ts';
 import { BackupCodes } from '../ui/BackupCodes.tsx';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError, formValues, PasswordField } from '../ui/Field.tsx';
@@ -130,8 +130,7 @@ export function useLogout() {
     // Also when the server is gone right after: the app must not stay on screen as if still signed in.
     onSuccess: () => queryClient.setQueryData<SessionResponse>(sessionKey, { authenticated: false, setupOpen: false }),
     onSettled: async () => {
-      // Nothing of the old session may stay in the cache for the next person at this browser.
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
+      forgetSessionData(queryClient);
       await refresh();
     },
   });
