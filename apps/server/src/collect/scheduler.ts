@@ -298,25 +298,23 @@ export class Scheduler {
 
   /** Replaces the set of instances one stream connection watches (ADR 0007). */
   watch(connectionId: string, instanceIds: readonly string[]): void {
-    const before = new Set(this.#watchedInstances());
-    for (const id of this.#watchers.get(connectionId) ?? []) this.#lastWatched.set(id, this.#deps.now());
+    // Within the grace period the collectors still run at the active interval, so there is nothing to catch up on.
+    const idle = instanceIds.filter((id) => !this.#isWatched(id));
+    this.unwatch(connectionId);
     this.#watchers.set(connectionId, new Set(instanceIds));
-    for (const id of instanceIds) {
-      if (!before.has(id)) this.#pullForward(id);
-    }
+    for (const id of idle) this.#pullForward(id);
   }
 
   unwatch(connectionId: string): void {
-    for (const id of this.#watchers.get(connectionId) ?? []) this.#lastWatched.set(id, this.#deps.now());
+    for (const id of this.#watchers.get(connectionId) ?? []) {
+      // The ids come from the browser; only those of running instances are worth remembering.
+      if (this.#runtimes.has(id)) this.#lastWatched.set(id, this.#deps.now());
+    }
     this.#watchers.delete(connectionId);
   }
 
-  #watchedInstances(): string[] {
-    return [...this.#watchers.values()].flatMap((ids) => [...ids]);
-  }
-
   #isWatched(instanceId: string): boolean {
-    if (this.#watchedInstances().includes(instanceId)) return true;
+    if ([...this.#watchers.values()].some((ids) => ids.has(instanceId))) return true;
     const last = this.#lastWatched.get(instanceId);
     return last !== undefined && this.#deps.now() - last < WATCH_GRACE_MS;
   }
