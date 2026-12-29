@@ -6,21 +6,22 @@ import {
   pluginQueryResponse,
 } from '@rxf/contracts';
 import type { DataAccess, WebPlugin } from '@rxf/web-sdk';
+import { queryOptions } from '@tanstack/react-query';
 import { getJson, sendJson } from './api.ts';
 import { webPluginRegistry } from './plugins.generated.ts';
 
-const loading = new Map<string, Promise<WebPlugin | null>>();
-
 /** Imports a plugin's web module on first use; plugins without a web part resolve to null. */
-export function loadWebPlugin(pluginId: string): Promise<WebPlugin | null> {
-  let plugin = loading.get(pluginId);
-  if (!plugin) {
-    const load = Object.hasOwn(webPluginRegistry, pluginId) ? webPluginRegistry[pluginId] : undefined;
-    plugin = load ? load().then((module) => module.default) : Promise.resolve(null);
-    loading.set(pluginId, plugin);
-  }
-  return plugin;
-}
+export const webPluginQuery = (pluginId: string) =>
+  queryOptions({
+    queryKey: ['web-plugin', pluginId],
+    queryFn: async (): Promise<WebPlugin | null> => {
+      const load = Object.hasOwn(webPluginRegistry, pluginId) ? webPluginRegistry[pluginId] : undefined;
+      return load ? (await load()).default : null;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    // A file that is gone stays gone; better to say so at once.
+    retry: false,
+  });
 
 /** What widgets may read: the core API, validated against the shared contracts (ADR 0002, 0003). */
 export const dataAccess: DataAccess = {

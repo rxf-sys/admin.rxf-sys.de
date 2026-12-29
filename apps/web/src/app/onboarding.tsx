@@ -15,11 +15,12 @@ import { type ComponentType, lazy, Suspense, useCallback, useMemo, useState } fr
 import type * as z from 'zod/mini';
 import { getJson, sendJson } from '../api.ts';
 import { currentLocale, formatDateTime, hasMessage, localized, t } from '../i18n.ts';
-import { loadWebPlugin } from '../plugins.ts';
+import { webPluginQuery } from '../plugins.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError } from '../ui/Field.tsx';
 import { useElevated } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
+import { LoadError, PartBoundary } from './boundary.tsx';
 import styles from './onboarding.module.css';
 
 export type Plugin = z.infer<typeof catalogResponse>['plugins'][number];
@@ -203,12 +204,7 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
   /** Already set up: changes apply on save, and there is nothing to activate. */
   const live = existing !== undefined && existing.instance.status !== 'draft';
 
-  const web = useQuery({
-    queryKey: ['web-plugin', plugin?.id],
-    queryFn: () => loadWebPlugin(plugin?.id as string),
-    enabled: plugin !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const web = useQuery({ ...webPluginQuery(plugin?.id ?? ''), enabled: plugin !== null });
   const Form = useMemo(() => (plugin && web.data ? configFormOf(plugin.id, web.data) : null), [plugin, web.data]);
   const onConfig = useCallback((value: PluginConfig, valid: boolean) => setConfig({ value, valid }), []);
 
@@ -299,16 +295,19 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
           <FormError message={save.isError ? errorText(save.error) : null} />
           <Field label={t('onboarding.name')} value={name} onChange={(event) => setName(event.target.value)} required />
           {web.isPending ? <p className={ui.muted}>{t('app.loading')}</p> : null}
+          {web.isError ? <LoadError message={t('onboarding.formError')} /> : null}
           {web.data !== undefined && !Form ? <p className={ui.muted}>{t('onboarding.noForm')}</p> : null}
           {Form ? (
-            <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-              <Form
-                value={draft?.config ?? null}
-                onChange={onConfig}
-                locale={currentLocale()}
-                {...(draft ? { loadOptions } : {})}
-              />
-            </Suspense>
+            <PartBoundary message={t('onboarding.formError')}>
+              <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
+                <Form
+                  value={draft?.config ?? null}
+                  onChange={onConfig}
+                  locale={currentLocale()}
+                  {...(draft ? { loadOptions } : {})}
+                />
+              </Suspense>
+            </PartBoundary>
           ) : null}
           <div className={ui.actions}>
             {existing ? (

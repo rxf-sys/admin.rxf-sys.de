@@ -73,7 +73,7 @@ Ausnahme für CVE-2026-78661. Mit jedem Caddy-Release `go.mod` aktualisieren.
 | V11 Cryptography | umgesetzt | AES-256-GCM (`node:crypto`), zufällige IVs, Schlüssel-ID; Rotation mit `rxf rotate-key` |
 | V12 Secure Communication | teilweise | TLS endet bei Cloudflare; zu Geräten TLS mit Pinning; kein globales Abschalten der Prüfung. Angenommen: A1 |
 | V13 Configuration | umgesetzt | Secrets nie in ENV (Produktion), Header zentral, keine Debug-Endpunkte, Images gehärtet |
-| V14 Data Protection | umgesetzt | Secrets verschlüsselt und in Sicherungen ohne Schlüssel nicht lesbar, der übrige Inhalt der Sicherungen (Konfiguration samt Uptime-URLs, Namen, IP-Adressen im Audit-Log) ist es; `no-store` für die API, im Browser liegt nur die Sprache; Aufbewahrung begrenzt: Messwerte je Stufe, Alarmverlauf und Audit-Log 365 Tage; Logs, Client- und Anruflisten gar nicht gespeichert (T15) |
+| V14 Data Protection | umgesetzt | Secrets verschlüsselt und in Sicherungen ohne Schlüssel nicht lesbar, der übrige Inhalt der Sicherungen (Konfiguration samt Uptime-URLs, Namen, IP-Adressen im Audit-Log) ist es; `no-store` für die API, im Browser liegen nur die Sprache und nach einem Deploy der Name der alten Programmdatei; Aufbewahrung begrenzt: Messwerte je Stufe, Alarmverlauf und Audit-Log 365 Tage; Logs, Client- und Anruflisten gar nicht gespeichert (T15) |
 | V15 Secure Coding and Architecture | umgesetzt | Abhängigkeiten nur mit Freigabe, Lieferkette (T12), Plugins nur aus dem Repo mit Review |
 | V16 Security Logging and Error Handling | teilweise | persistentes Audit-Log ohne Secrets, 365 Tage, Ansicht und Export nur für Admins (B5); strukturierte Logs mit Redaction, generische 500er. Angenommen: A2 |
 | V17 WebRTC | nicht anwendbar | – |

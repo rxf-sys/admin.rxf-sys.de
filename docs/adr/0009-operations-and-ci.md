@@ -242,3 +242,17 @@ Neubau und Dependabot hängen jetzt an `main`; frühere Angaben zu `v2` als Bran
 - Jeder Merge nach `main` geht nach grüner CI von selbst live. Branch-Schutz (PR-Pflicht, grüne CI, kein
   Force-Push) gehört deshalb jetzt auf `main`.
 - `v2` erst löschen, wenn CT 101 ein auf `main` signiertes Image ausgerollt hat.
+
+## Nachtrag: Offene Tabs nach einem Deploy (29.12.2026)
+
+**Anlass:** Das Web-Image enthält nur die Dateien seiner eigenen Version. Fragte ein Tab von vorher nach einer Datei,
+die es nicht mehr gibt, bekam er `index.html` als Skript, und der Browser hob die Antwort ein Jahr lang auf. Karten
+blieben leer, ohne Hinweis.
+
+- **Caddy** beantwortet fehlende Dateien unter `/assets/` mit 404 und `no-store`. Der Job `image` prüft das am gebauten
+  Image (`tooling/check-web-image.sh`).
+- **Der Tab** fragt nach, sobald ihm ein Teil fehlt: Nennt die Startseite inzwischen eine andere Programmdatei, gibt es
+  eine neue Version (`apps/web/src/new-version.ts`). Eine Seite lädt sie von selbst, je Version höchstens einmal. In
+  Karten und Formularen steht „Neue Version, bitte neu laden“, damit keine Eingabe verloren geht.
+- **Verworfen:** die Dateien der letzten Versionen aufheben. Der alte Tab liefe damit weiter, aber gegen eine neuere
+  API.

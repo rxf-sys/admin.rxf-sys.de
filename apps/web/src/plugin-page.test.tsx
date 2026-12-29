@@ -2,7 +2,7 @@
 import type { PageProps, WebPlugin, WidgetProps } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
@@ -81,7 +81,18 @@ const plugin: WebPlugin = {
   ],
 };
 
-vi.mock('./plugins.generated.ts', () => ({ webPluginRegistry: { demo: async () => ({ default: plugin }) } }));
+const gone = vi.hoisted(() => async () => {
+  throw new TypeError('Failed to fetch dynamically imported module');
+});
+
+vi.mock('./plugins.generated.ts', () => ({
+  webPluginRegistry: {
+    demo: async () => ({ default: plugin }),
+    'gone-plugin': gone,
+    'gone-form': async () => ({ default: { id: 'gone-form', widgets: {}, onboarding: { configForm: gone } } }),
+  },
+}));
+vi.mock('./app/board-editor.tsx', gone);
 
 const instance = (over: object = {}) => ({
   id: ID,
@@ -100,10 +111,13 @@ const instance = (over: object = {}) => ({
 
 let instances: object[];
 let role: string;
+/** What the address of the dashboard answers. */
+let site: () => Response | Promise<Response>;
 
 beforeEach(() => {
   instances = [instance()];
   role = 'viewer';
+  site = () => new Response('', { status: 502 });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal(
     'IntersectionObserver',
@@ -138,7 +152,10 @@ beforeEach(() => {
         instance: { name: 'rxf-sys Control', timeZone: null },
       });
     }
+    if (path === '/' && init?.cache === 'no-store') return site();
     if (path === '/api/instances') return Response.json({ instances });
+    if (path === '/api/board') return Response.json({ layout: null });
+    if (path === '/api/plugins/catalog') return Response.json({ plugins: catalog });
     if (path === '/api/alerts') return Response.json({ alerts: [] });
     if (path === `/api/instances/${ID}/queries/guest.log`) {
       const csrf = new Headers(init?.headers).get('x-csrf-token');
@@ -166,6 +183,16 @@ function renderAt(path: string) {
   );
   return router;
 }
+
+const catalog = ['gone-plugin', 'gone-form'].map((id) => ({
+  id,
+  name: { de: id, en: id },
+  description: { de: 'x', en: 'x' },
+  category: 'virtualization',
+  icon: 'x',
+  version: '1.0.0',
+  multiInstance: true,
+}));
 
 describe('matchPage and pageHref', () => {
   const pages = plugin.pages ?? [];
@@ -260,5 +287,87 @@ describe('plugin pages', () => {
     renderAt(path);
     expect(await screen.findByRole('heading', { level: 1, name: 'Seite nicht gefunden' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Zur Übersicht' }).getAttribute('href')).toBe('/');
+  });
+});
+
+describe('a tab from before a deploy', () => {
+  const serves = (entry: string) => () =>
+    new Response(`<!doctype html><script type="module" crossorigin src="/assets/${entry}.js"></script>`);
+  const NEWS = 'Neue Version, bitte neu laden.';
+  let reload: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    const own = document.createElement('script');
+    own.type = 'module';
+    own.setAttribute('src', '/assets/index-old.js');
+    document.head.append(own);
+    site = serves('index-new');
+    reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+  });
+
+  afterEach(() => {
+    document.head.replaceChildren();
+    sessionStorage.clear();
+  });
+
+  it('loads the new version by itself when a page is missing its files, but only once', async () => {
+    renderAt(`/p/${ID}/gone`);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    // Something on the way still served the old version: from here on it is up to the person.
+    renderAt(`/p/${ID}/gone`);
+    expect(await screen.findByText(NEWS)).toBeTruthy();
+    expect(reload).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('does the same when all files of the plugin are missing', async () => {
+    instances = [instance({ pluginId: 'gone-plugin' })];
+    renderAt(`/p/${ID}/guests`);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('says so in a card instead of leaving it empty, and lets the person decide', async () => {
+    instances = [instance({ pluginId: 'gone-plugin' })];
+    renderAt('/');
+    const card = await screen.findByRole('region', { name: 'Demo' });
+    expect(await within(card).findByText(NEWS)).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    fireEvent.click(within(card).getByRole('button', { name: 'Neu laden' }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['gone-plugin', 'gone-form'])('says so in place of the form of a new integration (%s)', async (id) => {
+    role = 'admin';
+    renderAt('/onboarding');
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(id) }));
+    fireEvent.change(await screen.findByLabelText('Name der Integration'), { target: { value: 'Typed' } });
+    expect(await screen.findByText(NEWS)).toBeTruthy();
+    expect((screen.getByLabelText('Name der Integration') as HTMLInputElement).value).toBe('Typed');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says so in place of the board editor', async () => {
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Anordnen' }));
+    expect(await screen.findByText(NEWS)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the same version', serves('index-old')],
+    ['an error of the proxy', () => new Response('', { status: 502 })],
+    ['a page of somebody else', () => new Response('<h1>Sign in to the Wi-Fi</h1>')],
+    ['nothing', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('stays where it is when the address serves %s', async (_what, answer) => {
+    site = answer;
+    renderAt(`/p/${ID}/gone`);
+    expect(await screen.findByText('Diese Seite konnte nicht geladen werden.')).toBeTruthy();
+    expect(screen.queryByText(NEWS)).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
   });
 });

@@ -126,6 +126,10 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           trivyignores: .trivyignore.yaml
+      - if: matrix.target == 'web'
+        run: |
+          docker run --detach --publish 127.0.0.1:8080:8080 --env RXF_CLOUDFLARED_IP=127.0.0.1 rxf-web:ci
+          tooling/check-web-image.sh http://127.0.0.1:8080
 
   # main only, on a push or the weekly rebuild: images to GHCR, keyless cosign signature bound to this workflow (ADR 0009, option B).
   publish:
