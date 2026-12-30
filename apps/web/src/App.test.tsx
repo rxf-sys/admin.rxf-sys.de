@@ -440,7 +440,7 @@ describe('signed in', () => {
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     const source = FakeEventSource.opened[0] as FakeEventSource;
     source.emit('entities', { instanceId: 'x', kinds: ['Service'], version: 1 });
-    source.emit('metrics', { seriesIds: [1], until: 1 });
+    source.emit('metrics', { instanceId: 'x' });
     source.emit('instance', { instanceId: 'x', status: 'active', health: 'ok' });
     source.emit('entities', 'not an object');
     source.emitRaw('metrics', '{broken');
@@ -502,6 +502,8 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   createdAt: 0,
   updatedAt: 0,
 });
+const HALF_HOUR = 30 * 60_000;
+const RESPONSE_TIMES = `/api/metrics/history?instanceId=${INSTANCE_ID}&name=uptime.response_ms&spanMs=${48 * HALF_HOUR}&points=48`;
 
 describe('live connection', () => {
   beforeEach(() => {
@@ -750,6 +752,10 @@ describe('dashboard with plugin widgets', () => {
     on('GET', '/api/auth/session', signedIn('done'));
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('offers the first integration to admins on an empty board', async () => {
     on('GET', '/api/instances', { instances: [instance('draft')] });
     renderAt('/');
@@ -791,25 +797,11 @@ describe('dashboard with plugin widgets', () => {
         },
       ],
     });
-    on('GET', '/api/metrics/series?entityId=7', {
-      series: [{ id: 3, entityId: 7, name: 'uptime.response_ms', unit: 'ms' }],
+    on('GET', RESPONSE_TIMES, {
+      from: 0,
+      stepMs: HALF_HOUR,
+      series: [{ entityId: 7, unit: 'ms', values: [null, 40, 60] }],
     });
-    on('GET', '/api/metrics/series?entityId=8', { series: [] });
-    const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
-    const inner = fetchMock.getMockImplementation() as (input: string, init?: RequestInit) => Promise<Response>;
-    fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
-      input.startsWith('/api/metrics/series/3/points')
-        ? json({
-            seriesId: 3,
-            resolution: 'raw',
-            stepMs: 1000,
-            points: [
-              { ts: 1, avg: 40, min: 40, max: 40 },
-              { ts: 2, avg: 60, min: 60, max: 60 },
-            ],
-          })
-        : inner(input, init),
-    );
     on('POST', '/api/stream/watch', { ok: true });
 
     renderAt('/');
@@ -817,8 +809,9 @@ describe('dashboard with plugin widgets', () => {
     expect(await screen.findByText('1 von 2 erreichbar')).toBeTruthy();
     expect(screen.getByText('Gestört')).toBeTruthy();
     expect(screen.getByText('keine Antwort')).toBeTruthy();
-    expect(await screen.findByRole('img', { name: 'Antwortzeit der letzten 24 Stunden: 40 bis 60 ms' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Noch keine Antwortzeiten der letzten 24 Stunden' })).toBeTruthy();
+    const history = 'Mittlere Antwortzeiten der letzten 24 Stunden: 40 bis 60 ms';
+    expect(await screen.findByRole('img', { name: history })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Noch kein Verlauf der Antwortzeiten' })).toBeTruthy();
 
     await stream.greet();
     const reports = () => calls.filter((c) => c.key === 'POST /api/stream/watch').map((c) => c.body);
@@ -831,6 +824,44 @@ describe('dashboard with plugin widgets', () => {
     on('POST', '/api/stream/watch', { ok: true });
     await stream.greet('e'.repeat(22));
     await waitFor(() => expect(reports().at(-1)).toMatchObject({ connectionId: 'e'.repeat(22) }));
+  });
+
+  it('loads the histories of an instance in one request, and again once their next step is due', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    on('GET', '/api/instances', { instances: [instance('active')] });
+    const check = (id: number) => ({
+      id,
+      instanceId: INSTANCE_ID,
+      pluginId: 'uptime',
+      kind: 'Service',
+      externalId: `check-${id}`,
+      name: `Check ${id}`,
+      status: 'ok',
+      statusReason: null,
+      lastSeen: 1,
+      attrs: {},
+      updatedAt: 1,
+    });
+    const history = (entityId: number) => ({ entityId, unit: 'ms', values: [40, 50] });
+    on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [check(7), check(8)] });
+    on('GET', RESPONSE_TIMES, { from: 0, stepMs: HALF_HOUR, series: [history(7), history(8)] });
+    on('POST', '/api/stream/watch', { ok: true });
+    renderAt('/');
+    expect(await screen.findAllByRole('img', { name: /^Mittlere Antwortzeiten/ })).toHaveLength(2);
+
+    const requests = () => calls.filter((c) => c.key.includes('/api/metrics/')).length;
+    const report = async (instanceId: string) => {
+      const source = FakeEventSource.opened.at(-1) as FakeEventSource;
+      await act(async () => source.emit('metrics', { instanceId }));
+      return requests();
+    };
+    expect(requests()).toBe(1);
+    vi.setSystemTime(Date.now() + HALF_HOUR - 1_000);
+    expect(await report(INSTANCE_ID)).toBe(1);
+    vi.setSystemTime(Date.now() + 1_000);
+    expect(await report('00000000-0000-4000-8000-000000000009')).toBe(1);
+    expect(await report(INSTANCE_ID)).toBe(2);
+    expect(await report(INSTANCE_ID)).toBe(2);
   });
 
   it('marks paused instances and keeps viewers away from onboarding', async () => {
@@ -1947,7 +1978,7 @@ describe('actions', () => {
     on('GET', '/api/auth/session', signedIn('done'));
     on('GET', '/api/instances', { instances: [instance('active')] });
     on('GET', `/api/entities?instanceId=${INSTANCE_ID}&kind=Service`, { entities: [website] });
-    on('GET', '/api/metrics/series?entityId=7', { series: [] });
+    on('GET', RESPONSE_TIMES, { from: 0, stepMs: HALF_HOUR, series: [] });
     on('POST', '/api/stream/watch', { ok: true });
   });
 

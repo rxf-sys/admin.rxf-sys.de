@@ -1,28 +1,12 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
-import type { ActionAccess, DataAccess, Locale, WidgetProps } from '@rxf/web-sdk';
+import type { ActionAccess, Locale, MetricRequest, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
 import styles from '../uptime.module.css';
 import { Sparkline } from './sparkline.tsx';
 
-const DAY = 24 * 60 * 60_000;
-const MINUTE = 60_000;
-
-/** Response times of one check over 24 h; the window is rounded to the minute so the query key stays stable. */
-function useResponseTimes(data: DataAccess, entityId: number) {
-  const series = useQuery({
-    queryKey: queryKeys.metricSeries(entityId),
-    queryFn: () => data.series(entityId),
-  });
-  const seriesId = series.data?.find((s) => s.name === 'uptime.response_ms')?.id;
-  const to = Math.ceil(Date.now() / MINUTE) * MINUTE;
-  return useQuery({
-    queryKey: queryKeys.metricPoints(seriesId ?? -1, to - DAY, to),
-    queryFn: () => data.points(seriesId as number, { from: to - DAY, to }),
-    enabled: seriesId !== undefined,
-    placeholderData: (previous) => previous,
-  });
-}
+/** 24 hours in half-hour averages, about two pixels of the line each. */
+const RESPONSE_TIMES: MetricRequest = { name: 'uptime.response_ms', spanMs: 24 * 60 * 60_000, points: 48 };
 
 /** The status in words; a few reasons say more than "slow" or "failing". */
 function statusLabel(entity: EntityResponse, t: ReturnType<typeof translator>): string {
@@ -91,19 +75,18 @@ function RunButton({
 
 function CheckRow({
   entity,
-  data,
+  responseTimes,
   locale,
   action,
   actions,
 }: {
   entity: EntityResponse;
-  data: DataAccess;
+  responseTimes: readonly (number | null)[];
   locale: Locale;
   action: ActionSummary | null;
   actions: ActionAccess;
 }) {
   const t = translator(locale);
-  const points = useResponseTimes(data, entity.id);
   const endpoint = typeof entity.attrs.endpoint === 'string' ? entity.attrs.endpoint : '';
   // `target` since Phase 5; older snapshots only carry the URL.
   const host =
@@ -122,7 +105,7 @@ function CheckRow({
         <span className={styles.title}>{entity.name}</span>
         <span className={styles.host}>{host}</span>
       </span>
-      <Sparkline points={points.data?.points ?? []} locale={locale} />
+      <Sparkline values={responseTimes} locale={locale} />
       <span className={styles.value}>{valueText(entity, t)}</span>
       {action ? <RunButton entity={entity} action={action} actions={actions} t={t} /> : null}
     </li>
@@ -141,6 +124,11 @@ export default function ChecksWidget({ instanceId, data, actions, locale }: Widg
     queryKey: queryKeys.entities(instanceId, 'Service'),
     queryFn: () => data.entities(instanceId, 'Service'),
   });
+  const history = useQuery({
+    queryKey: queryKeys.metricHistory(instanceId, RESPONSE_TIMES),
+    queryFn: () => data.history(instanceId, RESPONSE_TIMES),
+  });
+  const responseTimes = new Map(history.data?.series.map(({ entityId, values }) => [entityId, values]));
   if (checks.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
   if (checks.isError) return <p className={styles.error}>{t('widget.error')}</p>;
   if (checks.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
@@ -150,7 +138,14 @@ export default function ChecksWidget({ instanceId, data, actions, locale }: Widg
       <p className={styles.summary}>{t('widget.summary', { up, total: checks.data.length })}</p>
       <ul className={styles.list}>
         {checks.data.map((entity) => (
-          <CheckRow key={entity.id} entity={entity} data={data} locale={locale} action={runAction} actions={actions} />
+          <CheckRow
+            key={entity.id}
+            entity={entity}
+            responseTimes={responseTimes.get(entity.id) ?? []}
+            locale={locale}
+            action={runAction}
+            actions={actions}
+          />
         ))}
       </ul>
     </div>

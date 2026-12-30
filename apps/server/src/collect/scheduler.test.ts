@@ -139,6 +139,7 @@ describe('Scheduler', () => {
     expect(calls).toBe(1);
     expect(statusOf()).toBe('ok');
     expect(events.map((e) => e.type)).toEqual(['instance', 'entities', 'metrics']);
+    expect(events.at(-1)?.data).toEqual({ instanceId: row.id });
     expect(scheduler.health(row.id)).toBe('ok');
 
     // random() = 0.5 → no jitter offset: exactly 60 s.

@@ -4,8 +4,7 @@ import type {
   EntityKind,
   EntityLink,
   EntityResponse,
-  MetricPointsResponse,
-  MetricSeriesListResponse,
+  MetricHistoryResponse,
   TestResultResponse,
 } from '@rxf/contracts';
 import type { ComponentType, ReactNode } from 'react';
@@ -19,13 +18,20 @@ export type Locale = 'de' | 'en';
 export type LocalizedText = Readonly<Record<Locale, string>>;
 export type WidgetSize = 'S' | 'M' | 'L' | 'XL';
 
+/** The last `spanMs` of a metric in about `points` averages, e.g. 24 hours in 48. */
+export interface MetricRequest {
+  name: string;
+  spanMs: number;
+  points: number;
+}
+
 /** Widgets and pages read through the core API only, never from the device (ADR 0003). */
 export interface DataAccess {
   entities(instanceId: string, kind?: EntityKind): Promise<EntityResponse[]>;
   /** Entities of other integrations that are the same machine as, or a backup of, an entity of this instance. */
   links(instanceId: string): Promise<EntityLink[]>;
-  series(entityId: number): Promise<MetricSeriesListResponse['series']>;
-  points(seriesId: number, range: { from: number; to: number }): Promise<MetricPointsResponse>;
+  /** One metric of every entity of an instance that has it, all in one request. */
+  history(instanceId: string, metric: MetricRequest): Promise<MetricHistoryResponse>;
   /**
    * Runs one of the plugin's `queries` for an entity; each call asks the device and is audited, so ask once and
    * not on a timer. Rejects with an error whose `code` is stable, e.g. `FORBIDDEN` for a role that is too low.

@@ -150,19 +150,16 @@ describe('instance lifecycle with collectors', () => {
     const instance = await t.app.inject({ method: 'GET', url: `/api/instances/${id}`, headers: headers(admin) });
     expect(instance.json().health).toBe('ok');
 
-    const series = await t.app.inject({
-      method: 'GET',
-      url: `/api/metrics/series?entityId=${entity.id}`,
-      headers: headers(admin),
-    });
-    const [s] = series.json().series;
-    expect(s).toMatchObject({ name: 'uptime.response_ms', unit: 'ms' });
-    const points = await t.app.inject({
-      method: 'GET',
-      url: `/api/metrics/series/${s.id}/points?from=${t.clock.now - 60_000}&to=${t.clock.now + 60_000}`,
-      headers: headers(admin),
-    });
-    expect(points.json()).toMatchObject({ seriesId: s.id, resolution: 'raw', points: [{ avg: 42, min: 42, max: 42 }] });
+    // The value counts for the window as soon as its moment has passed.
+    t.clock.now += 1;
+    const history = async (instanceId: string, name: string) => {
+      const url = `/api/metrics/history?instanceId=${instanceId}&name=${name}&spanMs=60000&points=1`;
+      return (await t.app.inject({ method: 'GET', url, headers: headers(admin) })).json().series;
+    };
+    const [{ entityId, unit, values }] = await history(id, 'uptime.response_ms');
+    expect({ entityId, unit, value: values.at(-1) }).toEqual({ entityId: entity.id, unit: 'ms', value: 42 });
+    expect(await history(id, 'uptime.up')).toEqual([]);
+    expect(await history('00000000-0000-4000-8000-000000000009', 'uptime.response_ms')).toEqual([]);
 
     const pause = await t.app.inject({ method: 'POST', url: `/api/instances/${id}/pause`, headers: headers(admin) });
     expect(pause.json()).toMatchObject({ status: 'paused', health: 'idle' });
@@ -185,12 +182,7 @@ describe('instance lifecycle with collectors', () => {
     await t.app.inject({ method: 'DELETE', url: `/api/instances/${id}`, headers: headers(admin) });
     const after = await t.app.inject({ method: 'GET', url: '/api/entities', headers: headers(admin) });
     expect(after.json().entities).toEqual([]);
-    const gone = await t.app.inject({
-      method: 'GET',
-      url: `/api/metrics/series/${s.id}/points`,
-      headers: headers(admin),
-    });
-    expect(gone.statusCode).toBe(404);
+    expect(await history(id, 'uptime.response_ms')).toEqual([]);
   });
 
   it('starts active instances when the server becomes ready', async () => {
@@ -244,12 +236,22 @@ describe('instance lifecycle with collectors', () => {
     expect(missing.statusCode).toBe(400);
   });
 
-  it('rejects empty or too long ranges and unknown series', async () => {
-    const call = (url: string) => t.app.inject({ method: 'GET', url, headers: headers(admin) });
-    expect((await call('/api/metrics/series/1/points?from=10&to=10')).json().error.code).toBe('INVALID_RANGE');
-    expect((await call('/api/metrics/series/1/points?from=0&to=40000000000')).statusCode).toBe(400);
-    expect((await call('/api/metrics/series/999/points')).statusCode).toBe(404);
-    expect((await call('/api/entities?kind=Nope')).statusCode).toBe(400);
+  it('rejects histories without an end, without a metric or in too many steps', async () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const call = async (query: string) => {
+      const url = `/api/metrics/history?instanceId=${id}&${query}`;
+      const answer = await t.app.inject({ method: 'GET', url, headers: headers(admin) });
+      return answer.statusCode === 200 ? 200 : answer.json().error.code;
+    };
+    expect(await call('name=x&spanMs=60000&points=1000')).toBe(200);
+    expect(await call('name=x&spanMs=0&points=48')).toBe('INVALID_RANGE');
+    expect(await call('name=x&spanMs=40000000000&points=48')).toBe('INVALID_RANGE');
+    expect(await call('name=x&spanMs=60000&points=0')).toBe('INVALID_RANGE');
+    expect(await call('name=x&spanMs=60000&points=1001')).toBe('INVALID_RANGE');
+    expect(await call('spanMs=60000&points=48')).toBe('VALIDATION_FAILED');
+    expect(await call('name=x&spanMs=-1&points=48')).toBe('VALIDATION_FAILED');
+    const kind = await t.app.inject({ method: 'GET', url: '/api/entities?kind=Nope', headers: headers(admin) });
+    expect(kind.statusCode).toBe(400);
   });
 });
 

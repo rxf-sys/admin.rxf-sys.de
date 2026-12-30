@@ -97,14 +97,9 @@ export {
 export { type ErrorResponse, errorResponse } from './error.ts';
 export { type HealthResponse, healthResponse } from './health.ts';
 export {
-  type MetricPointsResponse,
-  type MetricSeriesListResponse,
-  metricPointsQuery,
-  metricPointsResponse,
-  metricResolution,
-  metricSeries,
-  metricSeriesListResponse,
-  metricSeriesQuery,
+  type MetricHistoryResponse,
+  metricHistoryQuery,
+  metricHistoryResponse,
 } from './metrics.ts';
 export {
   catalogResponse,

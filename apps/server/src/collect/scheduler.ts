@@ -440,7 +440,7 @@ export class Scheduler {
       this.#deps.bus.publish('entities', { instanceId: runtime.row.id, kinds: outcome.kinds, version });
     }
     if (outcome.seriesIds.length > 0) {
-      this.#deps.bus.publish('metrics', { seriesIds: outcome.seriesIds, until: version });
+      this.#deps.bus.publish('metrics', { instanceId: runtime.row.id });
     }
   }
 

@@ -1,8 +1,9 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../db/database.ts';
 import { testDatabase } from '../test-support.ts';
 import { EntityStore, InvalidSnapshotError } from './entities.ts';
-import { pruneMetrics, queryPoints, type Retention, rollUpMetrics } from './metrics.ts';
+import { pruneMetrics, queryHistory, type Retention, rollUpMetrics } from './metrics.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -178,7 +179,7 @@ describe('metric tiers', () => {
     return (database.sqlite.prepare('SELECT id FROM metric_series').get() as { id: number }).id;
   }
 
-  it('rolls raw values into weighted 5-minute and hourly buckets, idempotently', () => {
+  it('rolls raw values into weighted 5-minute and hourly buckets, idempotently', async () => {
     const base = Date.UTC(2026, 10, 17, 10); // full hour
     const id = seed([
       [base, 10],
@@ -204,48 +205,100 @@ describe('metric tiers', () => {
     rollUpMetrics(database.sqlite, base + HOUR + 10 * MIN);
     expect(database.sqlite.prepare('SELECT count(*) AS n FROM metric_5m').get()).toEqual({ n: 3 });
 
-    expect(queryPoints(database.sqlite, id, base, base + HOUR)).toMatchObject({
-      resolution: 'raw',
-      points: [
-        { ts: base, avg: 10 },
-        { ts: base + MIN, avg: 20 },
-        { ts: base + 5 * MIN, avg: 30 },
-      ],
+    expect(await queryHistory(database.sqlite, [id], base, base + 7 * MIN, 7)).toEqual({
+      from: base,
+      stepMs: MIN,
+      values: [[10, 20, null, null, null, 30, null]],
     });
   });
 
-  it('does nothing on empty tables and picks tiers by window length', () => {
+  it('does nothing on empty tables', () => {
     expect(rollUpMetrics(database.sqlite, T0)).toEqual({ fiveMin: 0, hour: 0 });
-    const id = seed([[T0 - 10 * MIN, 1]]);
-    expect(queryPoints(database.sqlite, id, T0 - 3 * DAY, T0).resolution).toBe('5m');
-    const year = queryPoints(database.sqlite, id, T0 - 300 * DAY, T0);
-    expect(year.resolution).toBe('1h');
-    expect((300 * DAY) / year.stepMs).toBeLessThanOrEqual(1_000);
   });
 
-  it('answers from the next coarser tier once the finer rows have expired', () => {
+  it('reads the coarsest tier that is fine enough for the steps', async () => {
+    const id = seed([[T0 - 3 * HOUR, 1]]);
+    rollUpMetrics(database.sqlite, T0);
+    // Tells the tiers apart.
+    database.sqlite.exec('UPDATE metric_5m SET avg = 5; UPDATE metric_1h SET avg = 60;');
+    const value = async (stepMs: number) => {
+      const history = await queryHistory(database.sqlite, [id], T0 - 4 * HOUR, T0, (4 * HOUR) / stepMs);
+      expect(history.stepMs).toBe(stepMs);
+      return history.values[0]?.find((v) => v !== null);
+    };
+    expect(await Promise.all([MIN, 5 * MIN, 30 * MIN, HOUR, 2 * HOUR].map(value))).toEqual([1, 5, 5, 60, 60]);
+  });
+
+  it('answers for several series at once, in the same steps, with short numbers', async () => {
+    store.applySnapshot(
+      'i1',
+      'http',
+      {
+        entities: [service('a'), service('b'), service('c')],
+        metrics: [metric('a', 1 / 3, T0 - 10 * MIN), metric('b', 1_234_567, T0 - 1), metric('c', 9, T0 - 2 * HOUR)],
+      },
+      T0,
+      { graceMs: DAY },
+    );
+    rollUpMetrics(database.sqlite, T0);
+    const ids = database.sqlite.prepare('SELECT id FROM metric_series ORDER BY id').pluck().all() as number[];
+    // The window starts within a step; that step counts in full.
+    expect(await queryHistory(database.sqlite, ids, T0 - 19 * MIN, T0, 2)).toEqual({
+      from: T0 - 20 * MIN,
+      stepMs: 10 * MIN,
+      values: [
+        [null, 0.33333],
+        [null, 1_234_600],
+        [null, null],
+      ],
+    });
+    expect(await queryHistory(database.sqlite, [], T0 - DAY, T0, 48)).toEqual({
+      from: T0 - DAY,
+      stepMs: 30 * MIN,
+      values: [],
+    });
+  });
+
+  it('gives very many series coarser steps, and lets the server do other work in between', async () => {
+    const many = Array.from({ length: 500 }, (_, i) => i + 1);
+    let turns = 0;
+    let done = false;
+    const history = queryHistory(database.sqlite, many, T0 - DAY, T0, 1_000).finally(() => {
+      done = true;
+    });
+    while (!done) {
+      await nextTurn();
+      turns += 1;
+    }
+    const { stepMs, values } = await history;
+    expect(stepMs).toBe(15 * MIN);
+    expect(values).toHaveLength(500);
+    expect(turns).toBeGreaterThanOrEqual(500);
+  });
+
+  it('answers from the next coarser tier once the finer rows have expired', async () => {
     const id = seed([
       [T0 - 100 * DAY, 1],
       [T0 - 10 * DAY, 2],
       [T0 - 2 * DAY, 3],
       [T0 - 10 * MIN, 4],
     ]);
-    const answer = (from: number, to: number) => {
-      const { resolution, points } = queryPoints(database.sqlite, id, from, to);
-      return [resolution, ...points.map((p) => p.avg)];
+    const answer = async (from: number, to: number) => {
+      const { stepMs, values } = await queryHistory(database.sqlite, [id], from, to, 1_000);
+      return [stepMs, ...(values[0] ?? []).filter((value) => value !== null)];
     };
-    // Nothing has expired yet: the length of the window decides alone.
+    // Nothing has expired yet: the width of the steps decides alone.
     rollUpMetrics(database.sqlite, T0);
-    expect(answer(T0 - 10 * DAY, T0 - 9 * DAY)).toEqual(['raw', 2]);
+    expect(await answer(T0 - 10 * DAY, T0 - 9 * DAY)).toEqual([87_000, 2]);
     pruneMetrics(database.sqlite, T0, RETENTION);
     while (pruneMetrics(database.sqlite, T0, RETENTION) > 0);
     // The rows decide, not the setting: a longer retention does not bring back what is gone.
-    expect(answer(T0 - 10 * DAY, T0 - 9 * DAY)).toEqual(['5m', 2]);
-    expect(answer(T0 - 100 * DAY, T0 - 99 * DAY)).toEqual(['1h', 1]);
-    expect(answer(T0 - 2 * DAY, T0)).toEqual(['raw', 3, 4]);
-    expect(answer(T0 - 8 * DAY, T0 - 7 * DAY)).toEqual(['raw']);
+    expect(await answer(T0 - 10 * DAY, T0 - 9 * DAY)).toEqual([5 * MIN, 2]);
+    expect(await answer(T0 - 100 * DAY, T0 - 99 * DAY)).toEqual([HOUR, 1]);
+    expect(await answer(T0 - 2 * DAY, T0)).toEqual([173_000, 3, 4]);
+    expect(await answer(T0 - 8 * DAY, T0 - 7 * DAY)).toEqual([87_000]);
     while (pruneMetrics(database.sqlite, T0, { rawMs: DAY, fiveMinMs: 14 * DAY, hourMs: 90 * DAY }) > 0);
-    expect(answer(T0 - 2 * DAY, T0)).toEqual(['5m', 3, 4]);
+    expect(await answer(T0 - 2 * DAY, T0)).toEqual([5 * MIN, 3, 4]);
   });
 
   it('goes on rolling up after the clock ran ahead for a while', () => {
@@ -290,13 +343,15 @@ describe('metric tiers', () => {
     });
   });
 
-  it('downsamples raw data to at most ~1,000 points', () => {
-    const values: [number, number][] = [];
-    for (let i = 0; i < 2_880; i++) values.push([T0 - DAY + i * 30_000, i % 2]);
-    const id = seed(values);
-    const result = queryPoints(database.sqlite, id, T0 - DAY, T0);
-    expect(result.points.length).toBeLessThanOrEqual(1_000);
-    expect(result.points.some((p) => p.min === 0 && p.max === 1)).toBe(true);
+  it('weighs the averages of a step by how many values are behind them', async () => {
+    const id = seed([
+      [T0 - 10 * MIN, 1],
+      [T0 - 9 * MIN, 1],
+      [T0 - 8 * MIN, 1],
+      [T0 - 4 * MIN, 5],
+    ]);
+    rollUpMetrics(database.sqlite, T0);
+    expect((await queryHistory(database.sqlite, [id], T0 - 10 * MIN, T0, 1)).values).toEqual([[2]]);
   });
 
   it('prunes each tier after its retention', () => {

@@ -247,9 +247,8 @@ describe('ChecksWidget', () => {
         entity(5, 'ok', null, { endpoint: 'https://legacy.lan/x', responseMs: 12 }),
       ],
       links: async () => [],
-      series: async () => [],
+      history: async () => ({ from: 0, stepMs: 1, series: [] }),
       query: async () => ({}),
-      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -266,6 +265,32 @@ describe('ChecksWidget', () => {
     expect(screen.getByText('legacy.lan')).toBeTruthy();
     expect(screen.getByText('3 von 5 erreichbar')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /jetzt prüfen/ })).toBeNull();
+  });
+
+  it('asks once for the histories of all checks and gives each row its own', async () => {
+    const asked: unknown[] = [];
+    const data: DataAccess = {
+      entities: async () => [entity(1, 'ok', null, {}), entity(2, 'ok', null, {}), entity(3, 'ok', null, {})],
+      links: async () => [],
+      history: async (...request) => {
+        asked.push(request);
+        const line = (entityId: number, values: (number | null)[]) => ({ entityId, unit: 'ms', values });
+        return { from: 0, stepMs: 1_800_000, series: [line(2, [20, 25]), line(1, [10, 15]), line(3, [null, 30])] };
+      },
+      query: async () => ({}),
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChecksWidget instanceId="i" size="M" data={data} actions={noActions} locale="de" PageLink={() => null} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('img', { name: 'Mittlere Antwortzeiten der letzten 24 Stunden: 10 bis 15 ms' });
+    expect(screen.getAllByRole('img').map((line) => line.getAttribute('aria-label'))).toEqual([
+      'Mittlere Antwortzeiten der letzten 24 Stunden: 10 bis 15 ms',
+      'Mittlere Antwortzeiten der letzten 24 Stunden: 20 bis 25 ms',
+      'Noch kein Verlauf der Antwortzeiten',
+    ]);
+    expect(asked).toEqual([['i', { name: 'uptime.response_ms', spanMs: 86_400_000, points: 48 }]]);
   });
 
   it('offers "check now" when the action is available and shows the outcome', async () => {
@@ -306,9 +331,8 @@ describe('ChecksWidget', () => {
     const data: DataAccess = {
       entities: async () => [{ ...entity(7, 'ok', null, { target: 'rxf-sys.de', responseMs: 12 }), name: 'Website' }],
       links: async () => [],
-      series: async () => [],
+      history: async () => ({ from: 0, stepMs: 1, series: [] }),
       query: async () => ({}),
-      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -329,18 +353,11 @@ describe('ChecksWidget', () => {
 });
 
 describe('Sparkline', () => {
-  it('draws one path and names the range', () => {
-    const { container } = render(
-      <Sparkline
-        points={[
-          { ts: 0, avg: 10 },
-          { ts: 1, avg: 30 },
-          { ts: 2, avg: 20 },
-        ]}
-        locale="en"
-      />,
-    );
-    expect(screen.getByRole('img', { name: 'Response time over the last 24 hours: 10 to 30 ms' })).toBeTruthy();
+  it('draws one path from the first to the last measured step and names the range', () => {
+    const { container } = render(<Sparkline values={[null, 10, null, 30, null, 20]} locale="en" />);
+    expect(
+      screen.getByRole('img', { name: 'Average response times over the last 24 hours: 10 to 30 ms' }),
+    ).toBeTruthy();
     expect(container.querySelector('path')?.getAttribute('d')).toMatch(/^M2\.0 26\.0 L60\.0 2\.0 L118\.0 14\.0$/);
   });
 });

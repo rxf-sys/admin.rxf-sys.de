@@ -5,20 +5,17 @@ import {
   entityListResponse,
   entityQuery,
   type InstanceHealth,
-  metricPointsQuery,
-  metricPointsResponse,
-  metricSeriesListResponse,
-  metricSeriesQuery,
+  metricHistoryQuery,
+  metricHistoryResponse,
 } from '@rxf/contracts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import * as z from 'zod/mini';
 import type { DatabaseHandle } from '../db/database.ts';
-import { metricSeries } from '../db/schema.ts';
+import { entities as entityTable, metricSeries } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import type { EntityStore } from './entities.ts';
-import { queryPoints, readRetention } from './metrics.ts';
+import { queryHistory, readRetention } from './metrics.ts';
 
 export interface DataRouteDeps {
   database: DatabaseHandle;
@@ -27,8 +24,7 @@ export interface DataRouteDeps {
   now: () => number;
 }
 
-const DAY = 24 * 60 * 60_000;
-const seriesParams = z.object({ id: z.string().check(z.regex(/^\d{1,15}$/)) });
+const MAX_POINTS = 1_000;
 
 /** Read API for widgets (ADR 0003: widgets read only through the core). Every role may read. */
 export function registerDataRoutes(app: FastifyInstance, deps: DataRouteDeps): void {
@@ -61,41 +57,36 @@ export function registerDataRoutes(app: FastifyInstance, deps: DataRouteDeps): v
   );
 
   api.get(
-    '/api/metrics/series',
+    '/api/metrics/history',
     {
       config: { auth: { role: 'viewer' } },
-      schema: { querystring: metricSeriesQuery, response: { 200: metricSeriesListResponse } },
-    },
-    async (request) => ({
-      series: database.db
-        .select()
-        .from(metricSeries)
-        .where(eq(metricSeries.entityId, Number(request.query.entityId)))
-        .orderBy(metricSeries.name)
-        .all(),
-    }),
-  );
-
-  api.get(
-    '/api/metrics/series/:id/points',
-    {
-      config: { auth: { role: 'viewer' } },
-      schema: { params: seriesParams, querystring: metricPointsQuery, response: { 200: metricPointsResponse } },
+      schema: { querystring: metricHistoryQuery, response: { 200: metricHistoryResponse } },
     },
     async (request) => {
-      const seriesId = Number(request.params.id);
-      const to = request.query.to === undefined ? now() : Number(request.query.to);
-      const from = request.query.from === undefined ? to - DAY : Number(request.query.from);
-      if (from >= to || to - from > readRetention(database.db).hourMs) {
+      const { instanceId, name } = request.query;
+      const spanMs = Number(request.query.spanMs);
+      const points = Number(request.query.points);
+      if (spanMs < 1 || spanMs > readRetention(database.db).hourMs) {
         throw new AppError(400, 'INVALID_RANGE', 'The time range is empty or longer than the retention');
       }
-      const exists = database.db
-        .select({ id: metricSeries.id })
+      if (points < 1 || points > MAX_POINTS) {
+        throw new AppError(400, 'INVALID_RANGE', `The history has between 1 and ${MAX_POINTS} points`);
+      }
+      const series = database.db
+        .select({ id: metricSeries.id, entityId: metricSeries.entityId, unit: metricSeries.unit })
         .from(metricSeries)
-        .where(eq(metricSeries.id, seriesId))
-        .get();
-      if (!exists) throw new AppError(404, 'SERIES_NOT_FOUND', 'There is no such series');
-      return { seriesId, ...queryPoints(database.sqlite, seriesId, from, to) };
+        .innerJoin(entityTable, eq(entityTable.id, metricSeries.entityId))
+        .where(and(eq(entityTable.instanceId, instanceId), eq(metricSeries.name, name)))
+        .orderBy(metricSeries.id)
+        .all();
+      const to = now();
+      const ids = series.map(({ id }) => id);
+      const { from, stepMs, values } = await queryHistory(database.sqlite, ids, to - spanMs, to, points);
+      return {
+        from,
+        stepMs,
+        series: series.map(({ entityId, unit }, i) => ({ entityId, unit, values: values[i] ?? [] })),
+      };
     },
   );
 }

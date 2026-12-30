@@ -37,9 +37,8 @@ const entity = (
 const access = (entities: Record<string, EntityResponse[]>): DataAccess => ({
   entities: async (_id, kind) => entities[kind ?? ''] ?? [],
   links: async () => [],
-  series: async () => [],
+  history: async () => ({ from: 0, stepMs: 1, series: [] }),
   query: async () => ({}),
-  points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
 });
 
 function renderWidget(Widget: typeof BackupsWidget, entities: Record<string, EntityResponse[]>) {

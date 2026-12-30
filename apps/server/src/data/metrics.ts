@@ -1,4 +1,4 @@
-import type { MetricPointsResponse } from '@rxf/contracts';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type Database from 'better-sqlite3';
 import { pruneAlertEvents } from '../alerts/engine.ts';
 import { pruneAudit } from '../audit.ts';
@@ -23,7 +23,8 @@ export function readRetention(db: Db): Retention {
 }
 
 const FIVE_MIN = 5 * MINUTE;
-const MAX_POINTS = 1_000;
+/** With more values than this in one answer, every series gets coarser steps. */
+const MAX_VALUES = 50_000;
 
 interface MetricWrite {
   entityId: number;
@@ -144,11 +145,13 @@ export function pruneMetrics(sqlite: Database.Database, now: number, retention: 
   return removed;
 }
 
-/** Finest first. `maxWindow` is the longest window a tier answers; beyond, the next one has enough points. */
+const WEIGHTED = 'sum(avg * count) / sum(count)';
+
+/** Finest first. */
 const TIERS = [
-  { resolution: 'raw', table: 'metric_raw', column: 'ts', step: 1_000, maxWindow: 2 * DAY },
-  { resolution: '5m', table: 'metric_5m', column: 'bucket', step: FIVE_MIN, maxWindow: 30 * DAY },
-  { resolution: '1h', table: 'metric_1h', column: 'bucket', step: HOUR, maxWindow: Number.POSITIVE_INFINITY },
+  { table: 'metric_raw', column: 'ts', average: 'avg(value)', step: 1_000 },
+  { table: 'metric_5m', column: 'bucket', average: WEIGHTED, step: FIVE_MIN },
+  { table: 'metric_1h', column: 'bucket', average: WEIGHTED, step: HOUR },
 ] as const;
 
 /** True when a coarser tier still has rows from the start of the window that have expired in this one. */
@@ -169,30 +172,41 @@ function hasExpired(sqlite: Database.Database, index: number, seriesId: number, 
 }
 
 /**
- * Points of one series for a window. The tier follows the window length (≤ 48 h raw, ≤ 30 days 5 min,
- * else 1 h), unless its rows from the start of the window have expired already; then the next coarser one
- * answers. The result is bucketed to at most ~1,000 points (ADR 0004).
+ * The averages of several series over a window, in the same steps for all of them and null where a step has no
+ * value (ADR 0004). `points` steps cover the window, plus the rest of the step it starts in. The coarsest tier
+ * that is fine enough answers, unless rows of one series have expired there; then the next coarser one does.
+ * SQLite answers synchronously and a year of 500 series takes a second, so the server gets a turn after each.
  */
-export function queryPoints(
+export async function queryHistory(
   sqlite: Database.Database,
-  seriesId: number,
+  seriesIds: readonly number[],
   from: number,
   to: number,
-): Omit<MetricPointsResponse, 'seriesId'> {
-  const window = Math.max(to - from, 1);
-  const index = TIERS.findIndex((tier, i) => window <= tier.maxWindow && !hasExpired(sqlite, i, seriesId, from, to));
-  const { resolution, step: tierStep } = TIERS[index] as (typeof TIERS)[number];
-  const stepMs = Math.max(tierStep, Math.ceil(window / MAX_POINTS / tierStep) * tierStep);
-  const query =
-    resolution === 'raw'
-      ? `SELECT (ts / CAST(@step AS INTEGER)) * CAST(@step AS INTEGER) AS ts, avg(value) AS avg, min(value) AS min, max(value) AS max
-         FROM metric_raw WHERE series_id = @id AND ts >= @from AND ts < @to GROUP BY 1 ORDER BY 1`
-      : `SELECT (bucket / CAST(@step AS INTEGER)) * CAST(@step AS INTEGER) AS ts, sum(avg * count) / sum(count) AS avg, min(min) AS min, max(max) AS max
-         FROM ${resolution === '5m' ? 'metric_5m' : 'metric_1h'}
-         WHERE series_id = @id AND bucket >= @from AND bucket < @to GROUP BY 1 ORDER BY 1`;
-  // Bound JS numbers arrive as REAL; the casts keep the bucket division integral.
-  const points = sqlite.prepare(query).all({ step: stepMs, id: seriesId, from, to }) as MetricPointsResponse['points'];
-  return { resolution, stepMs, points };
+  points: number,
+): Promise<{ from: number; stepMs: number; values: (number | null)[][] }> {
+  const wanted = (to - from) / Math.min(points, Math.ceil(MAX_VALUES / Math.max(seriesIds.length, 1)));
+  const index = TIERS.findIndex((_tier, i) => {
+    const coarser = TIERS[i + 1];
+    return !coarser || (coarser.step > wanted && !seriesIds.some((id) => hasExpired(sqlite, i, id, from, to)));
+  });
+  const { table, column, average, step } = TIERS[index] as (typeof TIERS)[number];
+  const stepMs = Math.ceil(wanted / step) * step;
+  const start = Math.floor(from / stepMs) * stepMs;
+  const length = Math.ceil((to - start) / stepMs);
+  // Bound JS numbers arrive as REAL; the casts keep the division integral.
+  const averages = sqlite.prepare<[number, number, number, number, number], { step: number; value: number }>(
+    `SELECT (${column} - CAST(? AS INTEGER)) / CAST(? AS INTEGER) AS step, ${average} AS value
+     FROM ${table} WHERE series_id = ? AND ${column} >= ? AND ${column} < ? GROUP BY 1`,
+  );
+  const values: (number | null)[][] = [];
+  for (const id of seriesIds) {
+    const row = new Array<number | null>(length).fill(null);
+    // Five digits are plenty for a chart and keep the answer small.
+    for (const { step, value } of averages.all(start, stepMs, id, start, to)) row[step] = Number(value.toPrecision(5));
+    values.push(row);
+    await nextTurn();
+  }
+  return { from: start, stepMs, values };
 }
 
 /** Rolls up and prunes metrics, and removes expired audit rows, alert events and failed sign-ins every five minutes; returns a stop function. */
