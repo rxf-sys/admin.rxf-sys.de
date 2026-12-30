@@ -1,0 +1,95 @@
+.list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-inner);
+  background: var(--sunken);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: var(--accent);
+}
+
+.title {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.row .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  color: var(--muted);
+  font-size: var(--fs-2);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  color: var(--ink);
+  font-size: var(--fs-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .row .text {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+
+.plain {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-inner);
+  background: var(--sunken);
+}
+
+/* Messages and ids of a server have no spaces to break at. */
+.entry .text {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

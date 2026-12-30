@@ -1,0 +1,36 @@
+.button {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.result {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+/* Takes no space, but stays there for screen readers: they read out what changes, not what appears. */
+.result:empty {
+  position: absolute;
+}

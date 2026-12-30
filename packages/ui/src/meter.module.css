@@ -1,0 +1,34 @@
+.meters {
+  display: grid;
+  gap: var(--sp-1);
+  width: 14rem;
+  max-width: 100%;
+}
+
+.meterRow {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 3.5rem;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+
+.value {
+  color: var(--ink);
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .meters {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+}

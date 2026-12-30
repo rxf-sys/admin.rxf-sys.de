@@ -1,0 +1,46 @@
+.note {
+  color: var(--muted);
+  font-size: var(--fs-3);
+}
+
+.crit {
+  color: var(--crit);
+  font-size: var(--fs-2);
+}
+
+/* Takes no space, but a note with `role="status"` stays there for screen readers. */
+.note:empty {
+  position: absolute;
+}
+
+.pageTitle {
+  overflow-wrap: anywhere;
+}
+
+.stack {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.section {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.heading {
+  font-size: var(--fs-5);
+}

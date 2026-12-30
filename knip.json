@@ -8,14 +8,10 @@
       "project": ["src/**/*.{ts,tsx}"]
     },
     "packages/*": {
-      "project": ["src/**/*.ts"]
+      "project": ["src/**/*.{ts,tsx}"]
     },
     "e2e": {
       "project": ["*.ts", "tests/**/*.ts"]
-    },
-    "packages/ui": {
-      "entry": [],
-      "project": []
     }
   },
   "ignoreBinaries": ["openssl", "ping"]
