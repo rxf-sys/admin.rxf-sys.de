@@ -5,6 +5,7 @@ import { formatTime, t } from '../i18n.ts';
 import { LiveProvider, useLive } from '../live.ts';
 import { FormError } from '../ui/Field.tsx';
 import { Logo } from '../ui/Logo.tsx';
+import { Main } from '../ui/Main.tsx';
 import { ReauthProvider } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import { ActionsProvider } from './actions.tsx';
@@ -80,10 +81,10 @@ export function AppLayout({ name, username, isAdmin }: { name: string; username:
                 {t('nav.logout')}
               </button>
             </header>
-            <main id="main" className={styles.main} tabIndex={-1}>
+            <Main className={styles.main}>
               <FormError message={logout.isError ? t('nav.logoutError') : null} />
               <Outlet />
-            </main>
+            </Main>
           </div>
         </ActionsProvider>
       </ReauthProvider>

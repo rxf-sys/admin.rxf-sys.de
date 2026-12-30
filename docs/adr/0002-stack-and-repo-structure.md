@@ -129,3 +129,12 @@ Paketnamen: `@rxf/server`, `@rxf/web`, `@rxf/sdk`, `@rxf/contracts`,
 Der Umstieg auf CT 101 ist abgeschlossen. `backend/`, `frontend/`, `infrastructure/` und die Workflows `ci.yml` und
 `cd.yml` sind entfernt (letzter Stand: Commit `8145418`). `infrastructure-v2/` und `ci-v2.yml` behalten
 ihre Namen: Timer und Pfade auf dem LXC und die Signaturprüfung in `deploy.sh` hängen daran.
+
+## Nachtrag: Seltene Seiten laden bei Bedarf (30.12.2026)
+
+- **Nicht mehr im Startpaket** sind die Einstellungen, das Einrichten einer Integration und die Alarmregeln. Der Router
+  holt ihren Code, sobald jemand die Seite öffnet (`apps/web/src/router.tsx`). Das Startpaket schrumpft von 147,8 auf
+  139,8 KB, das Budget von 150 KB bleibt.
+- **Die alte Seite bleibt stehen,** bis der Code da ist. Erst nach 1 s erscheint „Wird geladen“.
+- **Kommt der Code nicht an,** steht das auf der Seite, und der nächste Klick versucht es erneut. Nach einem Deploy lädt
+  die Seite stattdessen von selbst die neue Version (ADR 0009, Nachtrag vom 29.12.2026).

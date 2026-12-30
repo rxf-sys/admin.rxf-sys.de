@@ -6,7 +6,7 @@ import {
   queryKeys,
 } from '@rxf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { getJson, okResponse, sendJson } from '../api.ts';
 import { localized, t } from '../i18n.ts';
@@ -236,7 +236,8 @@ export function IntegrationsPage() {
 }
 
 /** Opens one instance in the assistant; the form starts from the config that was stored when the page opened. */
-export function EditIntegrationPage({ instanceId }: { instanceId: string }) {
+export function EditIntegrationPage() {
+  const { instanceId } = useParams({ strict: false });
   const instances = useInstances();
   const catalog = useCatalog();
   const error = instances.error ?? catalog.error;

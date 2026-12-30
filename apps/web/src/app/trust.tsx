@@ -8,7 +8,7 @@ import { errorText } from '../ui/errors.ts';
 import { FormError } from '../ui/Field.tsx';
 import { useElevated } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
-import { Certificate } from './onboarding.tsx';
+import { Certificate } from './certificate.tsx';
 
 /**
  * Admins re-trust a device whose pinned certificate changed (ADR 0008, T10): the connection test shows the

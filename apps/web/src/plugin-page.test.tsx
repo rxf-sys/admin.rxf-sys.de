@@ -93,6 +93,7 @@ vi.mock('./plugins.generated.ts', () => ({
   },
 }));
 vi.mock('./app/board-editor.tsx', gone);
+vi.mock('./app/audit.tsx', gone);
 
 const instance = (over: object = {}) => ({
   id: ID,
@@ -327,6 +328,12 @@ describe('a tab from before a deploy', () => {
   it('does the same when all files of the plugin are missing', async () => {
     instances = [instance({ pluginId: 'gone-plugin' })];
     renderAt(`/p/${ID}/guests`);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('does the same for a page of the app itself', async () => {
+    role = 'admin';
+    renderAt('/settings/audit');
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 
