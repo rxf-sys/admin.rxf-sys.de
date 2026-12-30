@@ -20,7 +20,8 @@ expect() {
   fi
 }
 
-page=$(curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 "$site/")
+# Docker accepts connections before the server in the container listens, and resets them.
+page=$(curl --silent --show-error --fail --retry 20 --retry-all-errors --retry-delay 1 "$site/")
 entry=$(grep -oE '/assets/[^"]+\.js' <<<"$page" | head -n 1)
 
 expect / 200 no-cache text/html
