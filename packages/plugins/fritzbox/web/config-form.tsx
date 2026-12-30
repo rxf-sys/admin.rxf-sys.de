@@ -1,6 +1,6 @@
+import { FieldGrid, Form, Note, SelectField, Steps, TextField } from '@rxf/ui';
 import type { ConfigFormProps, PluginConfig } from '@rxf/web-sdk';
-import { useEffect, useId, useState } from 'react';
-import styles from './fritz.module.css';
+import { useEffect, useState } from 'react';
 import { translator } from './i18n.ts';
 
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
@@ -50,7 +50,6 @@ function validate(state: FormState, isNew: boolean, t: ReturnType<typeof transla
 
 export default function FritzConfigForm({ value, onChange, locale }: ConfigFormProps) {
   const t = translator(locale);
-  const id = useId();
   const [state, setState] = useState(() => fromConfig(value));
   const [touched, setTouched] = useState(false);
   const errors = validate(state, value === null, t);
@@ -64,71 +63,46 @@ export default function FritzConfigForm({ value, onChange, locale }: ConfigFormP
     setTouched(true);
     setState((s) => ({ ...s, ...patch }));
   };
-  const field = (key: 'host' | 'username' | 'password', hint?: string) => {
-    const error = touched ? errors[key] : undefined;
-    const fieldId = `${id}-${key}`;
-    return (
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={fieldId}>
-          {t(`form.${key}`)}
-        </label>
-        <input
-          id={fieldId}
-          className={styles.input}
-          type={key === 'password' ? 'password' : 'text'}
-          autoComplete="off"
-          spellCheck={false}
-          value={state[key]}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={hint || error ? `${fieldId}-note` : undefined}
-          onChange={(event) => set({ [key]: event.target.value })}
-        />
-        {hint || error ? (
-          <span id={`${fieldId}-note`} className={error ? styles.error : styles.help}>
-            {error ?? hint}
-          </span>
-        ) : null}
-      </div>
-    );
-  };
+  const field = (key: 'host' | 'username' | 'password', hint?: string) => (
+    <TextField
+      label={t(`form.${key}`)}
+      hint={hint}
+      value={state[key]}
+      error={touched ? errors[key] : undefined}
+      type={key === 'password' ? 'password' : 'text'}
+      autoComplete="off"
+      spellCheck={false}
+      onChange={(text) => set({ [key]: text })}
+    />
+  );
 
   return (
-    <div className={styles.form}>
+    <Form>
       <details>
         <summary>{t('form.guide')}</summary>
-        <ol className={styles.steps}>
+        <Steps>
           <li>{t('form.step1')}</li>
           <li>{t('form.step2')}</li>
           <li>{t('form.step3')}</li>
           <li>{t('form.step4')}</li>
-        </ol>
+        </Steps>
       </details>
-      <p className={styles.help}>{t('form.note')}</p>
+      <Note>{t('form.note')}</Note>
       {field('host', t('form.hostHelp'))}
-      <div className={styles.grid}>
+      <FieldGrid>
         {field('username')}
         {field('password', value === null ? undefined : t('form.keep'))}
-      </div>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={`${id}-tls`}>
-          {t('form.tls')}
-        </label>
-        <select
-          id={`${id}-tls`}
-          className={styles.input}
-          value={state.tlsMode}
-          aria-describedby={state.tlsMode === 'off' ? `${id}-tls-note` : undefined}
-          onChange={(event) => set({ tlsMode: event.target.value === 'off' ? 'off' : 'tofu' })}
-        >
-          <option value="tofu">{t('form.tlsTofu')}</option>
-          <option value="off">{t('form.tlsOff')}</option>
-        </select>
-        {state.tlsMode === 'off' ? (
-          <span id={`${id}-tls-note`} className={styles.help}>
-            {t('form.tlsOffHelp')}
-          </span>
-        ) : null}
-      </div>
-    </div>
+      </FieldGrid>
+      <SelectField
+        label={t('form.tls')}
+        hint={state.tlsMode === 'off' ? t('form.tlsOffHelp') : undefined}
+        value={state.tlsMode}
+        options={[
+          ['tofu', t('form.tlsTofu')],
+          ['off', t('form.tlsOff')],
+        ]}
+        onChange={(tlsMode) => set({ tlsMode })}
+      />
+    </Form>
   );
 }

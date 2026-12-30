@@ -488,6 +488,9 @@ importers:
       '@rxf/sdk':
         specifier: workspace:*
         version: link:../../sdk
+      '@rxf/ui':
+        specifier: workspace:*
+        version: link:../../ui
       '@rxf/web-sdk':
         specifier: workspace:*
         version: link:../../web-sdk
