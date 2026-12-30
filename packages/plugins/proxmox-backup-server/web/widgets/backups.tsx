@@ -1,8 +1,8 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { List, Note, Row, Stack, Value } from '@rxf/ui';
 import type { Locale, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
-import styles from '../pbs.module.css';
 
 function ageText(entity: EntityResponse, t: ReturnType<typeof translator>): string {
   const hours = entity.attrs.ageHours;
@@ -22,20 +22,14 @@ function BackupRow({ entity, locale }: { entity: EntityResponse; locale: Locale 
   const t = translator(locale);
   const comment = typeof entity.attrs.comment === 'string' ? entity.attrs.comment : '';
   return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={entity.status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {stateText(entity, t)}
-      </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{comment || entity.name}</span>
-        <span className={styles.sub}>
-          {comment ? `${entity.name} · ` : ''}
-          {String(entity.attrs.store ?? '')}
-        </span>
-      </span>
-      <span className={styles.value}>{ageText(entity, t)}</span>
-    </li>
+    <Row
+      status={entity.status}
+      state={stateText(entity, t)}
+      title={comment || entity.name}
+      sub={`${comment ? `${entity.name} · ` : ''}${String(entity.attrs.store ?? '')}`}
+    >
+      <Value>{ageText(entity, t)}</Value>
+    </Row>
   );
 }
 
@@ -50,9 +44,9 @@ export default function BackupsWidget({ instanceId, data, locale }: WidgetProps)
     // Verify, prune and garbage collection share the kind and have their own page.
     select: (entities) => entities.filter((entity) => entity.attrs.job === undefined),
   });
-  if (backups.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (backups.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (backups.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (backups.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (backups.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (backups.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const overdue = backups.data.filter((b) => b.status === 'warn' || b.status === 'crit').length;
   const hours = (e: EntityResponse) =>
     typeof e.attrs.ageHours === 'number' ? e.attrs.ageHours : Number.POSITIVE_INFINITY;
@@ -60,17 +54,17 @@ export default function BackupsWidget({ instanceId, data, locale }: WidgetProps)
     (a, b) => (RANK[a.status] ?? 9) - (RANK[b.status] ?? 9) || hours(b) - hours(a) || a.name.localeCompare(b.name),
   );
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>
+    <Stack>
+      <Note>
         {overdue > 0
           ? t('backups.summary', { overdue, total: backups.data.length })
           : t('backups.allFine', { total: backups.data.length })}
-      </p>
-      <ul className={styles.list}>
+      </Note>
+      <List>
         {sorted.map((entity) => (
           <BackupRow key={entity.id} entity={entity} locale={locale} />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }

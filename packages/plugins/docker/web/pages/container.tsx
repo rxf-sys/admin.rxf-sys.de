@@ -1,11 +1,11 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Button, Detail, Entry, List, Meter, Note, PageTitle, Section, Status } from '@rxf/ui';
 import type { DataAccess, Locale, PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import styles from '../docker.module.css';
 import { failureText, formatBytes, formatTime, translator } from '../i18n.ts';
 import { RestartButton } from '../widgets/restart.tsx';
 import { stateText } from '../widgets/state.ts';
-import { UsageMeter } from '../widgets/usage.tsx';
 
 interface HealthResult {
   defined: boolean;
@@ -38,31 +38,28 @@ const ONCE = {
 
 function HealthHistory({ health, locale }: { health: HealthResult; locale: Locale }) {
   const t = translator(locale);
-  if (!health.defined) return <p className={styles.help}>{t('health.none')}</p>;
-  if (health.checks.length === 0) return <p className={styles.help}>{t('health.empty')}</p>;
+  if (!health.defined) return <Note>{t('health.none')}</Note>;
+  if (health.checks.length === 0) return <Note>{t('health.empty')}</Note>;
   return (
     <>
-      {health.failingStreak > 0 ? (
-        <p className={styles.help}>{t('health.streak', { count: health.failingStreak })}</p>
-      ) : null}
-      <ul className={styles.list}>
+      {health.failingStreak > 0 ? <Note>{t('health.streak', { count: health.failingStreak })}</Note> : null}
+      <List>
         {health.checks.map((check) => (
-          <li key={check.startedAt} className={styles.check}>
-            <span className={styles.status} data-status={check.exitCode === 0 ? 'ok' : 'crit'}>
-              <span className={styles.dot} aria-hidden="true" />
-              {check.exitCode === 0 ? t('health.passed') : t('health.failed', { code: String(check.exitCode ?? '?') })}
-            </span>
-            <span className={styles.name}>
-              <span className={styles.sub}>
-                {formatTime(check.startedAt, locale, 'seconds')}
-                {check.durationMs !== null ? ` · ${check.durationMs} ms` : null}
-              </span>
-              {check.output ? <span className={styles.output}>{check.output}</span> : null}
-            </span>
-          </li>
+          <Entry
+            key={check.startedAt}
+            status={check.exitCode === 0 ? 'ok' : 'crit'}
+            state={
+              check.exitCode === 0 ? t('health.passed') : t('health.failed', { code: String(check.exitCode ?? '?') })
+            }
+            sub={`${formatTime(check.startedAt, locale, 'seconds')}${
+              check.durationMs !== null ? ` · ${check.durationMs} ms` : ''
+            }`}
+          >
+            {check.output ? <span className={styles.output}>{check.output}</span> : null}
+          </Entry>
         ))}
-      </ul>
-      <p className={styles.help}>{t('health.kept')}</p>
+      </List>
+      <Note>{t('health.kept')}</Note>
     </>
   );
 }
@@ -78,23 +75,19 @@ function LogSection({ entity, data, locale }: DetailProps) {
   });
   const lines = log.data?.lines ?? [];
   return (
-    <section className={styles.section}>
-      <div className={styles.head}>
-        <h2 className={styles.heading}>{t('log.title')}</h2>
-        <button
-          type="button"
-          className={styles.actionButton}
-          disabled={log.isFetching}
-          onClick={() => void log.refetch()}
-        >
+    <Section
+      title={t('log.title')}
+      action={
+        <Button disabled={log.isFetching} onClick={() => void log.refetch()}>
           {log.isFetched ? t('log.reload') : t('log.load')}
-        </button>
-      </div>
-      <p className={styles.help}>{t('log.help')}</p>
-      <p className={log.isError ? styles.error : styles.actionResult} role="status">
+        </Button>
+      }
+    >
+      <Note>{t('log.help')}</Note>
+      <Note tone={log.isError ? 'crit' : undefined} role="status">
         {log.isFetching ? t('widget.loading') : log.isError ? failureText(log.error, locale) : ''}
-      </p>
-      {log.data && lines.length === 0 ? <p className={styles.help}>{t('log.empty')}</p> : null}
+      </Note>
+      {log.data && lines.length === 0 ? <Note>{t('log.empty')}</Note> : null}
       {lines.length > 0 ? (
         <>
           <ol
@@ -119,12 +112,10 @@ function LogSection({ entity, data, locale }: DetailProps) {
               </li>
             ))}
           </ol>
-          {lines.length === log.data?.tail ? (
-            <p className={styles.help}>{t('log.more', { count: lines.length })}</p>
-          ) : null}
+          {lines.length === log.data?.tail ? <Note>{t('log.more', { count: lines.length })}</Note> : null}
         </>
       ) : null}
-    </section>
+    </Section>
   );
 }
 
@@ -139,16 +130,15 @@ function Details(props: DetailProps) {
     ...ONCE,
   });
   if (health.isError && (health.error as { code?: unknown }).code === 'FORBIDDEN') {
-    return <p className={styles.help}>{t('page.operatorsOnly')}</p>;
+    return <Note>{t('page.operatorsOnly')}</Note>;
   }
   return (
     <>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>{t('health.title')}</h2>
-        {health.isPending ? <p className={styles.help}>{t('widget.loading')}</p> : null}
-        {health.isError ? <p className={styles.error}>{failureText(health.error, locale)}</p> : null}
+      <Section title={t('health.title')}>
+        {health.isPending ? <Note>{t('widget.loading')}</Note> : null}
+        {health.isError ? <Note tone="crit">{failureText(health.error, locale)}</Note> : null}
         {health.data ? <HealthHistory health={health.data} locale={locale} /> : null}
-      </section>
+      </Section>
       <LogSection {...props} />
     </>
   );
@@ -165,14 +155,14 @@ export default function ContainerPage({ instanceId, params, data, actions, local
     queryKey: queryKeys.entities(instanceId, 'Guest'),
     queryFn: () => data.entities(instanceId, 'Guest'),
   });
-  if (guests.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (guests.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (guests.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (guests.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const entity = guests.data.find(({ externalId }) => externalId === params.externalId);
   if (!entity) {
     return (
       <>
         <h1>{t('page.missingTitle')}</h1>
-        <p className={styles.help}>{t('page.missing')}</p>
+        <Note>{t('page.missing')}</Note>
       </>
     );
   }
@@ -185,19 +175,16 @@ export default function ContainerPage({ instanceId, params, data, actions, local
   ];
   return (
     <>
-      <h1 className={styles.pageTitle}>{entity.name}</h1>
-      <section className={styles.section}>
-        <span className={styles.status} data-status={entity.status}>
-          <span className={styles.dot} aria-hidden="true" />
-          {stateText(entity, t)}
-        </span>
-        <span className={styles.sub}>{facts.filter(Boolean).join(' · ')}</span>
-        <UsageMeter what="cpu" pct={cpuPct} locale={locale} />
+      <PageTitle>{entity.name}</PageTitle>
+      <Section>
+        <Status status={entity.status}>{stateText(entity, t)}</Status>
+        <Detail>{facts.filter(Boolean).join(' · ')}</Detail>
+        <Meter label={t('usage.cpu')} pct={cpuPct} />
         {typeof memBytes === 'number' ? (
-          <span className={styles.sub}>{t('usage.mem', { value: formatBytes(memBytes, locale) })}</span>
+          <Detail>{t('usage.mem', { value: formatBytes(memBytes, locale) })}</Detail>
         ) : null}
         <RestartButton entity={entity} available={available.data ?? []} actions={actions} locale={locale} />
-      </section>
+      </Section>
       <Details key={entity.id} entity={entity} data={data} locale={locale} />
     </>
   );

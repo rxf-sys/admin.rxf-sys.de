@@ -406,9 +406,11 @@ export default defineWebPlugin({
   Entitäten der Instanz auf einmal, in gleich breiten Schritten. Einmal je Widget abfragen, nicht je Zeile,
   und nur so viele Punkte, wie das Diagramm zeigen kann.
 - **Darstellung:**
+  - Zeilen, Balken, Knöpfe, Hinweise und Formularfelder kommen aus `@rxf/ui` (Übersicht in `docs/design/README.md`,
+    Abschnitt „Bausteine“). Eigenes CSS nur für das, was kein anderes Plugin zeichnet, mit Farben und Abständen aus
+    den Tokens.
   - Status immer als Text und Farbe, nie nur als Farbe.
   - Kleine Diagramme als eigenes SVG nach dem dataviz-Skill.
-  - Farben und Abstände nur aus den Tokens (`packages/ui`).
 - **Grenzen:**
   - Kein `dangerouslySetInnerHTML` und keine Inline-Styles, weil die CSP sie verbietet.
   - Jeder `plugin-*`-Chunk ist höchstens 60 KB gzip groß.

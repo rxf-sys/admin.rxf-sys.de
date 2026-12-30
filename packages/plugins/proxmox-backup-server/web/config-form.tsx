@@ -1,7 +1,7 @@
+import { FieldGrid, Form, SelectField, Steps, TextArea, TextField } from '@rxf/ui';
 import type { ConfigFormProps, PluginConfig } from '@rxf/web-sdk';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { translator } from './i18n.ts';
-import styles from './pbs.module.css';
 
 const HOSTNAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
@@ -69,7 +69,6 @@ function validate(state: FormState, isNew: boolean, t: ReturnType<typeof transla
 
 export default function PbsConfigForm({ value, onChange, locale }: ConfigFormProps) {
   const t = translator(locale);
-  const id = useId();
   const [state, setState] = useState(() => fromConfig(value));
   const [touched, setTouched] = useState(false);
   const errors = validate(state, value === null, t);
@@ -86,10 +85,10 @@ export default function PbsConfigForm({ value, onChange, locale }: ConfigFormPro
   const error = (key: keyof FormState) => (touched ? errors[key] : undefined);
 
   return (
-    <div className={styles.form}>
+    <Form>
       <details>
         <summary>{t('form.guide')}</summary>
-        <ol className={styles.steps}>
+        <Steps>
           <li>
             <code>{t('form.step1')}</code>
           </li>
@@ -97,11 +96,10 @@ export default function PbsConfigForm({ value, onChange, locale }: ConfigFormPro
             <code>{t('form.step2')}</code>
           </li>
           <li>{t('form.step3')}</li>
-        </ol>
+        </Steps>
       </details>
-      <div className={styles.grid}>
+      <FieldGrid>
         <TextField
-          id={`${id}-host`}
           label={t('form.host')}
           hint={t('form.hostHelp')}
           value={state.host}
@@ -110,7 +108,6 @@ export default function PbsConfigForm({ value, onChange, locale }: ConfigFormPro
           onChange={(host) => set({ host })}
         />
         <TextField
-          id={`${id}-port`}
           label={t('form.port')}
           value={state.port}
           error={error('port')}
@@ -119,7 +116,6 @@ export default function PbsConfigForm({ value, onChange, locale }: ConfigFormPro
           onChange={(port) => set({ port })}
         />
         <TextField
-          id={`${id}-token`}
           label={t('form.tokenId')}
           hint={t('form.tokenIdHelp')}
           value={state.tokenId}
@@ -127,52 +123,35 @@ export default function PbsConfigForm({ value, onChange, locale }: ConfigFormPro
           onChange={(tokenId) => set({ tokenId })}
         />
         <TextField
-          id={`${id}-secret`}
           label={t('form.tokenSecret')}
-          {...(value === null ? {} : { hint: t('form.tokenSecretKeep') })}
+          hint={value === null ? undefined : t('form.tokenSecretKeep')}
           value={state.tokenSecret}
           error={error('tokenSecret')}
           type="password"
           autoComplete="off"
           onChange={(tokenSecret) => set({ tokenSecret })}
         />
-      </div>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={`${id}-tls`}>
-          {t('form.tls')}
-        </label>
-        <select
-          id={`${id}-tls`}
-          className={styles.input}
-          value={state.tlsMode}
-          onChange={(event) => set({ tlsMode: event.target.value as TlsMode })}
-        >
-          <option value="tofu">{t('form.tlsTofu')}</option>
-          <option value="system">{t('form.tlsSystem')}</option>
-          <option value="ca">{t('form.tlsCa')}</option>
-        </select>
-      </div>
+      </FieldGrid>
+      <SelectField
+        label={t('form.tls')}
+        value={state.tlsMode}
+        options={[
+          ['tofu', t('form.tlsTofu')],
+          ['system', t('form.tlsSystem')],
+          ['ca', t('form.tlsCa')],
+        ]}
+        onChange={(tlsMode) => set({ tlsMode })}
+      />
       {state.tlsMode === 'ca' ? (
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`${id}-ca`}>
-            {t('form.caPem')}
-          </label>
-          <textarea
-            id={`${id}-ca`}
-            className={`${styles.input} ${styles.textarea}`}
-            value={state.caPem}
-            spellCheck={false}
-            aria-invalid={error('caPem') ? true : undefined}
-            aria-describedby={`${id}-ca-hint`}
-            onChange={(event) => set({ caPem: event.target.value })}
-          />
-          <span id={`${id}-ca-hint`} className={styles.help}>
-            {error('caPem') ?? t('form.caPemHelp')}
-          </span>
-        </div>
+        <TextArea
+          label={t('form.caPem')}
+          hint={t('form.caPemHelp')}
+          value={state.caPem}
+          error={error('caPem')}
+          onChange={(caPem) => set({ caPem })}
+        />
       ) : null}
       <TextField
-        id={`${id}-hours`}
         label={t('form.overdueHours')}
         hint={t('form.overdueHoursHelp')}
         value={state.overdueHours}
@@ -181,50 +160,6 @@ export default function PbsConfigForm({ value, onChange, locale }: ConfigFormPro
         type="number"
         onChange={(overdueHours) => set({ overdueHours })}
       />
-    </div>
-  );
-}
-
-function TextField(props: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string | undefined;
-  hint?: string;
-  type?: string;
-  placeholder?: string;
-  autoComplete?: string;
-}) {
-  const described = [props.hint ? `${props.id}-hint` : '', props.error ? `${props.id}-error` : '']
-    .filter(Boolean)
-    .join(' ');
-  return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={props.id}>
-        {props.label}
-      </label>
-      <input
-        id={props.id}
-        className={styles.input}
-        type={props.type ?? 'text'}
-        value={props.value}
-        placeholder={props.placeholder}
-        autoComplete={props.autoComplete}
-        aria-invalid={props.error ? true : undefined}
-        aria-describedby={described || undefined}
-        onChange={(event) => props.onChange(event.target.value)}
-      />
-      {props.hint ? (
-        <span id={`${props.id}-hint`} className={styles.help}>
-          {props.hint}
-        </span>
-      ) : null}
-      {props.error ? (
-        <span id={`${props.id}-error`} className={styles.error}>
-          {props.error}
-        </span>
-      ) : null}
-    </div>
+    </Form>
   );
 }

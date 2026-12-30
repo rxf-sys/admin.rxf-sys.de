@@ -1,8 +1,8 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Entry, List, Note, Section } from '@rxf/ui';
 import type { Locale, PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { formatBytes, formatTime, taskType, translator } from '../i18n.ts';
-import styles from '../pbs.module.css';
 
 const KINDS = ['verify', 'prune', 'gc'] as const;
 const STATES = ['ok', 'failed', 'warning', 'unknown', 'running', 'never', 'disabled'] as const;
@@ -16,15 +16,6 @@ interface FailedTask {
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
-
-function Status({ status, children }: { status: string; children: string }) {
-  return (
-    <span className={styles.status} data-status={status}>
-      <span className={styles.dot} aria-hidden="true" />
-      {children}
-    </span>
-  );
-}
 
 function JobEntry({ entity, locale }: { entity: EntityResponse; locale: Locale }) {
   const t = translator(locale);
@@ -45,17 +36,16 @@ function JobEntry({ entity, locale }: { entity: EntityResponse; locale: Locale }
     typeof a.dedupFactor === 'number' ? t('job.dedup', { factor: a.dedupFactor }) : '',
   ];
   return (
-    <li className={styles.entry}>
-      <Status status={state === 'never' || state === 'disabled' ? 'unknown' : entity.status}>
-        {t(`job.${state}`)}
-      </Status>
-      <span className={styles.name}>
-        <span className={styles.entryTitle}>{[text(a.store), text(a.comment)].filter(Boolean).join(' · ')}</span>
-        {a.message ? <span className={styles.sub}>{text(a.message)}</span> : null}
-        <span className={styles.sub}>{details.filter(Boolean).join(' · ')}</span>
-        {a.job === 'gc' && a.lastRun ? <span className={styles.sub}>{sizes.filter(Boolean).join(' · ')}</span> : null}
-      </span>
-    </li>
+    <Entry
+      status={state === 'never' || state === 'disabled' ? 'unknown' : entity.status}
+      state={t(`job.${state}`)}
+      title={[text(a.store), text(a.comment)].filter(Boolean).join(' · ')}
+      sub={[
+        text(a.message),
+        details.filter(Boolean).join(' · '),
+        a.job === 'gc' && a.lastRun ? sizes.filter(Boolean).join(' · ') : '',
+      ]}
+    />
   );
 }
 
@@ -64,18 +54,17 @@ function Jobs({ entities, locale }: { entities: EntityResponse[]; locale: Locale
   return KINDS.map((kind) => {
     const jobs = entities.filter((entity) => entity.attrs.job === kind);
     return (
-      <section key={kind} className={styles.section}>
-        <h2 className={styles.heading}>{t(`job.${kind}`)}</h2>
+      <Section key={kind} title={t(`job.${kind}`)}>
         {jobs.length === 0 ? (
-          <p className={styles.help}>{t(`job.${kind}None`)}</p>
+          <Note>{t(`job.${kind}None`)}</Note>
         ) : (
-          <ul className={styles.list}>
+          <List>
             {jobs.map((entity) => (
               <JobEntry key={entity.id} entity={entity} locale={locale} />
             ))}
-          </ul>
+          </List>
         )}
-      </section>
+      </Section>
     );
   });
 }
@@ -85,29 +74,25 @@ function Tasks({ entity, locale }: { entity: EntityResponse; locale: Locale }) {
   const { days, complete, more } = entity.attrs;
   const failed = entity.attrs.failed as FailedTask[];
   return (
-    <section className={styles.section}>
-      <h2 className={styles.heading}>{t('tasks.title', { days: Number(days) })}</h2>
-      {complete ? null : <p className={styles.help}>{t('tasks.limited')}</p>}
-      {failed.length === 0 && complete ? <p className={styles.help}>{t('tasks.none')}</p> : null}
+    <Section title={t('tasks.title', { days: Number(days) })}>
+      {complete ? null : <Note>{t('tasks.limited')}</Note>}
+      {failed.length === 0 && complete ? <Note>{t('tasks.none')}</Note> : null}
       {failed.length > 0 ? (
-        <ul className={styles.list}>
+        <List>
           {failed.map((task) => (
-            <li key={`${task.endedAt} ${task.type} ${task.id}`} className={styles.entry}>
-              <Status status={task.result === 'failed' ? 'crit' : 'warn'}>{t(`tasks.${task.result}`)}</Status>
-              <span className={styles.name}>
-                <span className={styles.entryTitle}>
-                  {[taskType(task.type, locale), task.id].filter(Boolean).join(' · ')}
-                </span>
-                {task.message ? <span className={styles.sub}>{task.message}</span> : null}
-                <span className={styles.sub}>{formatTime(task.endedAt, locale)}</span>
-              </span>
-            </li>
+            <Entry
+              key={`${task.endedAt} ${task.type} ${task.id}`}
+              status={task.result === 'failed' ? 'crit' : 'warn'}
+              state={t(`tasks.${task.result}`)}
+              title={[taskType(task.type, locale), task.id].filter(Boolean).join(' · ')}
+              sub={[task.message, formatTime(task.endedAt, locale)]}
+            />
           ))}
-        </ul>
+        </List>
       ) : null}
-      {more ? <p className={styles.help}>{t('tasks.more')}</p> : null}
-      <p className={styles.help}>{t('page.asOf', { time: formatTime(entity.lastSeen, locale) })}</p>
-    </section>
+      {more ? <Note>{t('tasks.more')}</Note> : null}
+      <Note>{t('page.asOf', { time: formatTime(entity.lastSeen, locale) })}</Note>
+    </Section>
   );
 }
 
@@ -123,14 +108,14 @@ export default function JobsPage({ instanceId, data, locale }: PageProps) {
     queryKey: queryKeys.entities(instanceId, 'Service'),
     queryFn: () => data.entities(instanceId, 'Service'),
   });
-  if (jobs.isPending || service.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (jobs.isError || service.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (jobs.isPending || service.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (jobs.isError || service.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const tasks = service.data.find((entity) => entity.externalId === 'tasks');
-  if (jobs.data.length === 0 && !tasks) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (jobs.data.length === 0 && !tasks) return <Note>{t('widget.empty')}</Note>;
   return (
-    <div className={styles.page}>
+    <>
       {jobs.data.length > 0 ? <Jobs entities={jobs.data} locale={locale} /> : null}
       {tasks ? <Tasks entity={tasks} locale={locale} /> : null}
-    </div>
+    </>
   );
 }

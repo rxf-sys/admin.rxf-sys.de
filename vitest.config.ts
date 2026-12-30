@@ -10,6 +10,7 @@ export default defineConfig({
       { extends: true, test: { name: 'contracts', root: 'packages/contracts', environment: 'node' } },
       { extends: true, test: { name: 'i18n', root: 'packages/i18n', environment: 'node' } },
       { extends: true, test: { name: 'sdk', root: 'packages/sdk', environment: 'node' } },
+      { extends: true, test: { name: 'ui', root: 'packages/ui', environment: 'jsdom' } },
       { extends: true, test: { name: 'plugin-uptime', root: 'packages/plugins/uptime', environment: 'node' } },
       {
         extends: true,

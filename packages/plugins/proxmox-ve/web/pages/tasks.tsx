@@ -1,8 +1,8 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Entry, List, Note, Section } from '@rxf/ui';
 import type { PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { formatTime, taskType, translator } from '../i18n.ts';
-import styles from '../pve.module.css';
 
 interface FailedTask {
   node: string;
@@ -25,10 +25,10 @@ export default function TasksPage({ instanceId, data, locale }: PageProps) {
     queryKey: queryKeys.entities(instanceId, 'Guest'),
     queryFn: () => data.entities(instanceId, 'Guest'),
   });
-  if (service.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (service.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (service.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (service.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const entity: EntityResponse | undefined = service.data.find(({ externalId }) => externalId === 'tasks');
-  if (!entity) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (!entity) return <Note>{t('widget.empty')}</Note>;
 
   const { days, more } = entity.attrs;
   const failed = entity.attrs.failed as FailedTask[];
@@ -38,33 +38,24 @@ export default function TasksPage({ instanceId, data, locale }: PageProps) {
     return guest ? `${guest.name} (${id})` : id;
   };
   return (
-    <section className={styles.section}>
-      <h2 className={styles.heading}>{t('tasks.title', { days: Number(days) })}</h2>
-      {skipped.length > 0 ? <p className={styles.help}>{t('tasks.skipped', { nodes: skipped.join(', ') })}</p> : null}
-      {failed.length === 0 && skipped.length === 0 ? <p className={styles.help}>{t('tasks.none')}</p> : null}
+    <Section title={t('tasks.title', { days: Number(days) })}>
+      {skipped.length > 0 ? <Note>{t('tasks.skipped', { nodes: skipped.join(', ') })}</Note> : null}
+      {failed.length === 0 && skipped.length === 0 ? <Note>{t('tasks.none')}</Note> : null}
       {failed.length > 0 ? (
-        <ul className={styles.list}>
+        <List>
           {failed.map((task) => (
-            <li key={`${task.node} ${task.endedAt} ${task.type} ${task.id}`} className={styles.entry}>
-              <span className={styles.status} data-status={task.result === 'failed' ? 'crit' : 'warn'}>
-                <span className={styles.dot} aria-hidden="true" />
-                {t(`tasks.${task.result}`)}
-              </span>
-              <span className={styles.name}>
-                <span className={styles.entryTitle}>
-                  {[taskType(task.type, locale), about(task)].filter(Boolean).join(' · ')}
-                </span>
-                {task.message ? <span className={styles.sub}>{task.message}</span> : null}
-                <span className={styles.sub}>
-                  {formatTime(task.endedAt, locale)} · {task.node}
-                </span>
-              </span>
-            </li>
+            <Entry
+              key={`${task.node} ${task.endedAt} ${task.type} ${task.id}`}
+              status={task.result === 'failed' ? 'crit' : 'warn'}
+              state={t(`tasks.${task.result}`)}
+              title={[taskType(task.type, locale), about(task)].filter(Boolean).join(' · ')}
+              sub={[task.message, `${formatTime(task.endedAt, locale)} · ${task.node}`]}
+            />
           ))}
-        </ul>
+        </List>
       ) : null}
-      {more ? <p className={styles.help}>{t('tasks.more')}</p> : null}
-      <p className={styles.help}>{t('page.asOf', { time: formatTime(entity.lastSeen, locale) })}</p>
-    </section>
+      {more ? <Note>{t('tasks.more')}</Note> : null}
+      <Note>{t('page.asOf', { time: formatTime(entity.lastSeen, locale) })}</Note>
+    </Section>
   );
 }

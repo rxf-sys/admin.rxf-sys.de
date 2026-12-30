@@ -134,8 +134,8 @@ describe('widgets', () => {
     expect(screen.getByText('Offline')).toBeTruthy();
     expect(screen.getByText('Fast voll')).toBeTruthy();
     expect(screen.getByText('Nicht verfügbar')).toBeTruthy();
-    expect(screen.getByLabelText('CPU: 7,1 %')).toBeTruthy();
-    expect(screen.getByLabelText('RAM: 40,6 %').parentElement?.getAttribute('title')).toBe('26 GiB von 64 GiB');
+    expect(screen.getByLabelText('CPU: 7 %')).toBeTruthy();
+    expect(screen.getByLabelText('RAM: 41 %').parentElement?.getAttribute('title')).toBe('26 GiB von 64 GiB');
   });
 
   it('lists guests, running first, with status in words', async () => {
@@ -157,7 +157,8 @@ describe('widgets', () => {
     const names = screen.getAllByText(/^(pbs|immich|lab)$/).map((el) => el.textContent);
     expect(names).toEqual(['immich', 'lab', 'pbs']);
     expect(screen.getByText('CT 104')).toBeTruthy();
-    expect(screen.getByText('Gestoppt')).toBeTruthy();
+    // Grey, although nothing is wrong with it: green would look as if it was running.
+    expect(screen.getByText('Gestoppt').querySelector('[data-status=unknown]')).toBeTruthy();
     expect(screen.getByText('Unbekannt')).toBeTruthy();
   });
 

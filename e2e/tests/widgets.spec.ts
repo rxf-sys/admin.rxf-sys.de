@@ -5,6 +5,9 @@ import { expectAccessible, shoot, test } from './support.ts';
 import { alerts, boards, linksOf } from './widget-data.ts';
 
 const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
+const manifests: { id: string; category: string; name: { de: string } }[] = readdirSync(PLUGINS).map((id) =>
+  JSON.parse(readFileSync(join(PLUGINS, id, 'manifest.json'), 'utf8')),
+);
 
 /**
  * Answers the whole API from fixtures. The server cannot stand in here: its SSRF guard rightly refuses fake
@@ -96,9 +99,7 @@ async function expectToFit(page: Page) {
 
 test('every widget shows its data, is accessible and fits the screen', async ({ page }, testInfo) => {
   // A new plugin has to come with fixtures; channels have no widgets.
-  const withWidgets = readdirSync(PLUGINS).filter(
-    (id) => JSON.parse(readFileSync(join(PLUGINS, id, 'manifest.json'), 'utf8')).category !== 'channel',
-  );
+  const withWidgets = manifests.filter(({ category }) => category !== 'channel').map(({ id }) => id);
   expect(boards.map((b) => b.instance.pluginId).sort()).toEqual(withWidgets.sort());
 
   const unknown = await serveBoards(page);
@@ -161,6 +162,29 @@ for (const { instance, detail } of boards) {
     await expectToFit(page);
     await expectAccessible(page);
     await shoot(page, `page-${instance.pluginId}-detail`, testInfo);
+    expect(unknown).toEqual([]);
+  });
+}
+
+for (const { id, name } of manifests) {
+  test(`the form of ${name.de} marks what is wrong, is accessible and fits the screen`, async ({ page }, testInfo) => {
+    const unknown = await serveBoards(page);
+    await page.route('**/api/plugins/catalog', (route) => route.fulfill({ json: { plugins: manifests } }));
+    // Nothing is set up yet, so every plugin can be chosen.
+    await page.route('**/api/instances', (route) => route.fulfill({ json: { instances: [] } }));
+    await page.goto('/onboarding');
+    await page.getByRole('button', { name: `${name.de} auswählen`, exact: true }).click();
+    const form = page.locator('form');
+    await expect(form.getByText('Wird geladen')).toHaveCount(0);
+    // Fits no field that has rules. Number fields do not take it.
+    for (const field of await form.locator('textarea, input:not([type=number], [type=checkbox])').all()) {
+      await field.fill('!');
+      await field.blur();
+    }
+    await expect(form.locator('[aria-invalid=true]').first()).toBeVisible();
+    await expectToFit(page);
+    await expectAccessible(page);
+    await shoot(page, `form-${id}`, testInfo);
     expect(unknown).toEqual([]);
   });
 }

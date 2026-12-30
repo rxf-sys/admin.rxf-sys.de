@@ -343,7 +343,8 @@ describe('pages', () => {
       { ...nothing, name: 'Drucker', ip: '192.168.2.60', type: 'wired', deviceId: 'gw', connectedAt: 0 },
     ],
   };
-  const names = () => screen.getAllByRole('listitem').map((item) => item.firstChild?.textContent);
+  const names = () =>
+    screen.getAllByRole('listitem').map((item) => /^(Drucker|Laptop|Ohne Namen)/.exec(item.textContent ?? '')?.[0]);
 
   it('lists clients once, and filters by name, address and device without asking again', async () => {
     const query = renderPage(ClientsPage, { ...network, Service: [site] }, { query: async () => list });

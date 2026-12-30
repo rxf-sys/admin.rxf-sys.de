@@ -13,7 +13,7 @@ apps/server        @rxf/server   Fastify-Kern, API unter /api
 apps/web           @rxf/web      React-Shell (Vite)
 packages/contracts @rxf/contracts API-Schemas (zod/mini), von Server und Web geteilt
 packages/i18n      @rxf/i18n     typisierte Kataloge, Deutsch ist Quellsprache
-packages/ui        @rxf/ui       Design-Tokens und Schriften (docs/design/README.md)
+packages/ui        @rxf/ui       Design-Tokens, Schriften und Bausteine der Plugins (docs/design/README.md)
 packages/sdk       @rxf/sdk      Server-Vertrag der Plugins, HTTP-Client mit Allowlist und Pinning
 packages/web-sdk   @rxf/web-sdk  Web-Vertrag der Plugins (Widgets, Onboarding)
 packages/plugins/* je Plugin ein Paket (docs/PLUGINS.md)

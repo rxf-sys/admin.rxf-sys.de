@@ -1,11 +1,10 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Detail, List, linkClass, Meter, Note, PageTitle, Row, Section, Status, Table } from '@rxf/ui';
 import type { Locale, PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { formatSpeed, formatTime, translator } from '../i18n.ts';
-import styles from '../unifi.module.css';
 import { roleOf, stateText } from '../widgets/device.ts';
 import { DeviceActions } from '../widgets/restart.tsx';
-import { UsageMeter } from '../widgets/usage.tsx';
 
 interface Port {
   idx: number;
@@ -24,6 +23,8 @@ interface Radio {
   widthMhz: number | null;
 }
 
+const PORT_COLOR = { up: 'ok', down: 'off', unknown: 'unknown' } as const;
+
 /** Written by the collector; null while the device is offline or the console did not answer. */
 function listOf<T>(value: unknown): T[] | null {
   return Array.isArray(value) ? (value as T[]) : null;
@@ -34,10 +35,8 @@ function PortTable({ ports, locale }: { ports: readonly Port[]; locale: Locale }
   const withPoe = ports.some((port) => port.poe !== null);
   return (
     <>
-      <p className={styles.help}>
-        {t('ports.summary', { up: ports.filter((port) => port.state === 'up').length, total: ports.length })}
-      </p>
-      <table className={styles.table}>
+      <Note>{t('ports.summary', { up: ports.filter((port) => port.state === 'up').length, total: ports.length })}</Note>
+      <Table>
         <thead>
           <tr>
             <th scope="col">{t('ports.port')}</th>
@@ -50,18 +49,17 @@ function PortTable({ ports, locale }: { ports: readonly Port[]; locale: Locale }
             <tr key={port.idx}>
               <th scope="row">{[port.idx, port.connector].filter((part) => part !== null).join(' · ')}</th>
               <td>
-                <span className={styles.status} data-state={port.state}>
-                  <span className={styles.dot} aria-hidden="true" />
+                <Status status={PORT_COLOR[port.state]}>
                   {port.state === 'up' && port.speedMbps !== null
                     ? formatSpeed(port.speedMbps, locale)
                     : t(`port.${port.state}`)}
-                </span>
+                </Status>
               </td>
               {withPoe ? <td>{port.poe === null ? '–' : t(`poe.${port.poe}`)}</td> : null}
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }
@@ -81,18 +79,14 @@ function RadioList({ radios, locale }: { radios: readonly Radio[]; locale: Local
   const t = translator(locale);
   const number = new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB');
   return (
-    <section className={styles.section}>
-      <h2 className={styles.heading}>{t('radios.title')}</h2>
-      <ul className={styles.list}>
+    <Section title={t('radios.title')}>
+      <List>
         {radios.map((radio, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: two radios can share a band and the order is the device's
-          <li key={index} className={styles.client}>
-            <span className={styles.title}>{t('radio.band', { ghz: number.format(radio.ghz) })}</span>
-            <span className={styles.sub}>{radioText(radio, locale)}</span>
-          </li>
+          <Row key={index} title={t('radio.band', { ghz: number.format(radio.ghz) })} sub={radioText(radio, locale)} />
         ))}
-      </ul>
-    </section>
+      </List>
+    </Section>
   );
 }
 
@@ -124,14 +118,14 @@ export default function DevicePage({ instanceId, params, data, actions, locale, 
     queryKey: queryKeys.entities(instanceId, 'NetworkDevice'),
     queryFn: () => data.entities(instanceId, 'NetworkDevice'),
   });
-  if (devices.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (devices.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (devices.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (devices.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const entity = devices.data.find(({ externalId }) => externalId === params.externalId);
   if (!entity) {
     return (
       <>
         <h1>{t('page.device.missingTitle')}</h1>
-        <p className={styles.help}>{t('page.device.missing')}</p>
+        <Note>{t('page.device.missing')}</Note>
       </>
     );
   }
@@ -141,32 +135,28 @@ export default function DevicePage({ instanceId, params, data, actions, locale, 
   const radios = listOf<Radio>(entity.attrs.radios) ?? [];
   return (
     <>
-      <h1 className={styles.pageTitle}>{entity.name}</h1>
-      <section className={styles.section}>
-        <span className={styles.status} data-status={entity.status}>
-          <span className={styles.dot} aria-hidden="true" />
-          {stateText(entity, t)}
-        </span>
-        <span className={styles.sub}>{facts(entity, locale)}</span>
+      <PageTitle>{entity.name}</PageTitle>
+      <Section>
+        <Status status={entity.status}>{stateText(entity, t)}</Status>
+        <Detail>{facts(entity, locale)}</Detail>
         {uplink ? (
-          <span className={styles.sub}>
+          <Detail>
             {t('fact.uplink')}{' '}
-            <PageLink page="devices/$externalId" params={{ externalId: uplink.externalId }} className={styles.link}>
+            <PageLink page="devices/$externalId" params={{ externalId: uplink.externalId }} className={linkClass}>
               {uplink.name}
             </PageLink>
-          </span>
+          </Detail>
         ) : null}
-        {entity.attrs.firmwareUpdatable === true ? <span className={styles.sub}>{t('device.update')}</span> : null}
-        <UsageMeter what="cpu" pct={cpuPct} locale={locale} />
-        <UsageMeter what="mem" pct={memPct} locale={locale} />
+        {entity.attrs.firmwareUpdatable === true ? <Detail>{t('device.update')}</Detail> : null}
+        <Meter label={t('usage.cpu')} pct={cpuPct} />
+        <Meter label={t('usage.mem')} pct={memPct} />
         <DeviceActions entity={entity} available={available.data ?? []} actions={actions} locale={locale} />
-      </section>
-      <section className={styles.section}>
-        <h2 className={styles.heading}>{t('ports.title')}</h2>
-        {ports === null ? <p className={styles.help}>{t('ports.unavailable')}</p> : null}
-        {ports?.length === 0 ? <p className={styles.help}>{t('ports.none')}</p> : null}
+      </Section>
+      <Section title={t('ports.title')}>
+        {ports === null ? <Note>{t('ports.unavailable')}</Note> : null}
+        {ports?.length === 0 ? <Note>{t('ports.none')}</Note> : null}
         {ports && ports.length > 0 ? <PortTable ports={ports} locale={locale} /> : null}
-      </section>
+      </Section>
       {radios.length > 0 ? <RadioList radios={radios} locale={locale} /> : null}
     </>
   );

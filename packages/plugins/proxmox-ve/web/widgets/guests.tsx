@@ -1,9 +1,9 @@
 import { type ActionSummary, type EntityLink, type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Actions, Button, List, Meter, Meters, Note, Row, Stack } from '@rxf/ui';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
-import styles from '../pve.module.css';
-import { percent, UsageMeter } from './usage.tsx';
+import { percent, usedOf } from '../usage.ts';
 
 const STATES = ['running', 'stopped', 'paused'] as const;
 
@@ -51,23 +51,18 @@ function GuestActions({
         : t('action.failedCode', { code: run.data.errorCode ?? '' })
       : '';
   return (
-    <span className={styles.actions}>
+    <Actions result={run.isPending ? t('action.running') : outcome}>
       {fitting.map((action) => (
-        <button
+        <Button
           key={action.id}
-          type="button"
-          className={styles.actionButton}
           disabled={run.isPending}
           aria-label={t('action.for', { action: action.label[locale], name: entity.name })}
           onClick={() => run.mutate(action)}
         >
           {action.label[locale]}
-        </button>
+        </Button>
       ))}
-      <span className={styles.actionResult} role="status">
-        {run.isPending ? t('action.running') : outcome}
-      </span>
-    </span>
+    </Actions>
   );
 }
 
@@ -104,29 +99,23 @@ function GuestRow({
   const a = entity.attrs;
   const kind = a.type === 'lxc' ? 'type.lxc' : 'type.qemu';
   return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={entity.status} data-state={String(a.state)}>
-        <span className={styles.dot} aria-hidden="true" />
-        {stateText(entity, t)}
-      </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{entity.name}</span>
-        <span className={styles.sub}>
-          {[t(kind, { vmid: String(a.vmid ?? '') }), ...linkText(links, t)].join(' · ')}
-        </span>
-      </span>
-      <span className={styles.usage}>
-        <UsageMeter what="cpu" pct={typeof a.cpuPct === 'number' ? a.cpuPct : null} locale={locale} />
-        <UsageMeter
-          what="mem"
+    <Row
+      // A stopped guest is no problem, but it does not run either.
+      status={a.state === 'stopped' ? 'unknown' : entity.status}
+      state={stateText(entity, t)}
+      title={entity.name}
+      sub={[t(kind, { vmid: String(a.vmid ?? '') }), ...linkText(links, t)].join(' · ')}
+    >
+      <Meters>
+        <Meter label={t('usage.cpu')} pct={a.cpuPct} />
+        <Meter
+          label={t('usage.mem')}
           pct={percent(a.memUsed, a.memTotal)}
-          used={a.memUsed as number}
-          total={a.memTotal as number}
-          locale={locale}
+          detail={usedOf(a.memUsed, a.memTotal, locale)}
         />
-      </span>
+      </Meters>
       <GuestActions entity={entity} available={available} actions={actions} locale={locale} />
-    </li>
+    </Row>
   );
 }
 
@@ -143,17 +132,17 @@ export default function GuestsWidget({ instanceId, data, actions, locale }: Widg
   });
   // An extra: without it the guests still show.
   const links = useQuery({ queryKey: queryKeys.entityLinks(instanceId), queryFn: () => data.links(instanceId) });
-  if (guests.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (guests.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (guests.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (guests.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (guests.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (guests.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const running = guests.data.filter((g) => g.attrs.state === 'running' && g.statusReason !== 'NODE_OFFLINE');
   const sorted = [...guests.data].sort(
     (a, b) => Number(b.attrs.state === 'running') - Number(a.attrs.state === 'running') || a.name.localeCompare(b.name),
   );
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>{t('guests.summary', { running: running.length, total: guests.data.length })}</p>
-      <ul className={styles.list}>
+    <Stack>
+      <Note>{t('guests.summary', { running: running.length, total: guests.data.length })}</Note>
+      <List>
         {sorted.map((entity) => (
           <GuestRow
             key={entity.id}
@@ -164,7 +153,7 @@ export default function GuestsWidget({ instanceId, data, actions, locale }: Widg
             actions={actions}
           />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }
