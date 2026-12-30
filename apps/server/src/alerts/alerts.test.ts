@@ -48,7 +48,7 @@ describe('alerts', () => {
     t = testApp();
     admin = await signedInAdmin(t);
     store = new EntityStore(t.database);
-    bus = new EventBus(() => t.clock.now);
+    bus = new EventBus();
     check = null;
     engine = newEngine();
     t.database.db

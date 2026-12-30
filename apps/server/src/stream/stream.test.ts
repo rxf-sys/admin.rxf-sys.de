@@ -1,9 +1,14 @@
 import { get, type IncomingMessage } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect, type Socket } from 'node:net';
 import { type CollectResult, defineConfig, defineServerPlugin, field } from '@rxf/sdk';
+import Fastify from 'fastify';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import * as OTPAuth from 'otpauth';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as z from 'zod/mini';
+import { createSession } from '../auth/sessions.ts';
+import type { Scheduler } from '../collect/scheduler.ts';
+import { users } from '../db/schema.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import {
   elevate,
@@ -13,6 +18,8 @@ import {
   type TestApp,
   testApp,
 } from '../test-support.ts';
+import { EventBus } from './bus.ts';
+import { registerStreamRoutes } from './routes.ts';
 
 let collected: CollectResult;
 let runs = 0;
@@ -78,15 +85,16 @@ afterEach(async () => {
 });
 
 /** Opens the event stream and collects frames until the test is done with it. */
-function openStream(client: SignedInClient, extra: Record<string, string> = {}) {
+function openStream(client: SignedInClient) {
   let body = '';
   let response: IncomingMessage | undefined;
-  const request = get(`${base}/api/stream`, { headers: { cookie: headers(client).cookie, ...extra } }, (res) => {
+  const request = get(`${base}/api/stream`, { headers: { cookie: headers(client).cookie } }, (res) => {
     response = res;
     res.setEncoding('utf8');
     res.on('data', (chunk: string) => {
       body += chunk;
     });
+    res.on('error', () => {});
   });
   request.on('error', () => {});
   return {
@@ -101,7 +109,6 @@ function openStream(client: SignedInClient, extra: Record<string, string> = {}) 
         .split('\n\n')
         .filter((block) => block.includes('event: '))
         .map((block) => ({
-          id: /^id: (.+)$/m.exec(block)?.[1],
           type: /^event: (.+)$/m.exec(block)?.[1] as string,
           data: JSON.parse(/^data: (.+)$/m.exec(block)?.[1] ?? 'null'),
         })),
@@ -289,29 +296,67 @@ describe('GET /api/stream', () => {
     stream.close();
   });
 
-  it('replays missed events after Last-Event-ID and asks for a resync when it cannot', async () => {
-    const first = openStream(admin);
-    await createActiveInstance();
-    await vi.waitFor(() => expect(first.events().some((e) => e.type === 'metrics')).toBe(true));
-    const events = first.events().filter((e) => e.id);
-    first.close();
-
-    const replay = openStream(admin, { 'last-event-id': events[0]?.id as string });
-    await vi.waitFor(() => expect(replay.events().filter((e) => e.id).length).toBe(events.length - 1));
-    replay.close();
-
-    const resync = openStream(admin, { 'last-event-id': '00000000-1' });
-    await vi.waitFor(() => expect(resync.events().map((e) => e.type)).toEqual(['hello', 'resync']));
-    resync.close();
+  it('beats as an event: a page never sees comments, and has to notice a connection that went silent', async () => {
+    const stream = openStream(admin);
+    await vi.waitFor(() => expect(stream.events().filter((e) => e.type === 'ping').length).toBeGreaterThan(1));
+    stream.close();
   });
 
   it('ends the stream within one heartbeat after logout', async () => {
     const stream = openStream(admin);
-    await vi.waitFor(() => expect(stream.body).toContain(': ping'));
+    await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('ping'));
     await t.app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(admin) });
     await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('session'));
     expect(stream.events().at(-1)?.data).toEqual({ revoked: true });
     await vi.waitFor(() => expect(stream.response?.complete).toBe(true));
+  });
+
+  it('survives a database error in the heartbeat, and only ends the stream', async () => {
+    const stream = openStream(admin);
+    await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('ping'));
+    const select = vi.spyOn(t.database.db, 'select').mockImplementation(() => {
+      throw new Error('disk I/O error');
+    });
+    await vi.waitFor(() => expect(stream.response?.destroyed).toBe(true));
+    select.mockRestore();
+
+    const next = openStream(admin);
+    await vi.waitFor(() => expect(next.events().at(-1)?.type).toBe('ping'));
+    next.close();
+  });
+
+  it('drops a client that does not even take the end of its stream, and survives it', async () => {
+    // Only the stream, on a bus of its own: it takes megabytes until the network accepts nothing more.
+    const bus = new EventBus();
+    const app = Fastify();
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
+    app.decorateRequest('session', null);
+    app.addHook('onRequest', async (request) => {
+      request.session = { tokenHash: 'any' } as typeof request.session;
+    });
+    const scheduler = { unwatch: () => undefined } as unknown as Scheduler;
+    registerStreamRoutes(app, { db: t.database.db, bus, scheduler, now: () => t.clock.now, heartbeatMs: 40 });
+    let stalled: Socket | undefined;
+    app.server.on('connection', (socket) => {
+      stalled = socket;
+    });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const client = connect((app.server.address() as AddressInfo).port, '127.0.0.1').pause();
+    client.on('error', () => undefined);
+    onTestFinished(async () => {
+      client.destroy();
+      await app.close();
+    });
+    client.write(`GET /api/stream HTTP/1.1\r\nHost: x\r\nCookie: ${headers(admin).cookie}\r\n\r\n`);
+    await vi.waitFor(() => {
+      bus.publish('entities', { instanceId: 'x'.repeat(64 * 1024), kinds: [], version: 1 });
+      expect(stalled?.writableLength).toBeGreaterThan(0);
+    }, 5_000);
+    expect(stalled?.destroyed).toBe(false);
+
+    await t.app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(admin) });
+    await vi.waitFor(() => expect(stalled?.destroyed).toBe(true));
   });
 
   it('only lets the session that opened a stream steer it, and caps connections per session', async () => {
@@ -359,5 +404,22 @@ describe('GET /api/stream', () => {
     const tooMany = openStream(admin);
     await vi.waitFor(() => expect(tooMany.response?.statusCode).toBe(429));
     for (const s of [stream, ...more, tooMany]) s.close();
+  });
+
+  it('leaves connections for the other accounts, however many sessions one of them opens', async () => {
+    const { db } = t.database;
+    const robin = db.select({ id: users.id }).from(users).get()?.id as number;
+    const mara = db.insert(users).values({ username: 'mara', role: 'viewer', createdAt: 1 }).returning().get().id;
+    const open = (userId: number, count: number) => {
+      const { token } = createSession(db, { userId, mfaDone: true, ip: null, userAgent: null }, t.clock.now);
+      return Array.from({ length: count }, () => openStream({ token, csrf: '', totpSecret: '' }));
+    };
+    const allowed = [10, 10, 10, 10].flatMap((count) => open(robin, count));
+    await vi.waitFor(() => expect(allowed.every((s) => s.events().length > 0)).toBe(true));
+    const refused = open(robin, 1);
+    await vi.waitFor(() => expect(refused[0]?.response?.statusCode).toBe(429));
+    const others = open(mara, 1);
+    await vi.waitFor(() => expect(others[0]?.response?.statusCode).toBe(200));
+    for (const s of [...allowed, ...refused, ...others]) s.close();
   });
 });

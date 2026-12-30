@@ -99,7 +99,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const host = new PluginHost(options.plugins ?? pluginRegistry);
   const store = new InstanceStore(db, options.masterKey, now);
   const entities = new EntityStore(options.database);
-  const bus = new EventBus(now);
+  const bus = new EventBus();
   const scheduler = new Scheduler({
     host,
     instances: store,

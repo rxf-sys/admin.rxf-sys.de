@@ -10,37 +10,32 @@ import {
   useRef,
   useState,
 } from 'react';
-import * as z from 'zod/mini';
-import { ApiError, okResponse, sendJson } from './api.ts';
+import { ApiError, isUnreachable, okResponse, sendJson } from './api.ts';
+import { type LiveChange, openLiveConnection, readEvent } from './live-connection.ts';
 import { sessionKey } from './session.ts';
 
 /** After this long in a hidden tab, the tab reports that nothing is visible (ADR 0007). */
 const HIDDEN_GRACE_MS = 30_000;
 /** Several widgets mount at once; one watch request covers them all. */
 const WATCH_DEBOUNCE_MS = 250;
-
-const helloEvent = z.object({ connectionId: z.string() });
+/** After this long, a report that got lost is made again. */
+const WATCH_RETRY_MS = 5_000;
+/** Interruptions shorter than this are not worth a message. */
+const DOWN_GRACE_MS = 3_000;
 
 /** Turns one stream event into cache invalidations (ADR 0007: events say what changed, never the data). */
-function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): void {
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return;
-  }
+function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): void {
   switch (type) {
     case 'entities': {
-      const event = streamEventData.entities.safeParse(data);
-      if (event.success) void queryClient.invalidateQueries({ queryKey: ['entities', event.data.instanceId] });
+      const event = readEvent(streamEventData.entities, raw);
+      if (event) void queryClient.invalidateQueries({ queryKey: ['entities', event.instanceId] });
       return;
     }
     case 'metrics':
-      if (streamEventData.metrics.safeParse(data).success)
-        void queryClient.invalidateQueries({ queryKey: ['metrics'] });
+      if (readEvent(streamEventData.metrics, raw)) void queryClient.invalidateQueries({ queryKey: ['metrics'] });
       return;
     case 'instance':
-      if (streamEventData.instance.safeParse(data).success) {
+      if (readEvent(streamEventData.instance, raw)) {
         void queryClient.invalidateQueries({ queryKey: ['instances'] });
         // Alerts go away with their instance.
         void queryClient.invalidateQueries({ queryKey: ['alerts'] });
@@ -50,57 +45,63 @@ function applyStreamEvent(queryClient: QueryClient, type: string, raw: string): 
       void queryClient.invalidateQueries({ queryKey: ['alerts'] });
       return;
     case 'action': {
-      const event = streamEventData.action.safeParse(data);
-      if (event.success) void queryClient.invalidateQueries({ queryKey: ['action-runs', event.data.runId] });
+      const event = readEvent(streamEventData.action, raw);
+      if (event) void queryClient.invalidateQueries({ queryKey: ['action-runs', event.runId] });
       return;
     }
     case 'session':
-      // The server ended the session: drop what it could see, as a manual logout does, and reload the
-      // session, which sends the tab to the sign-in screen.
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
+      // The server ended the session: loading it again sends the tab to the sign-in screen, unless the person has
+      // signed in again in another tab.
       void queryClient.invalidateQueries({ queryKey: sessionKey });
-      return;
-    case 'resync':
-      // Plugin queries ask the device and are audited; only a person repeats them.
-      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'plugin-query' });
-      return;
-    default:
   }
 }
-
-const EVENT_TYPES = ['entities', 'metrics', 'instance', 'action', 'alerts', 'session', 'resync'] as const;
 
 type Register = (instanceId: string, visible: boolean) => void;
 const WatchContext = createContext<Register>(() => {});
 
+/** Null until the first connection stands; `since` is the last sign of life of the server. */
+type LiveState = { live: true } | { live: false; since: number } | null;
+const LiveContext = createContext<LiveState>(null);
+
 /**
- * One live connection per tab while signed in (EventSource reconnects with Last-Event-ID by itself), plus
- * the "who is watching" report: widgets register while they are on screen, and the tab sends their
- * instances to `/api/stream/watch` so those collectors poll at the active interval.
+ * One live connection per tab while signed in, plus the "who is watching" report: widgets register while they
+ * are on screen, and the tab sends their instances to `/api/stream/watch` so those collectors poll at the
+ * active interval.
  */
 export function LiveProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [connectionId, setConnectionId] = useState<string | null>(null);
+  const [state, setState] = useState<LiveState>(null);
   const [hidden, setHidden] = useState(false);
   const [watched, setWatched] = useState<ReadonlyMap<string, number>>(new Map());
   const sent = useRef<string | null>(null);
+  /** A new object for each loss, so that a report that gets lost twice is made a third time. */
+  const [lost, setLost] = useState<{ key: string } | null>(null);
 
   useEffect(() => {
-    const source = new EventSource('/api/stream');
-    const onHello = (event: MessageEvent<string>) => {
-      const hello = helloEvent.safeParse(JSON.parse(event.data));
-      if (hello.success) setConnectionId(hello.data.connectionId);
-    };
-    source.addEventListener('hello', onHello);
-    const listeners = EVENT_TYPES.map((type) => {
-      const listener = (event: MessageEvent<string>) => applyStreamEvent(queryClient, type, event.data);
-      source.addEventListener(type, listener);
-      return [type, listener] as const;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const close = openLiveConnection({
+      onOpen(id, missed) {
+        clearTimeout(grace);
+        grace = undefined;
+        setConnectionId(id);
+        setState({ live: true });
+        // Plugin queries ask the device and are audited; only a person repeats them.
+        if (missed) void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'plugin-query' });
+      },
+      onEvent: (type, raw) => applyChange(queryClient, type, raw),
+      onDown(lastSeen, refused) {
+        setConnectionId(null);
+        grace ??= setTimeout(() => setState({ live: false, since: lastSeen }), DOWN_GRACE_MS);
+        // Each attempt renders the message anew: once the outage lasts past midnight, it has to name the day.
+        setState((current) => (current?.live === false ? { ...current } : current));
+        // A refusal may mean that the session has ended, and the answer to a stream does not say so.
+        if (refused) void queryClient.invalidateQueries({ queryKey: sessionKey });
+      },
     });
     return () => {
-      source.removeEventListener('hello', onHello);
-      for (const [type, listener] of listeners) source.removeEventListener(type, listener);
-      source.close();
+      clearTimeout(grace);
+      close();
     };
   }, [queryClient]);
 
@@ -123,15 +124,21 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     const instanceIds = hidden ? [] : [...watched.keys()].sort();
     const key = `${connectionId}|${instanceIds.join(',')}`;
     if (sent.current === key) return;
-    const timer = setTimeout(() => {
+    const report = () => {
       sent.current = key;
       sendJson('POST', '/api/stream/watch', okResponse, { connectionId, instanceIds }).catch((error: unknown) => {
-        // A stream that reconnected in between has a new id; its hello triggers the next report.
-        if (!(error instanceof ApiError && error.code === 'STREAM_NOT_FOUND')) throw error;
+        // The connection has gone in between. The next one has a new id, and its greeting repeats the report.
+        if (error instanceof ApiError && error.code === 'STREAM_NOT_FOUND') return;
+        if (!isUnreachable(error)) throw error;
+        // Something newer may be on its way already.
+        if (sent.current !== key) return;
+        sent.current = null;
+        setLost({ key });
       });
-    }, WATCH_DEBOUNCE_MS);
+    };
+    const timer = setTimeout(report, lost?.key === key ? WATCH_RETRY_MS : WATCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [connectionId, hidden, watched]);
+  }, [connectionId, hidden, watched, lost]);
 
   const register = useCallback<Register>((instanceId, visible) => {
     setWatched((current) => {
@@ -143,8 +150,14 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  return createElement(WatchContext.Provider, { value: register }, children);
+  return createElement(
+    LiveContext.Provider,
+    { value: state },
+    createElement(WatchContext.Provider, { value: register }, children),
+  );
 }
+
+export const useLive = (): LiveState => useContext(LiveContext);
 
 /** Reports an instance as watched while `visible` is true. */
 export function useWatch(instanceId: string, visible: boolean): void {

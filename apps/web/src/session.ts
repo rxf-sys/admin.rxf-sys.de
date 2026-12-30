@@ -5,16 +5,23 @@ import { followAccount, setTimeZone } from './i18n.ts';
 
 export const sessionKey = ['session'] as const;
 
+/** Nothing of an ended session may stay in the cache for the next person at this browser. */
+export function forgetSessionData(client: QueryClient): void {
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
+}
+
 async function loadSession({ client }: { client: QueryClient }): Promise<SessionResponse> {
   const before = client.getQueryData<SessionResponse>(sessionKey);
   const session = await getJson('/api/auth/session', sessionResponse);
   // Only when an account appears, never on a refresh in an open tab: that would drop unsaved input, or backup
-  // codes and passwords that show only once.
+  // codes and passwords that show only once. Always when it takes the place of another one, signed in in another
+  // tab: the page still shows what the first one was allowed to see.
   const appeared = session.authenticated && !(before?.authenticated && before.user.id === session.user.id);
-  if (appeared && followAccount(session.user.locale)) {
+  if (appeared && (followAccount(session.user.locale) || before?.authenticated)) {
     window.location.reload();
     return new Promise(() => undefined);
   }
+  if (before?.authenticated && !session.authenticated) forgetSessionData(client);
   setCsrfToken(session.authenticated ? session.csrfToken : null);
   setTimeZone(session.authenticated ? session.instance.timeZone : null);
   return session;

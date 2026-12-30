@@ -40,11 +40,12 @@ So gibt es nur einen Pfad für Berechtigungen und Caching.
 ### Technik
 
 - `Content-Type: text/event-stream`, `Cache-Control: no-store`, keine
-  Kompression; Heartbeat-Kommentar alle 25 s (Cloudflare beendet
-  inaktive Verbindungen nach etwa 100 s).
+  Kompression; Heartbeat alle 25 s (Cloudflare beendet inaktive
+  Verbindungen nach etwa 100 s).
 - `id` je Ereignis; bei Wiederverbindung mit `Last-Event-ID` liefert der
   Server verpasste Ereignisse aus einem Ringpuffer (5 min), sonst ein
-  `resync`, das alle sichtbaren Queries invalidiert.
+  `resync`, das alle sichtbaren Queries invalidiert. **Ersetzt** durch den
+  Nachtrag vom 29.12.2026.
 - Caddy leitet `/api/stream` ohne Puffer weiter (`flush_interval -1`).
 - Je Tab eine Verbindung; das Limit von sechs Verbindungen je Host gilt
   bei HTTP/2 (Cloudflare) nicht.
@@ -68,7 +69,7 @@ So gibt es nur einen Pfad für Berechtigungen und Caching.
   definiert und von Server (Ereignisse) und Web (Queries) geteilt.
 - Ein langsamer Browser blockiert den Server nicht: Pro Verbindung gibt es
   einen begrenzten Puffer; läuft er voll, wird die Verbindung geschlossen
-  und der Browser verbindet sich mit `resync` neu.
+  und der Browser verbindet sich neu.
 - Stream-Collectors (Docker `/events`, HA WebSocket) laufen unabhängig vom
   Zuschauer-Zähler dauerhaft (Owner-Entscheidung vom 17.10.2026 für HA).
   Umgesetzt für WebSockets, siehe ADR 0010; Docker bleibt beim Abfragen im Takt.
@@ -78,8 +79,7 @@ So gibt es nur einen Pfad für Berechtigungen und Caching.
 - **Erstes Ereignis** ist `hello` mit einer `connectionId`. `POST /api/stream/watch` nimmt
   sie zusammen mit den sichtbaren `instanceIds` an. Akzeptiert wird nur die Sitzung, die den
   Stream geöffnet hat.
-- **Ereignis-IDs** sind `<boot>-<laufende Nummer>`. Nach einem Neustart passt keine alte ID
-  mehr, der Browser bekommt dann `resync`.
+- **Ereignis-IDs** waren `<boot>-<laufende Nummer>`. Seit dem Nachtrag vom 29.12.2026 gibt es keine mehr.
 - **`session`:** Der Heartbeat prüft alle 25 s die Sitzung, ohne den Leerlauf-Timeout zu
   verlängern. Ist sie abgemeldet, widerrufen oder abgelaufen, sendet der Server `session`
   und beendet den Stream, spätestens nach einem Heartbeat. Ein sofortiges Ereignis beim
@@ -102,3 +102,32 @@ So gibt es nur einen Pfad für Berechtigungen und Caching.
 - **Wer schaut zu:** Widgets melden sich an, solange ihr Rahmen sichtbar ist. Der Tab schickt die
   Instanzen gebündelt (250 ms) an `/api/stream/watch`. Ist der Tab 30 s lang unsichtbar, meldet er eine
   leere Liste. Nach einer neuen Verbindung (`hello`) meldet er die Liste erneut.
+
+## Nachtrag: Die Verbindung übersteht einen Deploy (29.12.2026)
+
+**Anlass:** Nach einem Abbruch verbindet sich ein `EventSource` zwar selbst neu. Ist die Antwort aber kein Stream, gibt
+er laut Spezifikation endgültig auf. Genau das passiert beim Deploy: Solange der Server neu startet, antwortet Caddy mit
+502. Offene Tabs blieben danach auf alten Werten stehen, ohne Hinweis.
+
+- **Neu verbinden** übernimmt der Web-Teil selbst (`apps/web/src/live-connection.ts`): nach 1, 2, 4, dann alle 8 s,
+  sofort bei der Rückkehr in den Tab oder ins Netz. Von vorn zählt er erst, wenn ein Herzschlag ankam. Eine Leitung, die
+  gleich wieder abreißt, löst so keinen Sturm an Anfragen aus.
+- **Danach lädt der Tab alles einmal frisch**, außer den Abfragen auf Wunsch (`plugin-query`). Ringpuffer, Ereignis-IDs,
+  `Last-Event-ID` und `resync` entfallen damit.
+- **Der Herzschlag ist das Ereignis `ping`**, vorher ein Kommentar. Den sieht die Seite nicht. Bleibt es 35 s lang
+  still, gilt die Verbindung als tot, etwa nach dem Ruhezustand.
+- **Lehnt der Server ab**, fragt der Tab die Sitzung ab. Ist sie beendet, geht es zur Anmeldung, und der Tab verwirft
+  alle geladenen Daten. Kennwörter und Codes vergisst er schon, sobald ihre Seite weg ist.
+- **Sichtbar im Kopf der Seite:** „Live“ oder „Keine Verbindung, Stand 14:31“, dies erst nach 3 s.
+- **Anmeldung in einem anderen Tab:** Erscheint dort ein anderes Konto, lädt sich der offene Tab neu, denn er zeigt
+  noch, was das erste Konto sehen durfte. Dasselbe Konto behält seine Seite und bekommt nur frische Werte. Ausnahme:
+  Die Seite mit den ersten Backup-Codes fragt die Sitzung nicht von selbst ab, weil die Codes nur einmal erscheinen.
+  Sie bleiben dort deshalb stehen, auch wenn sich jemand in einem anderen Tab abmeldet oder die Sitzung abläuft.
+- **Zuschauer:** Wer innerhalb der Karenz von 60 s zurückkommt, löst keinen zusätzlichen Lauf aus, weil die Collectors
+  dann noch im schnellen Takt laufen. Geht nur die Meldung der sichtbaren Instanzen verloren, wiederholt der Tab sie
+  nach 5 s.
+- **Ende eines Streams:** Nimmt ein Browser nicht einmal das Ende ab, trennt ihn der Server beim nächsten Herzschlag.
+  Vorher schrieb er in den schon beendeten Stream weiter, und dieser Fehler beendete den ganzen Prozess. Auch ein
+  Datenbankfehler beim Prüfen der Sitzung, etwa bei voller Platte, trennt nur noch diesen einen Browser.
+- **Grenzen:** Neu sind höchstens 40 Streams je Konto. Ein Konto darf beliebig viele Sitzungen haben und hätte sonst mit
+  20 davon alle 200 Streams belegt.

@@ -5,7 +5,7 @@ import { okResponse, sendJson } from '../api.ts';
 import { describeAgent } from '../app/agent.ts';
 import { t } from '../i18n.ts';
 import { passkeysSupported, registerPasskey, signInWithPasskey } from '../passkeys.ts';
-import { sessionKey } from '../session.ts';
+import { forgetSessionData, sessionKey } from '../session.ts';
 import { BackupCodes } from '../ui/BackupCodes.tsx';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError, formValues, PasswordField } from '../ui/Field.tsx';
@@ -18,6 +18,11 @@ function useRefreshSession() {
   return () => queryClient.invalidateQueries({ queryKey: sessionKey });
 }
 
+/*
+ * Whatever holds a password or a code on these pages goes with its page (`gcTime: 0`). Otherwise it would stay in
+ * the mutation cache for minutes, and the next person at this browser could read it.
+ */
+
 function submitWith(run: (values: Record<string, string>) => void) {
   return (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -28,6 +33,7 @@ function submitWith(run: (values: Record<string, string>) => void) {
 export function SetupPage() {
   const refresh = useRefreshSession();
   const setup = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/setup', okResponse, values),
     onSuccess: refresh,
   });
@@ -70,6 +76,7 @@ export function SetupPage() {
 export function LoginPage() {
   const refresh = useRefreshSession();
   const login = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/auth/login', loginResponse, values),
     onSuccess: refresh,
   });
@@ -127,13 +134,14 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => sendJson('POST', '/api/auth/logout', okResponse),
+    // Without a network it fails at once: whoever leaves the device has to know that they are still signed in.
+    networkMode: 'always',
     // Also when the server is gone right after: the app must not stay on screen as if still signed in.
-    onSuccess: () => queryClient.setQueryData<SessionResponse>(sessionKey, { authenticated: false, setupOpen: false }),
-    onSettled: async () => {
-      // Nothing of the old session may stay in the cache for the next person at this browser.
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== sessionKey[0] });
-      await refresh();
+    onSuccess: () => {
+      queryClient.setQueryData<SessionResponse>(sessionKey, { authenticated: false, setupOpen: false });
+      forgetSessionData(queryClient);
     },
+    onSettled: refresh,
   });
 }
 
@@ -142,6 +150,7 @@ export function VerifyPage() {
   const logout = useLogout();
   const [backup, setBackup] = useState(false);
   const verify = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/auth/2fa', okResponse, values),
     onSuccess: refresh,
   });
@@ -185,6 +194,7 @@ export function VerifyPage() {
           {backup ? t('verify.useTotp') : t('verify.useBackup')}
         </button>
       </p>
+      <FormError message={logout.isError ? t('nav.logoutError') : null} />
       <button type="button" className={`${styles.btn} ${styles.ghost}`} onClick={() => logout.mutate()}>
         {t('verify.cancel')}
       </button>
@@ -205,12 +215,14 @@ export function EnrolPage() {
     enabled: codes === null,
   });
   const confirm = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) =>
       sendJson('POST', '/api/auth/totp/confirm', backupCodesResponse, values),
     // The session is now complete, but the codes are shown first; refreshing would leave this page.
     onSuccess: (result) => setCodes(result.backupCodes),
   });
   const passkey = useMutation({
+    gcTime: 0,
     mutationFn: () => registerPasskey(describeAgent(navigator.userAgent)),
     onSuccess: (result) => setCodes(result.backupCodes ?? []),
   });

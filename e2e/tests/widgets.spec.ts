@@ -14,6 +14,18 @@ async function serveBoards(page: Page): Promise<string[]> {
   const unknown: string[] = [];
   let locale: string | null = null;
   let layout: unknown = null;
+  // A mocked answer ends at once, which counts as a lost connection. This one greets and then has nothing to say.
+  await page.addInitScript(() => {
+    class QuietEventSource extends EventTarget {
+      constructor() {
+        super();
+        const hello = new MessageEvent('hello', { data: JSON.stringify({ connectionId: 'e'.repeat(22) }) });
+        setTimeout(() => this.dispatchEvent(hello));
+      }
+      close() {}
+    }
+    Object.assign(globalThis, { EventSource: QuietEventSource });
+  });
   await page.route('**/api/**', async (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     const answer = (json: unknown) => route.fulfill({ json });
@@ -35,10 +47,7 @@ async function serveBoards(page: Page): Promise<string[]> {
       if (route.request().method() !== 'GET') layout = route.request().postDataJSON();
       return answer({ layout });
     }
-    // One event stream that says nothing and does not reconnect during the test.
-    if (pathname === '/api/stream') {
-      return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 600000\n\n' });
-    }
+    if (pathname === '/api/stream/watch') return answer({ ok: true });
     if (pathname === '/api/instances') return answer({ instances: boards.map((b) => b.instance) });
     if (pathname === '/api/alerts') return answer({ alerts });
     if (pathname === '/api/entities') {

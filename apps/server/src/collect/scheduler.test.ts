@@ -87,7 +87,7 @@ let checked: string[];
 function setup(options: { maxConcurrent?: number; timeoutMs?: number; enabled?: boolean } = {}) {
   const fake = plugin(options.maxConcurrent, options.timeoutMs);
   const host = new PluginHost([{ manifest, load: async () => ({ default: fake as never }) }]);
-  const bus = new EventBus(Date.now);
+  const bus = new EventBus();
   bus.subscribe((event) => events.push(event));
   const scheduler = new Scheduler({
     host,
@@ -188,6 +188,43 @@ describe('Scheduler', () => {
     const before = calls;
     await vi.advanceTimersByTimeAsync(59_000);
     expect(calls).toBeLessThanOrEqual(before + 1);
+    await scheduler.stopAll();
+  });
+
+  it('does not ask the device again for a viewer who is back within the grace period', async () => {
+    const { scheduler, row } = setup();
+    await scheduler.start(row);
+    scheduler.watch('conn-1', [row.id]);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = calls;
+    // A line that breaks again and again, or a tab that alternates what it watches.
+    for (const connection of ['conn-2', 'conn-3', 'conn-4']) {
+      scheduler.unwatch('conn-1');
+      scheduler.watch(connection, [row.id]);
+      scheduler.watch(connection, []);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(calls).toBe(before);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(calls).toBe(before + 1);
+    await vi.advanceTimersByTimeAsync(WATCH_GRACE_MS + 60_000);
+    const later = calls;
+    scheduler.watch('conn-5', [row.id]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(later + 1);
+    await scheduler.stopAll();
+  });
+
+  it('keeps nothing about ids that belong to no running instance', async () => {
+    const { scheduler, row } = setup();
+    scheduler.watch('conn-1', [row.id]);
+    scheduler.watch('conn-1', []);
+    await scheduler.start(row);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    // Nobody watched it while it ran, so it follows the background interval.
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(calls).toBe(1);
     await scheduler.stopAll();
   });
 
@@ -410,7 +447,7 @@ describe('Scheduler with collectors from the config', () => {
         })),
     });
     const host = new PluginHost([{ manifest, load: async () => ({ default: derived as never }) }]);
-    const bus = new EventBus(Date.now);
+    const bus = new EventBus();
     bus.subscribe((event) => events.push(event));
     const entities = new EntityStore(database);
     const scheduler = new Scheduler({ host, instances, entities, bus, log: silent, now: Date.now, enabled: true });

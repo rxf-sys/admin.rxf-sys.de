@@ -16,6 +16,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Nobody answered: no network, or a proxy without a server behind it (Caddy 502, Cloudflare 52x and 530). */
+export function isUnreachable(error: unknown): boolean {
+  return error instanceof ApiError ? error.status > 500 : error instanceof TypeError;
+}
+
 /** The synchronizer token of the current session (ADR 0005); set whenever the session is loaded. */
 let csrfToken: string | null = null;
 
