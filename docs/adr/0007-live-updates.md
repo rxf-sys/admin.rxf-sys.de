@@ -122,6 +122,7 @@ er laut Spezifikation endgültig auf. Genau das passiert beim Deploy: Solange de
 - **Anmeldung in einem anderen Tab:** Erscheint dort ein anderes Konto, lädt sich der offene Tab neu, denn er zeigt
   noch, was das erste Konto sehen durfte. Dasselbe Konto behält seine Seite und bekommt nur frische Werte. Ausnahme:
   Die Seite mit den ersten Backup-Codes fragt die Sitzung nicht von selbst ab, weil die Codes nur einmal erscheinen.
+  Sie bleiben dort deshalb stehen, auch wenn sich jemand in einem anderen Tab abmeldet oder die Sitzung abläuft.
 - **Zuschauer:** Wer innerhalb der Karenz von 60 s zurückkommt, löst keinen zusätzlichen Lauf aus, weil die Collectors
   dann noch im schnellen Takt laufen. Geht nur die Meldung der sichtbaren Instanzen verloren, wiederholt der Tab sie
   nach 5 s.

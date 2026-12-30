@@ -414,6 +414,25 @@ describe('signed in', () => {
     expect(calls.filter((c) => c.key === 'POST /api/auth/backup-codes')).toHaveLength(3);
   });
 
+  it('forgets what was typed when the session ends while the re-authentication is open', async () => {
+    let session: unknown = signedIn('done');
+    on('GET', '/api/auth/session', () => json(session));
+    on('GET', '/api/auth/sessions', { sessions: [] });
+    on('POST', '/api/auth/password', () => fail(403, 'REAUTH_REQUIRED'));
+    const client = new QueryClient();
+    renderAt('/settings/security', client);
+    await screen.findByRole('heading', { name: 'Passwort' });
+    type('Neues Passwort', 'correct horse battery staple');
+    submit('Passwort ändern');
+    await screen.findByRole('dialog', { name: 'Identität bestätigen' });
+
+    session = anonymous(false);
+    FakeEventSource.opened[0]?.emit('session', { revoked: true });
+    await screen.findByRole('heading', { name: 'Anmelden' });
+    // Its request holds the password for as long as it waits for an answer from the dialog.
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+  });
+
   it('turns live events into cache refreshes and follows a revoked session to the login', async () => {
     let session: unknown = signedIn('done');
     on('GET', '/api/auth/session', () => json(session));

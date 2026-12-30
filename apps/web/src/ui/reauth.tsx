@@ -45,6 +45,10 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
     if (!open && element.open) element.close();
   }, [open]);
 
+  // The session may end while the dialog is open. Whoever waits for its answer must not wait forever: the request
+  // holds what was typed, such as a new password.
+  useEffect(() => () => pending.current?.(false), []);
+
   const ask = useCallback<Ask>(
     () =>
       new Promise<boolean>((resolve) => {
