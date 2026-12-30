@@ -1,9 +1,9 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { List, Meter, Meters, Note, Row, Stack } from '@rxf/ui';
 import type { Locale, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
-import styles from '../pve.module.css';
-import { percent, UsageMeter } from './usage.tsx';
+import { percent, usedOf } from '../usage.ts';
 
 function nodeState(entity: EntityResponse, t: ReturnType<typeof translator>): string {
   if (entity.statusReason === 'NODE_OFFLINE') return t('state.offline');
@@ -18,41 +18,24 @@ function storageState(entity: EntityResponse, t: ReturnType<typeof translator>):
   return t('state.ok');
 }
 
-function Row({ entity, state, children }: { entity: EntityResponse; state: string; children: React.ReactNode }) {
-  return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={entity.status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {state}
-      </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{entity.name}</span>
-      </span>
-      <span className={styles.usage}>{children}</span>
-    </li>
-  );
-}
-
 function NodeRow({ entity, locale }: { entity: EntityResponse; locale: Locale }) {
   const t = translator(locale);
   const a = entity.attrs;
   return (
-    <Row entity={entity} state={nodeState(entity, t)}>
-      <UsageMeter what="cpu" pct={typeof a.cpuPct === 'number' ? a.cpuPct : null} locale={locale} />
-      <UsageMeter
-        what="mem"
-        pct={percent(a.memUsed, a.memTotal)}
-        used={a.memUsed as number}
-        total={a.memTotal as number}
-        locale={locale}
-      />
-      <UsageMeter
-        what="disk"
-        pct={percent(a.diskUsed, a.diskTotal)}
-        used={a.diskUsed as number}
-        total={a.diskTotal as number}
-        locale={locale}
-      />
+    <Row status={entity.status} state={nodeState(entity, t)} title={entity.name}>
+      <Meters>
+        <Meter label={t('usage.cpu')} pct={a.cpuPct} />
+        <Meter
+          label={t('usage.mem')}
+          pct={percent(a.memUsed, a.memTotal)}
+          detail={usedOf(a.memUsed, a.memTotal, locale)}
+        />
+        <Meter
+          label={t('usage.disk')}
+          pct={percent(a.diskUsed, a.diskTotal)}
+          detail={usedOf(a.diskUsed, a.diskTotal, locale)}
+        />
+      </Meters>
     </Row>
   );
 }
@@ -61,14 +44,10 @@ function StorageRow({ entity, locale }: { entity: EntityResponse; locale: Locale
   const t = translator(locale);
   const a = entity.attrs;
   return (
-    <Row entity={entity} state={storageState(entity, t)}>
-      <UsageMeter
-        what="disk"
-        pct={percent(a.used, a.total)}
-        used={a.used as number}
-        total={a.total as number}
-        locale={locale}
-      />
+    <Row status={entity.status} state={storageState(entity, t)} title={entity.name}>
+      <Meters>
+        <Meter label={t('usage.disk')} pct={percent(a.used, a.total)} detail={usedOf(a.used, a.total, locale)} />
+      </Meters>
     </Row>
   );
 }
@@ -84,21 +63,21 @@ export default function NodesWidget({ instanceId, data, locale }: WidgetProps) {
     queryKey: queryKeys.entities(instanceId, 'StoragePool'),
     queryFn: () => data.entities(instanceId, 'StoragePool'),
   });
-  if (hosts.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (hosts.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (hosts.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (hosts.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (hosts.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (hosts.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const online = hosts.data.filter((h) => h.statusReason !== 'NODE_OFFLINE' && h.status !== 'unknown').length;
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>{t('nodes.summary', { online, total: hosts.data.length })}</p>
-      <ul className={styles.list}>
+    <Stack>
+      <Note>{t('nodes.summary', { online, total: hosts.data.length })}</Note>
+      <List>
         {hosts.data.map((entity) => (
           <NodeRow key={entity.id} entity={entity} locale={locale} />
         ))}
         {pools.data?.map((entity) => (
           <StorageRow key={entity.id} entity={entity} locale={locale} />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }
