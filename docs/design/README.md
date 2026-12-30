@@ -199,15 +199,15 @@ derselben Regeln mit, und sie liefen langsam auseinander.
 |---|---|
 | `Stack`, `Section`, `Head`, `PageTitle`, `Note` | Aufbau: was untereinander steht, Karte auf einer Seite, Text links und Knopf rechts, Seitentitel mit langen Namen, Hinweis oder Fehler |
 | `Status` | Zustand als Punkt und Wort. `off` ist ein leerer Ring: nichts ist gestört, es ist nur nichts da |
-| `List`, `Row`, `Entry` | ein Objekt je Zeile: Zustand, Name, Zusatz, Werte. `Entry` ist für Texte beliebiger Länge |
+| `List`, `Row`, `Entry` | ein Objekt je Zeile: Zustand, Name, Zusatz, Werte. Ohne Zustand in Worten bleibt nur der Punkt, dann muss der Wert sagen, was er bedeutet. `Entry` ist für Texte beliebiger Länge |
 | `Value`, `Detail`, `linkClass`, `titleLink` | Wert am Ende einer Zeile, Kleingedrucktes, Links im Text und als Name einer Zeile |
 | `Meters`, `Meter` | Auslastung als Balken mit Prozentwert. Ohne Messwert erscheint nichts |
 | `Actions`, `Button` | Knöpfe eines Objekts und was der letzte Druck ergeben hat |
 | `Table` | Tabelle |
-| `Form`, `FieldGrid`, `Steps`, `TextField`, `TextArea`, `SelectField`, `Checkbox` | Formulare. Hinweis und Fehler stehen beide da und sind mit dem Feld verknüpft |
+| `Form`, `FieldGrid`, `FieldSet`, `Steps`, `TextField`, `TextArea`, `SelectField`, `Checkbox` | Formulare. Hinweis und Fehler stehen beide da und sind mit dem Feld verknüpft |
 
 - **Aufnahme:** Ein Baustein entsteht mit dem zweiten Plugin, das ihn braucht. Was nur eines zeichnet, bleibt dort,
-  zum Beispiel das Log von Docker.
+  zum Beispiel das Log von Docker und die kleinen Verläufe von Uptime.
 - **Kein `className`:** Bausteine lassen sich von außen nicht umfärben oder verschieben. Fehlt eine Variante, bekommt
   der Baustein sie für alle.
 - **Keine Texte:** Beschriftungen kommen übersetzt vom Aufrufer.
