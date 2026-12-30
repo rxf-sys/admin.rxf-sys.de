@@ -1,11 +1,10 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
+import { List, Meter, Meters, Note, Row, Stack, titleLink } from '@rxf/ui';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
-import styles from '../unifi.module.css';
 import { byRole, roleOf, stateText } from './device.ts';
 import { DeviceActions } from './restart.tsx';
-import { UsageMeter } from './usage.tsx';
 
 function DeviceRow({
   entity,
@@ -27,28 +26,22 @@ function DeviceRow({
     sub.push(t('device.clients', { count: a.clients }));
   }
   return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={entity.status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {stateText(entity, t)}
-      </span>
-      <span className={styles.name}>
-        <PageLink
-          page="devices/$externalId"
-          params={{ externalId: entity.externalId }}
-          className={`${styles.title} ${styles.link}`}
-        >
+    <Row
+      status={entity.status}
+      state={stateText(entity, t)}
+      title={
+        <PageLink page="devices/$externalId" params={{ externalId: entity.externalId }} className={titleLink}>
           {entity.name}
         </PageLink>
-        <span className={styles.sub}>{sub.filter(Boolean).join(' · ')}</span>
-        {a.firmwareUpdatable === true ? <span className={styles.sub}>{t('device.update')}</span> : null}
-      </span>
-      <span className={styles.usage}>
-        <UsageMeter what="cpu" pct={a.cpuPct} locale={locale} />
-        <UsageMeter what="mem" pct={a.memPct} locale={locale} />
-      </span>
+      }
+      sub={[sub.filter(Boolean).join(' · '), a.firmwareUpdatable === true && t('device.update')]}
+    >
+      <Meters>
+        <Meter label={t('usage.cpu')} pct={a.cpuPct} />
+        <Meter label={t('usage.mem')} pct={a.memPct} />
+      </Meters>
       <DeviceActions entity={entity} available={available} actions={actions} locale={locale} />
-    </li>
+    </Row>
   );
 }
 
@@ -67,24 +60,20 @@ export default function DevicesWidget({ instanceId, data, actions, locale, PageL
     queryKey: queryKeys.entities(instanceId, 'Service'),
     queryFn: () => data.entities(instanceId, 'Service'),
   });
-  if (devices.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (devices.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (devices.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (devices.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (devices.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (devices.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const site = sites.data?.find((s) => s.attrs.kind === 'site');
   const online = devices.data.filter((d) => d.status === 'ok').length;
   const sorted = [...devices.data].sort(byRole);
   const num = (value: unknown) => (typeof value === 'number' ? value : 0);
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>
-        {t('site.summary', { online, total: devices.data.length, clients: num(site?.attrs.clients) })}
-      </p>
+    <Stack>
+      <Note>{t('site.summary', { online, total: devices.data.length, clients: num(site?.attrs.clients) })}</Note>
       {site ? (
-        <p className={styles.help}>
-          {t('site.split', { wired: num(site.attrs.wired), wireless: num(site.attrs.wireless) })}
-        </p>
+        <Note>{t('site.split', { wired: num(site.attrs.wired), wireless: num(site.attrs.wireless) })}</Note>
       ) : null}
-      <ul className={styles.list}>
+      <List>
         {sorted.map((entity) => (
           <DeviceRow
             key={entity.id}
@@ -95,7 +84,7 @@ export default function DevicesWidget({ instanceId, data, actions, locale, PageL
             PageLink={PageLink}
           />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }

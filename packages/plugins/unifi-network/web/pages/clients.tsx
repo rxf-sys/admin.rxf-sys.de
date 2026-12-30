@@ -1,9 +1,9 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Button, FieldGrid, Head, List, Note, Row, Section, SelectField, TextField } from '@rxf/ui';
 import type { Locale, PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { failureText, formatTime, translator } from '../i18n.ts';
-import styles from '../unifi.module.css';
 import { byRole } from '../widgets/device.ts';
 
 interface Client {
@@ -43,12 +43,7 @@ function ClientRow({ client, device, locale }: { client: Client; device: string 
     device ?? null,
     client.connectedAt !== null ? t('clients.since', { time: formatTime(client.connectedAt, locale) }) : null,
   ];
-  return (
-    <li className={styles.client}>
-      <span className={styles.title}>{client.name ?? t('clients.nameless')}</span>
-      <span className={styles.sub}>{sub.filter(Boolean).join(' · ')}</span>
-    </li>
-  );
+  return <Row title={client.name ?? t('clients.nameless')} sub={sub.filter(Boolean).join(' · ')} />;
 }
 
 function ClientList({
@@ -62,43 +57,34 @@ function ClientList({
 }) {
   const t = translator(locale);
   const [filter, setFilter] = useState<Filter>({ text: '', deviceId: '' });
-  if (result.clients.length === 0) return <p className={styles.help}>{t('clients.empty')}</p>;
+  if (result.clients.length === 0) return <Note>{t('clients.empty')}</Note>;
   const names = new Map(devices.map((device) => [device.attrs.deviceId, device.name]));
   const shown = result.clients.filter((client) => matches(client, filter)).sort(byName);
   return (
     <>
-      <div className={styles.grid}>
-        <label className={styles.field}>
-          <span className={styles.label}>{t('clients.search')}</span>
-          <input
-            type="search"
-            className={styles.input}
-            value={filter.text}
-            onChange={(event) => setFilter({ ...filter, text: event.target.value })}
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.label}>{t('clients.device')}</span>
-          <select
-            className={styles.input}
-            value={filter.deviceId}
-            onChange={(event) => setFilter({ ...filter, deviceId: event.target.value })}
-          >
-            <option value="">{t('clients.allDevices')}</option>
-            {[...devices].sort(byRole).map((device) => (
-              <option key={device.id} value={String(device.attrs.deviceId)}>
-                {device.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <p className={styles.help} role="status">
+      <FieldGrid>
+        <TextField
+          label={t('clients.search')}
+          type="search"
+          value={filter.text}
+          onChange={(text) => setFilter({ ...filter, text })}
+        />
+        <SelectField
+          label={t('clients.device')}
+          value={filter.deviceId}
+          options={[
+            ['', t('clients.allDevices')],
+            ...[...devices].sort(byRole).map((device) => [String(device.attrs.deviceId), device.name] as const),
+          ]}
+          onChange={(deviceId) => setFilter({ ...filter, deviceId })}
+        />
+      </FieldGrid>
+      <Note role="status">
         {shown.length === 0
           ? t('clients.noMatch')
           : t('clients.shown', { shown: shown.length, total: Math.max(result.total, result.clients.length) })}
-      </p>
-      <ul className={styles.list}>
+      </Note>
+      <List>
         {shown.map((client, index) => (
           <ClientRow
             // biome-ignore lint/suspicious/noArrayIndexKey: names repeat, and the rows hold no state
@@ -108,7 +94,7 @@ function ClientList({
             locale={locale}
           />
         ))}
-      </ul>
+      </List>
     </>
   );
 }
@@ -132,26 +118,21 @@ function Clients({
     refetchOnReconnect: false,
   });
   if (clients.isError && (clients.error as { code?: unknown }).code === 'FORBIDDEN') {
-    return <p className={styles.help}>{t('page.operatorsOnly')}</p>;
+    return <Note>{t('page.operatorsOnly')}</Note>;
   }
   return (
-    <section className={styles.section}>
-      <div className={styles.head}>
-        <p className={styles.help}>{t('clients.help')}</p>
-        <button
-          type="button"
-          className={styles.actionButton}
-          disabled={clients.isFetching}
-          onClick={() => void clients.refetch()}
-        >
+    <Section>
+      <Head>
+        <Note>{t('clients.help')}</Note>
+        <Button disabled={clients.isFetching} onClick={() => void clients.refetch()}>
           {t('clients.reload')}
-        </button>
-      </div>
-      <p className={clients.isError ? styles.error : styles.actionResult} role="status">
+        </Button>
+      </Head>
+      <Note tone={clients.isError ? 'crit' : undefined} role="status">
         {clients.isFetching ? t('widget.loading') : clients.isError ? failureText(clients.error, locale) : ''}
-      </p>
+      </Note>
       {clients.data ? <ClientList result={clients.data} devices={devices} locale={locale} /> : null}
-    </section>
+    </Section>
   );
 }
 
@@ -166,9 +147,9 @@ export default function ClientsPage({ instanceId, data, locale }: PageProps) {
     queryKey: queryKeys.entities(instanceId, 'NetworkDevice'),
     queryFn: () => data.entities(instanceId, 'NetworkDevice'),
   });
-  if (sites.isPending || devices.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (sites.isError || devices.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (sites.isPending || devices.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (sites.isError || devices.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const site = sites.data.find((s) => s.attrs.kind === 'site');
-  if (!site) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (!site) return <Note>{t('widget.empty')}</Note>;
   return <Clients key={site.id} site={site} devices={devices.data} data={data} locale={locale} />;
 }

@@ -1,7 +1,7 @@
+import { FieldGrid, Form, Note, SelectField, TextField } from '@rxf/ui';
 import type { ConfigFormProps, PluginConfig } from '@rxf/web-sdk';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { translator } from './i18n.ts';
-import styles from './unifi.module.css';
 
 const HOSTNAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
@@ -56,7 +56,6 @@ function validate(state: FormState, isNew: boolean, t: ReturnType<typeof transla
 
 export default function UnifiConfigForm({ value, onChange, locale }: ConfigFormProps) {
   const t = translator(locale);
-  const id = useId();
   const [state, setState] = useState(() => fromConfig(value));
   const [touched, setTouched] = useState(false);
   const errors = validate(state, value === null, t);
@@ -70,56 +69,36 @@ export default function UnifiConfigForm({ value, onChange, locale }: ConfigFormP
     setTouched(true);
     setState((s) => ({ ...s, ...patch }));
   };
-  const field = (key: 'host' | 'port' | 'apiKey' | 'site', label: string, hint?: string) => {
-    const error = touched ? errors[key] : undefined;
-    const fieldId = `${id}-${key}`;
-    return (
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={fieldId}>
-          {label}
-        </label>
-        <input
-          id={fieldId}
-          className={styles.input}
-          type={key === 'apiKey' ? 'password' : key === 'port' ? 'number' : 'text'}
-          autoComplete="off"
-          value={state[key]}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={hint || error ? `${fieldId}-note` : undefined}
-          onChange={(event) => set({ [key]: event.target.value })}
-        />
-        {hint || error ? (
-          <span id={`${fieldId}-note`} className={error ? styles.error : styles.help}>
-            {error ?? hint}
-          </span>
-        ) : null}
-      </div>
-    );
-  };
+  const field = (key: 'host' | 'port' | 'apiKey' | 'site', label: string, hint?: string) => (
+    <TextField
+      label={label}
+      hint={hint}
+      value={state[key]}
+      error={touched ? errors[key] : undefined}
+      type={key === 'apiKey' ? 'password' : key === 'port' ? 'number' : 'text'}
+      autoComplete="off"
+      onChange={(text) => set({ [key]: text })}
+    />
+  );
 
   return (
-    <div className={styles.form}>
-      <p className={styles.help}>{t('form.keyNote')}</p>
-      <div className={styles.grid}>
+    <Form>
+      <Note>{t('form.keyNote')}</Note>
+      <FieldGrid>
         {field('host', t('form.host'), t('form.hostHelp'))}
         {field('port', t('form.port'))}
-      </div>
+      </FieldGrid>
       {field('apiKey', t('form.apiKey'), value === null ? t('form.apiKeyHelp') : t('form.keep'))}
       {field('site', t('form.site'), t('form.siteHelp'))}
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={`${id}-tls`}>
-          {t('form.tls')}
-        </label>
-        <select
-          id={`${id}-tls`}
-          className={styles.input}
-          value={state.tlsMode}
-          onChange={(event) => set({ tlsMode: event.target.value as TlsMode })}
-        >
-          <option value="tofu">{t('form.tlsTofu')}</option>
-          <option value="system">{t('form.tlsSystem')}</option>
-        </select>
-      </div>
-    </div>
+      <SelectField
+        label={t('form.tls')}
+        value={state.tlsMode}
+        options={[
+          ['tofu', t('form.tlsTofu')],
+          ['system', t('form.tlsSystem')],
+        ]}
+        onChange={(tlsMode) => set({ tlsMode })}
+      />
+    </Form>
   );
 }

@@ -1,8 +1,8 @@
 import type { ActionSummary, EntityResponse } from '@rxf/contracts';
+import { Actions, Button } from '@rxf/ui';
 import type { ActionAccess, Locale } from '@rxf/web-sdk';
 import { useMutation } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
-import styles from '../unifi.module.css';
 import { roleOf } from './device.ts';
 
 /** The restart that fits the device: the gateway has its own high-risk action; the server checks again. */
@@ -34,19 +34,14 @@ export function DeviceActions({
         : t('action.failedCode', { code: run.data.errorCode ?? '' })
       : '';
   return (
-    <span className={styles.actions}>
-      <button
-        type="button"
-        className={styles.actionButton}
+    <Actions result={run.isPending ? t('action.running') : outcome}>
+      <Button
         disabled={run.isPending}
         aria-label={t('action.for', { action: action.label[locale], name: entity.name })}
         onClick={() => run.mutate(action)}
       >
         {action.label[locale]}
-      </button>
-      <span className={styles.actionResult} role="status">
-        {run.isPending ? t('action.running') : outcome}
-      </span>
-    </span>
+      </Button>
+    </Actions>
   );
 }
