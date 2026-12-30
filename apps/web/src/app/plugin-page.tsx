@@ -6,10 +6,10 @@ import { type ComponentType, type LazyExoticComponent, lazy, Suspense } from 're
 import { getJson } from '../api.ts';
 import { currentLocale, localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
-import { dataAccess, loadWebPlugin } from '../plugins.ts';
+import { dataAccess, webPluginQuery } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { useActionAccess } from './actions.tsx';
-import { PluginBoundary } from './boundary.tsx';
+import { LoadError, PartBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
 import { InstanceId, PageLink, pageHref } from './page-link.tsx';
@@ -92,13 +92,9 @@ function Missing() {
 function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: string }) {
   const actions = useActionAccess();
   useWatch(instance.id, instance.status === 'active');
-  const plugin = useQuery({
-    queryKey: ['web-plugin', instance.pluginId],
-    queryFn: () => loadWebPlugin(instance.pluginId),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const plugin = useQuery(webPluginQuery(instance.pluginId));
   if (plugin.isPending) return <p className={ui.muted}>{t('app.loading')}</p>;
-  if (plugin.isError) return <p className={ui.muted}>{t('page.error')}</p>;
+  if (plugin.isError) return <LoadError message={t('page.error')} page />;
   const pages = plugin.data?.pages ?? [];
   const match = matchPage(pages, rest);
   if (!match) return <Missing />;
@@ -120,7 +116,7 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
       </div>
       {match.page.title ? <h1>{localized(match.page.title)}</h1> : null}
       {/* Keyed by the address: a page that failed for one entity gets a new chance for the next. */}
-      <PluginBoundary key={rest} message={t('page.error')}>
+      <PartBoundary key={rest} message={t('page.error')} page>
         <InstanceId value={instance.id}>
           <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
             <Page
@@ -133,7 +129,7 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
             />
           </Suspense>
         </InstanceId>
-      </PluginBoundary>
+      </PartBoundary>
     </>
   );
 }

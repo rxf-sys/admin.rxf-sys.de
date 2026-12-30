@@ -39,13 +39,23 @@
 		}
 	}
 
+	# These names change with the content, so browsers keep the files for a year. One that is gone, asked for by
+	# a tab from before a deploy, is a 404 nobody keeps. With index.html in its place that page would be the script.
+	handle /assets/* {
+		encode zstd gzip
+		root * /srv
+		@here file
+		header @here Cache-Control "public, max-age=31536000, immutable"
+		@gone not file
+		header @gone Cache-Control "no-store"
+		respond @gone 404
+		file_server
+	}
+
 	handle {
 		encode zstd gzip
 		root * /srv
-		@assets path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
-		@html not path /assets/*
-		header @html Cache-Control "no-cache"
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

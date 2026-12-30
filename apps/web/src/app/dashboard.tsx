@@ -6,12 +6,12 @@ import { type ComponentType, type LazyExoticComponent, lazy, Suspense, useEffect
 import { getJson } from '../api.ts';
 import { currentLocale, localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
-import { dataAccess, loadWebPlugin } from '../plugins.ts';
+import { dataAccess, webPluginQuery } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { ManageActions, useActionAccess } from './actions.tsx';
 import { AlertsWidget } from './alerts.tsx';
 import { arrange } from './board.ts';
-import { PluginBoundary } from './boundary.tsx';
+import { LoadError, PartBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { healthNote } from './health.ts';
 import { InstanceId, PageLink } from './page-link.tsx';
@@ -51,12 +51,7 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
   const { ref, visible, seen } = useInView<HTMLElement>();
   const actions = useActionAccess();
   useWatch(instance.id, visible && instance.status === 'active');
-  const plugin = useQuery({
-    queryKey: ['web-plugin', instance.pluginId],
-    queryFn: () => loadWebPlugin(instance.pluginId),
-    enabled: seen,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const plugin = useQuery({ ...webPluginQuery(instance.pluginId), enabled: seen });
   const note = healthNote(instance);
   const widgets = plugin.data ? Object.entries(plugin.data.widgets) : [];
   return (
@@ -84,13 +79,14 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
           </Link>
         ) : null}
       </header>
+      {plugin.isError ? <LoadError message={t('dashboard.widgetError')} /> : null}
       {plugin.data === null ? <p className={ui.muted}>{t('dashboard.unknownPlugin')}</p> : null}
       {widgets.map(([widgetId, definition]) => {
         const Widget = widgetComponent(`${instance.pluginId}:${widgetId}`, definition);
         return (
           <div key={widgetId} className={styles.widget}>
             <h3 className={styles.widgetTitle}>{localized(definition.title)}</h3>
-            <PluginBoundary message={t('dashboard.widgetError')}>
+            <PartBoundary message={t('dashboard.widgetError')}>
               <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
                 <InstanceId value={instance.id}>
                   <Widget
@@ -103,7 +99,7 @@ function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; is
                   />
                 </InstanceId>
               </Suspense>
-            </PluginBoundary>
+            </PartBoundary>
           </div>
         );
       })}
@@ -179,14 +175,16 @@ export function DashboardPage({ role }: { role: Role }) {
         </section>
       ) : null}
       {arranging && cards.length > 0 ? (
-        <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-          <BoardEditor
-            cards={cards}
-            nameOf={(id) => byId.get(id)?.name ?? t('alerts.title')}
-            arranged={layout !== null}
-            onClose={() => setArranging(false)}
-          />
-        </Suspense>
+        <PartBoundary message={t('page.error')}>
+          <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
+            <BoardEditor
+              cards={cards}
+              nameOf={(id) => byId.get(id)?.name ?? t('alerts.title')}
+              arranged={layout !== null}
+              onClose={() => setArranging(false)}
+            />
+          </Suspense>
+        </PartBoundary>
       ) : (
         <div className={styles.board}>
           {visible.map((card) => {

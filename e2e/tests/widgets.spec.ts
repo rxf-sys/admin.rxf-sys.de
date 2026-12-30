@@ -229,3 +229,58 @@ test('the overview can be arranged, with half-width cards side by side on wide s
   await shoot(page, 'board-arranged', testInfo);
   expect(unknown).toEqual([]);
 });
+
+/**
+ * A deploy while the page is open: its address serves a new version, and files the tab has not loaded yet are
+ * gone. Loading the page again leads to the new version, for which the same build stands in.
+ */
+async function deploy(page: Page): Promise<void> {
+  let current = false;
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    current ||= request.isNavigationRequest();
+    if (current) return route.fallback();
+    if (pathname.startsWith('/assets/')) return route.fulfill({ status: 404 });
+    if (pathname !== '/') return route.fallback();
+    const response = await route.fetch();
+    return route.fulfill({ response, body: (await response.text()).replace('/assets/index-', '/assets/index-new-') });
+  });
+}
+
+test('after a deploy, a card without its files says so, and shows its data once the page is loaded again', async ({
+  page,
+}, testInfo) => {
+  const unknown = await serveBoards(page);
+  const last = boards.at(-1) as (typeof boards)[number];
+  await page.goto('/');
+  await expect(page.getByText('Knoten und Speicher')).toBeVisible();
+  await deploy(page);
+
+  const card = page.getByRole('region', { name: last.instance.name, exact: true });
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.getByText('Neue Version, bitte neu laden.')).toBeVisible();
+  await expectToFit(page);
+  await expectAccessible(page);
+  await shoot(page, 'new-version', testInfo);
+
+  await card.getByRole('button', { name: 'Neu laden' }).click();
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.getByRole('heading', { level: 3 })).toHaveText(Object.keys(last.widgets));
+  expect(unknown).toEqual([]);
+});
+
+test('after a deploy, a page without its files loads the new version by itself', async ({ page }) => {
+  const unknown = await serveBoards(page);
+  await page.goto('/');
+  await page.getByRole('region', { name: 'Proxmox Backup Server', exact: true }).scrollIntoViewIfNeeded();
+  const link = page.getByRole('link', { name: 'Jobs und Aufgaben', exact: true });
+  await expect(link).toBeVisible();
+  await deploy(page);
+
+  const loaded = page.waitForEvent('load');
+  await link.click();
+  await loaded;
+  await expect(page.getByText('Deduplizierung 8,4-fach')).toBeVisible();
+  expect(unknown).toEqual([]);
+});
