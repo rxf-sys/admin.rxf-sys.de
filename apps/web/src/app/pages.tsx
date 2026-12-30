@@ -152,6 +152,8 @@ function BackupCodeRenewal() {
   const elevated = useElevated();
   const [codes, setCodes] = useState<string[] | null>(null);
   const renew = useMutation({
+    // The answer holds the new codes; they must not linger in the mutation cache.
+    gcTime: 0,
     mutationFn: () => elevated(() => sendJson('POST', '/api/auth/backup-codes', backupCodesResponse)),
     onSuccess: (result) => {
       if (result) setCodes(result.backupCodes);
@@ -189,6 +191,8 @@ function Passkeys() {
   const list = useQuery({ queryKey: ['passkeys'], queryFn: () => getJson('/api/auth/passkeys', passkeyListResponse) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['passkeys'] });
   const add = useMutation({
+    // With the first passkey come backup codes; they must not linger in the mutation cache either.
+    gcTime: 0,
     mutationFn: () => elevated(() => registerPasskey(name.trim())),
     onSuccess: (result) => {
       if (result?.backupCodes) setCodes(result.backupCodes);

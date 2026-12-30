@@ -6,7 +6,9 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import * as OTPAuth from 'otpauth';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as z from 'zod/mini';
+import { createSession } from '../auth/sessions.ts';
 import type { Scheduler } from '../collect/scheduler.ts';
+import { users } from '../db/schema.ts';
 import type { RegisteredPlugin } from '../plugins.generated.ts';
 import {
   elevate,
@@ -92,6 +94,7 @@ function openStream(client: SignedInClient) {
     res.on('data', (chunk: string) => {
       body += chunk;
     });
+    res.on('error', () => {});
   });
   request.on('error', () => {});
   return {
@@ -308,6 +311,20 @@ describe('GET /api/stream', () => {
     await vi.waitFor(() => expect(stream.response?.complete).toBe(true));
   });
 
+  it('survives a database error in the heartbeat, and only ends the stream', async () => {
+    const stream = openStream(admin);
+    await vi.waitFor(() => expect(stream.events().at(-1)?.type).toBe('ping'));
+    const select = vi.spyOn(t.database.db, 'select').mockImplementation(() => {
+      throw new Error('disk I/O error');
+    });
+    await vi.waitFor(() => expect(stream.response?.destroyed).toBe(true));
+    select.mockRestore();
+
+    const next = openStream(admin);
+    await vi.waitFor(() => expect(next.events().at(-1)?.type).toBe('ping'));
+    next.close();
+  });
+
   it('drops a client that does not even take the end of its stream, and survives it', async () => {
     // Only the stream, on a bus of its own: it takes megabytes until the network accepts nothing more.
     const bus = new EventBus();
@@ -387,5 +404,22 @@ describe('GET /api/stream', () => {
     const tooMany = openStream(admin);
     await vi.waitFor(() => expect(tooMany.response?.statusCode).toBe(429));
     for (const s of [stream, ...more, tooMany]) s.close();
+  });
+
+  it('leaves connections for the other accounts, however many sessions one of them opens', async () => {
+    const { db } = t.database;
+    const robin = db.select({ id: users.id }).from(users).get()?.id as number;
+    const mara = db.insert(users).values({ username: 'mara', role: 'viewer', createdAt: 1 }).returning().get().id;
+    const open = (userId: number, count: number) => {
+      const { token } = createSession(db, { userId, mfaDone: true, ip: null, userAgent: null }, t.clock.now);
+      return Array.from({ length: count }, () => openStream({ token, csrf: '', totpSecret: '' }));
+    };
+    const allowed = [10, 10, 10, 10].flatMap((count) => open(robin, count));
+    await vi.waitFor(() => expect(allowed.every((s) => s.events().length > 0)).toBe(true));
+    const refused = open(robin, 1);
+    await vi.waitFor(() => expect(refused[0]?.response?.statusCode).toBe(429));
+    const others = open(mara, 1);
+    await vi.waitFor(() => expect(others[0]?.response?.statusCode).toBe(200));
+    for (const s of [...allowed, ...refused, ...others]) s.close();
   });
 });

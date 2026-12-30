@@ -117,12 +117,16 @@ er laut Spezifikation endgültig auf. Genau das passiert beim Deploy: Solange de
 - **Der Herzschlag ist das Ereignis `ping`**, vorher ein Kommentar. Den sieht die Seite nicht. Bleibt es 35 s lang
   still, gilt die Verbindung als tot, etwa nach dem Ruhezustand.
 - **Lehnt der Server ab**, fragt der Tab die Sitzung ab. Ist sie beendet, geht es zur Anmeldung, und der Tab verwirft
-  alle geladenen Daten.
+  alle geladenen Daten. Kennwörter und Codes vergisst er schon, sobald ihre Seite weg ist.
 - **Sichtbar im Kopf der Seite:** „Live“ oder „Keine Verbindung, Stand 14:31“, dies erst nach 3 s.
 - **Anmeldung in einem anderen Tab:** Erscheint dort ein anderes Konto, lädt sich der offene Tab neu, denn er zeigt
-  noch, was das erste Konto sehen durfte. Dasselbe Konto behält seine Seite und bekommt nur frische Werte.
+  noch, was das erste Konto sehen durfte. Dasselbe Konto behält seine Seite und bekommt nur frische Werte. Ausnahme:
+  Die Seite mit den ersten Backup-Codes fragt die Sitzung nicht von selbst ab, weil die Codes nur einmal erscheinen.
 - **Zuschauer:** Wer innerhalb der Karenz von 60 s zurückkommt, löst keinen zusätzlichen Lauf aus, weil die Collectors
   dann noch im schnellen Takt laufen. Geht nur die Meldung der sichtbaren Instanzen verloren, wiederholt der Tab sie
   nach 5 s.
 - **Ende eines Streams:** Nimmt ein Browser nicht einmal das Ende ab, trennt ihn der Server beim nächsten Herzschlag.
-  Vorher schrieb er in den schon beendeten Stream weiter, und dieser Fehler beendete den ganzen Prozess.
+  Vorher schrieb er in den schon beendeten Stream weiter, und dieser Fehler beendete den ganzen Prozess. Auch ein
+  Datenbankfehler beim Prüfen der Sitzung, etwa bei voller Platte, trennt nur noch diesen einen Browser.
+- **Grenzen:** Neu sind höchstens 40 Streams je Konto. Ein Konto darf beliebig viele Sitzungen haben und hätte sonst mit
+  20 davon alle 200 Streams belegt.

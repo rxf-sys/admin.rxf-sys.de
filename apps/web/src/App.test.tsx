@@ -112,6 +112,15 @@ function renderAt(path: string, client = new QueryClient({ defaultOptions: { que
   return router;
 }
 
+/** What finished requests leave in memory. The next person at this browser could read it with its developer tools. */
+const remembered = (client: QueryClient) =>
+  JSON.stringify(
+    client
+      .getMutationCache()
+      .getAll()
+      .map(({ state }) => state),
+  );
+
 const submit = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -140,7 +149,8 @@ describe('session gate and first start', () => {
     });
     on('GET', '/api/instances', { instances: [] });
 
-    const router = renderAt('/');
+    const client = new QueryClient();
+    const router = renderAt('/', client);
     expect(await screen.findByRole('heading', { level: 1, name: 'Ersteinrichtung' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/setup');
 
@@ -187,6 +197,7 @@ describe('session gate and first start', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/');
     expect(FakeEventSource.opened[0]?.url).toBe('/api/stream');
+    await waitFor(() => expect(remembered(client)).not.toMatch(/ABCDE-FGHIJ|correct horse|AAAAA-BBBBB/));
   });
 
   it('explains a weak password and a wrong setup code', async () => {
@@ -220,9 +231,11 @@ describe('session gate and first start', () => {
     });
     on('GET', '/api/instances', { instances: [] });
 
-    const router = renderAt('/settings/security');
+    const client = new QueryClient();
+    const router = renderAt('/settings/security', client);
     await screen.findByRole('heading', { name: 'Anmelden' });
     expect(router.state.location.pathname).toBe('/login');
+    type('Passwort', 'correct horse battery staple');
     submit('Anmelden');
     expect((await screen.findByRole('alert')).textContent).toBe('Benutzername oder Passwort stimmt nicht.');
     submit('Anmelden');
@@ -236,6 +249,7 @@ describe('session gate and first start', () => {
     submit('Bestätigen');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(calls.find((c) => c.key === 'POST /api/auth/2fa')?.body).toEqual({ code: 'AAAAA-BBBBB' });
+    await waitFor(() => expect(remembered(client)).not.toMatch(/correct horse|AAAAA-BBBBB/));
   });
 
   it('lets a pending second factor be cancelled', async () => {
@@ -1784,13 +1798,41 @@ describe('passkeys', () => {
     on('POST', '/api/auth/totp/enrol', { secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' });
     on('POST', '/api/auth/passkeys/register/options', { options: {} });
     on('POST', '/api/auth/passkeys/register', { backupCodes: ['AAAAA-BBBBB'] });
-    renderAt('/enrol');
+    on('GET', '/api/instances', { instances: [] });
+    const client = new QueryClient();
+    renderAt('/enrol', client);
     fireEvent.click(await screen.findByRole('button', { name: 'Stattdessen einen Passkey einrichten' }));
     const codes = await screen.findByRole('list', { name: 'Backup-Codes' });
     expect(codes.textContent).toBe('AAAAA-BBBBB');
     expect(calls.find((c) => c.key === 'POST /api/auth/passkeys/register')?.body).toMatchObject({
       name: expect.any(String),
     });
+
+    on('GET', '/api/auth/session', signedIn('done'));
+    submit('Codes gesichert, weiter');
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    await waitFor(() => expect(remembered(client)).not.toContain('AAAAA-BBBBB'));
+  });
+
+  it('forgets new backup codes once their page is gone', async () => {
+    on('GET', '/api/auth/session', signedIn('done'));
+    on('GET', '/api/auth/sessions', { sessions: [] });
+    on('GET', '/api/auth/passkeys', { passkeys: [] });
+    on('POST', '/api/auth/backup-codes', { backupCodes: ['RENEW-CODES'] });
+    on('POST', '/api/auth/passkeys/register/options', { options: {} });
+    on('POST', '/api/auth/passkeys/register', { backupCodes: ['FIRST-CODES'] });
+    on('GET', '/api/instances', { instances: [] });
+    const client = new QueryClient();
+    const router = renderAt('/settings/security', client);
+    await screen.findByRole('heading', { name: 'Backup-Codes' });
+    submit('Neue Backup-Codes erzeugen');
+    await screen.findByText('RENEW-CODES');
+    submit('Passkey hinzufügen');
+    await screen.findByText('FIRST-CODES');
+
+    await act(() => router.navigate({ to: '/' }));
+    await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+    await waitFor(() => expect(remembered(client)).not.toMatch(/-CODES/));
   });
 
   it('lists, adds behind a re-authentication by passkey, and refuses to remove the last factor', async () => {

@@ -18,6 +18,11 @@ function useRefreshSession() {
   return () => queryClient.invalidateQueries({ queryKey: sessionKey });
 }
 
+/*
+ * Whatever holds a password or a code on these pages goes with its page (`gcTime: 0`). Otherwise it would stay in
+ * the mutation cache for minutes, and the next person at this browser could read it.
+ */
+
 function submitWith(run: (values: Record<string, string>) => void) {
   return (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -28,6 +33,7 @@ function submitWith(run: (values: Record<string, string>) => void) {
 export function SetupPage() {
   const refresh = useRefreshSession();
   const setup = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/setup', okResponse, values),
     onSuccess: refresh,
   });
@@ -70,6 +76,7 @@ export function SetupPage() {
 export function LoginPage() {
   const refresh = useRefreshSession();
   const login = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/auth/login', loginResponse, values),
     onSuccess: refresh,
   });
@@ -143,6 +150,7 @@ export function VerifyPage() {
   const logout = useLogout();
   const [backup, setBackup] = useState(false);
   const verify = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) => sendJson('POST', '/api/auth/2fa', okResponse, values),
     onSuccess: refresh,
   });
@@ -207,12 +215,14 @@ export function EnrolPage() {
     enabled: codes === null,
   });
   const confirm = useMutation({
+    gcTime: 0,
     mutationFn: (values: Record<string, string>) =>
       sendJson('POST', '/api/auth/totp/confirm', backupCodesResponse, values),
     // The session is now complete, but the codes are shown first; refreshing would leave this page.
     onSuccess: (result) => setCodes(result.backupCodes),
   });
   const passkey = useMutation({
+    gcTime: 0,
     mutationFn: () => registerPasskey(describeAgent(navigator.userAgent)),
     onSuccess: (result) => setCodes(result.backupCodes ?? []),
   });
