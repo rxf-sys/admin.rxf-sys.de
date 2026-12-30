@@ -2,7 +2,7 @@
 
 - **Stand:** 18.10.2026 (Phase 3)
 - **Bezug:** ADR 0001 §3 (Signal, dark-first), ADR 0002 (CSS Custom Properties + CSS Modules), ADR 0008 (CSP ohne Inline-Scripts)
-- **Dateien:** `packages/ui/src/tokens.css`, `packages/ui/src/fonts/` (bis Phase 4.1 unter `design/`), `design/preview/`
+- **Dateien:** `packages/ui/src/` (`tokens.css` und `fonts/`, bis Phase 4.1 unter `design/`; Bausteine `*.tsx`), `design/preview/`
 
 Das Design-System übernimmt die Marke **Signal** aus `rxf-sys/www.rxf-sys.de`
 und erweitert sie für ein Betriebs-Dashboard:
@@ -189,6 +189,29 @@ Schriften liegen lokal unter `packages/ui/src/fonts/`, Lizenz OFL-1.1 (siehe
 | `--dur-4` | 300 ms | Obergrenze |
 | `--ease-out` | `cubic-bezier(0.23, 1, 0.32, 1)` | Ein- und Ausblenden |
 | `--ease-drawer` | `cubic-bezier(0.32, 0.72, 0, 1)` | Drawer |
+
+## Bausteine
+
+Seit dem 30.12.2026 kommt aus `@rxf/ui` auch, was mehrere Plugins zeigen. Vorher brachte jedes Plugin eigene Kopien
+derselben Regeln mit, und sie liefen langsam auseinander.
+
+| Baustein | Wofür |
+|---|---|
+| `Stack`, `Section`, `Head`, `PageTitle`, `Note` | Aufbau: was untereinander steht, Karte auf einer Seite, Text links und Knopf rechts, Seitentitel mit langen Namen, Hinweis oder Fehler |
+| `Status` | Zustand als Punkt und Wort. `off` ist ein leerer Ring: nichts ist gestört, es ist nur nichts da |
+| `List`, `Row`, `Entry` | ein Objekt je Zeile: Zustand, Name, Zusatz, Werte. `Entry` ist für Texte beliebiger Länge |
+| `Value`, `Detail`, `linkClass`, `titleLink` | Wert am Ende einer Zeile, Kleingedrucktes, Links im Text und als Name einer Zeile |
+| `Meters`, `Meter` | Auslastung als Balken mit Prozentwert. Ohne Messwert erscheint nichts |
+| `Actions`, `Button` | Knöpfe eines Objekts und was der letzte Druck ergeben hat |
+| `Table` | Tabelle |
+| `Form`, `FieldGrid`, `Steps`, `TextField`, `TextArea`, `SelectField`, `Checkbox` | Formulare. Hinweis und Fehler stehen beide da und sind mit dem Feld verknüpft |
+
+- **Aufnahme:** Ein Baustein entsteht mit dem zweiten Plugin, das ihn braucht. Was nur eines zeichnet, bleibt dort,
+  zum Beispiel das Log von Docker.
+- **Kein `className`:** Bausteine lassen sich von außen nicht umfärben oder verschieben. Fehlt eine Variante, bekommt
+  der Baustein sie für alle.
+- **Keine Texte:** Beschriftungen kommen übersetzt vom Aufrufer.
+- **Der Kern** (`apps/web/src/ui`) hat eigene, größere Knöpfe und Dialoge. Bausteine sind für das Innere der Karten.
 
 ## Logo
 
