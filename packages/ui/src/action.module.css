@@ -1,6 +1,8 @@
 .button {
+  justify-self: start;
+  max-width: 100%;
   min-height: var(--control-h-sm);
-  padding: 0 var(--sp-3);
+  padding: var(--sp-1) var(--sp-3);
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
@@ -8,7 +10,7 @@
   color: var(--ink);
   font: inherit;
   font-size: var(--fs-2);
-  white-space: nowrap;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 
