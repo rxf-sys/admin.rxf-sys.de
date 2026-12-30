@@ -1,7 +1,7 @@
 import type { ActionSummary, EntityResponse } from '@rxf/contracts';
+import { Actions, Button } from '@rxf/ui';
 import type { ActionAccess, Locale } from '@rxf/web-sdk';
 import { useMutation } from '@tanstack/react-query';
-import styles from '../docker.module.css';
 import { translator } from '../i18n.ts';
 
 /** The restart that fits the container: protected ones have their own high-risk action. */
@@ -33,19 +33,14 @@ export function RestartButton({
         : t('action.failedCode', { code: run.data.errorCode ?? '' })
       : '';
   return (
-    <span className={styles.actions}>
-      <button
-        type="button"
-        className={styles.actionButton}
+    <Actions result={run.isPending ? t('action.running') : outcome}>
+      <Button
         disabled={run.isPending}
         aria-label={t('action.for', { action: action.label[locale], name: entity.name })}
         onClick={() => run.mutate(action)}
       >
         {action.label[locale]}
-      </button>
-      <span className={styles.actionResult} role="status">
-        {run.isPending ? t('action.running') : outcome}
-      </span>
-    </span>
+      </Button>
+    </Actions>
   );
 }

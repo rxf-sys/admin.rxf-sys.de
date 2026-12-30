@@ -1,11 +1,10 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
+import { List, Meter, Meters, Note, Row, Stack, titleLink, Value } from '@rxf/ui';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
-import styles from '../docker.module.css';
 import { formatBytes, translator } from '../i18n.ts';
 import { RestartButton } from './restart.tsx';
 import { stateText } from './state.ts';
-import { UsageMeter } from './usage.tsx';
 
 const RANK: Record<string, number> = { crit: 0, warn: 1, unknown: 2, ok: 3 };
 
@@ -21,29 +20,24 @@ function ContainerRow(props: {
   const a = entity.attrs;
   const sub = [typeof a.image === 'string' ? a.image : null, a.protected === true ? t('protected') : null];
   return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={entity.status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {stateText(entity, t)}
-      </span>
-      <span className={styles.name}>
-        <PageLink
-          page="containers/$externalId"
-          params={{ externalId: entity.externalId }}
-          className={`${styles.title} ${styles.link}`}
-        >
+    <Row
+      status={entity.status}
+      state={stateText(entity, t)}
+      title={
+        <PageLink page="containers/$externalId" params={{ externalId: entity.externalId }} className={titleLink}>
           {entity.name}
         </PageLink>
-        <span className={styles.sub}>{sub.filter(Boolean).join(' · ')}</span>
-      </span>
-      <span className={styles.usage}>
-        <UsageMeter what="cpu" pct={a.cpuPct} locale={locale} />
+      }
+      sub={sub.filter(Boolean).join(' · ')}
+    >
+      <Meters>
+        <Meter label={t('usage.cpu')} pct={a.cpuPct} />
         {typeof a.memBytes === 'number' ? (
-          <span className={styles.value}>{t('usage.mem', { value: formatBytes(a.memBytes, locale) })}</span>
+          <Value>{t('usage.mem', { value: formatBytes(a.memBytes, locale) })}</Value>
         ) : null}
-      </span>
+      </Meters>
       <RestartButton {...props} />
-    </li>
+    </Row>
   );
 }
 
@@ -62,10 +56,10 @@ export default function ContainersWidget({ instanceId, data, actions, locale, Pa
     queryKey: queryKeys.entities(instanceId, 'Host'),
     queryFn: () => data.entities(instanceId, 'Host'),
   });
-  if (guests.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (guests.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (guests.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (guests.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const containers = guests.data.filter((g) => g.attrs.type === 'container');
-  if (containers.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (containers.length === 0) return <Note>{t('widget.empty')}</Note>;
   const engine = hosts.data?.find((h) => h.attrs.type === 'docker');
   const running = containers.filter((c) => c.attrs.state === 'running').length;
   const problems = containers.filter((c) => c.status === 'crit' || c.status === 'warn').length;
@@ -78,9 +72,9 @@ export default function ContainersWidget({ instanceId, data, actions, locale, Pa
     typeof engine?.attrs.engineVersion === 'string' ? t('engine', { version: engine.attrs.engineVersion }) : null,
   ];
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>{summary.filter(Boolean).join(' · ')}</p>
-      <ul className={styles.list}>
+    <Stack>
+      <Note>{summary.filter(Boolean).join(' · ')}</Note>
+      <List>
         {sorted.map((entity) => (
           <ContainerRow
             key={entity.id}
@@ -91,7 +85,7 @@ export default function ContainersWidget({ instanceId, data, actions, locale, Pa
             PageLink={PageLink}
           />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }
