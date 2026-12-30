@@ -10,11 +10,18 @@
   padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
   border-bottom: 1px solid var(--line);
   text-align: left;
-  vertical-align: baseline;
+  vertical-align: middle;
 }
 
 .table th {
   color: var(--muted);
   font-size: var(--fs-2);
   font-weight: var(--fw-medium);
+}
+
+/* What the row is about: the name comes from a server and can be long. */
+.table tbody th {
+  color: var(--ink);
+  font-size: inherit;
+  overflow-wrap: anywhere;
 }

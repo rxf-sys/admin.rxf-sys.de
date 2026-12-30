@@ -201,9 +201,11 @@ derselben Regeln mit, und sie liefen langsam auseinander.
 | `Status` | Zustand als Punkt und Wort. `off` ist ein leerer Ring: nichts ist gestört, es ist nur nichts da |
 | `List`, `Row`, `Entry` | ein Objekt je Zeile: Zustand, Name, Zusatz, Werte. Ohne Zustand in Worten bleibt nur der Punkt, dann muss der Wert sagen, was er bedeutet. `Entry` ist für Texte beliebiger Länge |
 | `Value`, `Detail`, `linkClass`, `titleLink` | Wert am Ende einer Zeile, Kleingedrucktes, Links im Text und als Name einer Zeile |
-| `Meters`, `Meter` | Auslastung als Balken mit Prozentwert. Ohne Messwert erscheint nichts |
+| `Meters`, `Meter` | Auslastung als Balken mit Prozentwert, mit `inTable` in der Zelle einer Tabelle. Ohne Messwert erscheint nichts |
 | `Actions`, `Button` | Knöpfe eines Objekts und was der letzte Druck ergeben hat |
-| `Table` | Tabelle |
+| `Table` | Tabelle. `th` mit `scope="row"` ist der Name der Zeile |
+| `Choice` | eine von wenigen Möglichkeiten, alle sichtbar, zum Beispiel ein Filter |
+| `Tabs`, `tabClass` | Seiten, die zusammengehören. Die Links baut der Kern, die offene trägt `aria-current` |
 | `Form`, `FieldGrid`, `FieldSet`, `Steps`, `TextField`, `TextArea`, `SelectField`, `Checkbox` | Formulare. Hinweis und Fehler stehen beide da und sind mit dem Feld verknüpft |
 
 - **Aufnahme:** Ein Baustein entsteht mit dem zweiten Plugin, das ihn braucht. Was nur eines zeichnet, bleibt dort,

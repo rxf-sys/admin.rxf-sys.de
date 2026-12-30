@@ -5,12 +5,23 @@ import styles from './meter.module.css';
  * One usage line: label, native meter (accessible without colour) and the percentage in words. Values come from
  * the attributes of an entity, so anything but a number means "not measured" and shows nothing.
  */
-export function Meter({ label, pct, detail }: { label: string; pct: unknown; detail?: string | undefined }) {
+export function Meter({
+  label,
+  pct,
+  detail,
+  inTable = false,
+}: {
+  label: string;
+  pct: unknown;
+  detail?: string | undefined;
+  /** The head of the column says what it is, so only screen readers get the label. */
+  inTable?: boolean;
+}) {
   if (typeof pct !== 'number') return null;
   const value = `${Math.round(pct)} %`;
   return (
-    <span className={styles.meterRow} title={detail}>
-      <span>{label}</span>
+    <span className={inTable ? styles.cell : styles.meterRow} title={detail}>
+      {inTable ? null : <span>{label}</span>}
       <meter
         className={styles.meter}
         min={0}

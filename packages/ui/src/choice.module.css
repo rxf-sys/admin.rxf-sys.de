@@ -1,0 +1,63 @@
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-self: end;
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: calc(var(--control-h-sm) / 2 + 3px);
+  background: var(--tile);
+}
+
+/* Only for screen readers: the options speak for themselves once they are in view. */
+.legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-pill);
+  color: var(--body);
+  font-size: var(--fs-3);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.option:hover {
+  color: var(--ink);
+}
+
+.option[aria-current="page"],
+.option:has(:checked) {
+  background: color-mix(in srgb, var(--ink) 15%, var(--tile));
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+}
+
+.option:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The whole option is the radio button. */
+.option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}

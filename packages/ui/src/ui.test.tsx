@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Actions,
   Button,
   Checkbox,
+  Choice,
   Entry,
   FieldSet,
   List,
@@ -13,8 +14,10 @@ import {
   Section,
   SelectField,
   Status,
+  Tabs,
   TextArea,
   TextField,
+  tabClass,
   titleLink,
 } from './index.ts';
 
@@ -217,5 +220,53 @@ describe('Fields', () => {
     render(<Checkbox label="Loopback erlauben" hint="Selten nötig." checked={false} onChange={change} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Loopback erlauben', description: 'Selten nötig.' }));
     expect(change).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('Meter in a table', () => {
+  it('leaves the label to the column, but not for screen readers', () => {
+    render(<Meter label="CPU" pct={31.4} inTable />);
+    expect(screen.getByRole('meter', { name: 'CPU: 31 %' })).toBeTruthy();
+    expect(screen.queryByText('CPU')).toBeNull();
+    expect(screen.getByText('31 %')).toBeTruthy();
+  });
+});
+
+describe('Choice and Tabs', () => {
+  it('offers a few options as radio buttons under a name', () => {
+    const change = vi.fn();
+    const options = [
+      ['all', 'Alle 12'],
+      ['on', 'Laufen 11'],
+    ] as const;
+    render(<Choice label="Zustand" value="all" options={options} onChange={change} />);
+    const group = within(screen.getByRole('group', { name: 'Zustand' }));
+    expect((group.getByRole('radio', { name: 'Alle 12' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(group.getByRole('radio', { name: 'Laufen 11' }));
+    expect(change).toHaveBeenCalledWith('on');
+  });
+
+  it('keeps two groups apart', () => {
+    const options = [['a', 'A']] as const;
+    render(
+      <>
+        <Choice label="Eins" value="a" options={options} onChange={() => {}} />
+        <Choice label="Zwei" value="a" options={options} onChange={() => {}} />
+      </>,
+    );
+    const names = screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).name);
+    expect(new Set(names).size).toBe(2);
+  });
+
+  it('puts links to pages that belong together into a navigation with a name', () => {
+    render(
+      <Tabs label="Seiten von NAS">
+        <a href="/p/1" className={tabClass} aria-current="page">
+          Status
+        </a>
+      </Tabs>,
+    );
+    const nav = within(screen.getByRole('navigation', { name: 'Seiten von NAS' }));
+    expect(nav.getByRole('link', { name: 'Status' }).className).toBe(tabClass);
   });
 });
