@@ -3,8 +3,9 @@ import { Link } from '@tanstack/react-router';
 import { createContext, useContext } from 'react';
 import ui from '../ui/ui.module.css';
 
-/** Address of a page; every parameter becomes exactly one segment. */
-export function pageHref(instanceId: string, page: string, params: PageParams = {}): string {
+/** Address of a page, or of the instance itself; every parameter becomes exactly one segment. */
+export function pageHref(instanceId: string, page = '', params: PageParams = {}): string {
+  if (page === '') return `/p/${instanceId}`;
   const rest = page.split('/').map((part) => {
     if (!part.startsWith('$')) return part;
     const value = params[part.slice(1)];

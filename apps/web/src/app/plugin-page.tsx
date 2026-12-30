@@ -1,5 +1,6 @@
 import { type InstanceResponse, instanceListResponse, queryKeys } from '@rxf/contracts';
-import type { PageDefinition, PageParams, PageProps } from '@rxf/web-sdk';
+import { linkClass, Section, Tabs, tabClass } from '@rxf/ui';
+import type { PageDefinition, PageParams, PageProps, WebPlugin } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { type ComponentType, type LazyExoticComponent, lazy, Suspense } from 'react';
@@ -10,9 +11,9 @@ import { dataAccess, webPluginQuery } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { useActionAccess } from './actions.tsx';
 import { LoadError, PartBoundary } from './boundary.tsx';
-import styles from './dashboard.module.css';
-import { healthNote } from './health.ts';
+import { HealthNote, InstanceTools, Widget } from './instance-parts.tsx';
 import { InstanceId, PageLink, pageHref } from './page-link.tsx';
+import styles from './plugin-page.module.css';
 
 /** The page behind the rest of the path, with its decoded parameters; null when none fits. */
 export function matchPage(
@@ -42,23 +43,18 @@ export function matchPage(
   return null;
 }
 
-/** Links to the titled pages of an instance; nothing when its plugin has none. */
-export function PageNav({ instance, pages }: { instance: InstanceResponse; pages: readonly PageDefinition[] }) {
-  const titled = pages.filter((page) => page.title);
+/** The widgets and every titled page of an instance as tabs; nothing when there are only the widgets. */
+function PageTabs({ instance, pages }: { instance: InstanceResponse; pages: readonly PageDefinition[] }) {
+  const titled = pages.flatMap(({ path, title }) => (title ? [{ path, title: localized(title) }] : []));
   if (titled.length === 0) return null;
   return (
-    <nav aria-label={t('page.nav', { name: instance.name })} className={styles.pageNav}>
-      {titled.map((page) => (
-        <Link
-          key={page.path}
-          to={pageHref(instance.id, page.path)}
-          className={`${ui.btn} ${ui.ghost} ${ui.small}`}
-          activeProps={{ className: `${ui.btn} ${ui.outline} ${ui.small}` }}
-        >
-          {page.title ? localized(page.title) : null}
+    <Tabs label={t('page.nav', { name: instance.name })}>
+      {[{ path: '', title: t('page.status') }, ...titled].map(({ path, title }) => (
+        <Link key={path} to={pageHref(instance.id, path)} className={tabClass} activeOptions={{ exact: true }}>
+          {title}
         </Link>
       ))}
-    </nav>
+    </Tabs>
   );
 }
 
@@ -89,47 +85,84 @@ function Missing() {
   );
 }
 
-function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: string }) {
+/** Everything the card on the overview shows, with more room. */
+function Widgets({ instance, plugin }: { instance: InstanceResponse; plugin: WebPlugin | null }) {
+  const widgets = Object.entries(plugin?.widgets ?? {});
+  if (widgets.length === 0) return <p className={ui.muted}>{t('dashboard.unknownPlugin')}</p>;
+  return widgets.map(([id, definition]) => (
+    <Section key={id} title={localized(definition.title)}>
+      <Widget instanceId={instance.id} definition={definition} />
+    </Section>
+  ));
+}
+
+function Page({ instance, match }: { instance: InstanceResponse; match: NonNullable<ReturnType<typeof matchPage>> }) {
   const actions = useActionAccess();
+  const Content = pageComponent(match.page);
+  return (
+    <InstanceId value={instance.id}>
+      <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
+        <Content
+          instanceId={instance.id}
+          params={match.params}
+          data={dataAccess}
+          actions={actions}
+          locale={currentLocale()}
+          PageLink={PageLink}
+        />
+      </Suspense>
+    </InstanceId>
+  );
+}
+
+/**
+ * The page of an instance: its name, what admins do with it, and as tabs its widgets and the titled pages of the
+ * plugin. A page without a title is about one object and brings its own heading; the path leads back from there.
+ */
+function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: string }) {
   useWatch(instance.id, instance.status === 'active');
   const plugin = useQuery(webPluginQuery(instance.pluginId));
   if (plugin.isPending) return <p className={ui.muted}>{t('app.loading')}</p>;
   if (plugin.isError) return <LoadError message={t('page.error')} page />;
   const pages = plugin.data?.pages ?? [];
   const match = matchPage(pages, rest);
-  if (!match) return <Missing />;
-  const Page = pageComponent(match.page);
-  const note = healthNote(instance);
+  if (!match && rest !== '') return <Missing />;
+  const isTab = !match || match.page.title !== undefined;
   return (
     <>
-      <div className={styles.frameHead}>
-        <Link to="/" className={`${ui.btn} ${ui.ghost} ${ui.small}`}>
-          {t('page.back')}
+      <nav aria-label={t('page.path')} className={styles.path}>
+        <Link to="/" className={linkClass}>
+          {t('dashboard.title')}
         </Link>
-        <strong className={ui.cardTitle}>{instance.name}</strong>
-        {note ? (
-          <span className={styles.note} data-status={instance.status === 'paused' ? 'paused' : 'warn'}>
-            {note}
-          </span>
-        ) : null}
-        <PageNav instance={instance} pages={pages} />
-      </div>
-      {match.page.title ? <h1>{localized(match.page.title)}</h1> : null}
-      {/* Keyed by the address: a page that failed for one entity gets a new chance for the next. */}
-      <PartBoundary key={rest} message={t('page.error')} page>
-        <InstanceId value={instance.id}>
-          <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-            <Page
-              instanceId={instance.id}
-              params={match.params}
-              data={dataAccess}
-              actions={actions}
-              locale={currentLocale()}
-              PageLink={PageLink}
-            />
-          </Suspense>
-        </InstanceId>
-      </PartBoundary>
+        {isTab ? null : (
+          <>
+            <Link to={pageHref(instance.id)} className={linkClass}>
+              {instance.name}
+            </Link>
+            <HealthNote instance={instance} />
+          </>
+        )}
+      </nav>
+      {isTab ? (
+        <header className={styles.head}>
+          <div className={styles.line}>
+            <h1 className={styles.name}>{instance.name}</h1>
+            <HealthNote instance={instance} />
+            <span className={styles.tools}>
+              <InstanceTools instance={instance} />
+            </span>
+          </div>
+          <PageTabs instance={instance} pages={pages} />
+        </header>
+      ) : null}
+      {match ? (
+        // Keyed by the address: a page that failed for one entity gets a new chance for the next.
+        <PartBoundary key={rest} message={t('page.error')} page>
+          <Page instance={instance} match={match} />
+        </PartBoundary>
+      ) : (
+        <Widgets instance={instance} plugin={plugin.data} />
+      )}
     </>
   );
 }

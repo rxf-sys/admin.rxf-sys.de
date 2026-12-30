@@ -1,0 +1,52 @@
+.path {
+  /* Closer to the heading below than the sections are to each other. */
+  margin-bottom: calc(-1 * var(--sp-3));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-3);
+}
+
+.path a + a::before {
+  content: "/" / "";
+  display: inline-block;
+  margin-right: var(--sp-2);
+  color: var(--faint);
+}
+
+.head {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+/* On the card they stay in the background, here they are what one came for. */
+.tools > :is(a, button) {
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+@media (max-width: 600px) {
+  .tools {
+    margin-left: 0;
+  }
+}

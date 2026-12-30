@@ -138,6 +138,8 @@ export const coreEn: Translation<CoreCatalog> = {
   'dashboard.unknownPlugin': 'This plugin has no widgets yet.',
 
   'page.nav': 'Pages of {name}',
+  'page.path': 'Breadcrumb',
+  'page.status': 'Status',
   'page.back': 'To the overview',
   'page.error': 'This page could not be loaded.',
   'page.missingTitle': 'Page not found',

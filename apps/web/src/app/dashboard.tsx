@@ -1,22 +1,20 @@
 import { boardResponse, type InstanceResponse, instanceListResponse, queryKeys, type Role } from '@rxf/contracts';
-import type { WidgetDefinition, WidgetProps } from '@rxf/web-sdk';
+import { linkClass } from '@rxf/ui';
+import type { PageDefinition } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ComponentType, type LazyExoticComponent, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { getJson } from '../api.ts';
-import { currentLocale, localized, t } from '../i18n.ts';
+import { localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
-import { dataAccess, webPluginQuery } from '../plugins.ts';
+import { webPluginQuery } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
-import { ManageActions, useActionAccess } from './actions.tsx';
 import { AlertsWidget } from './alerts.tsx';
 import { arrange } from './board.ts';
 import { LoadError, PartBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
-import { healthNote } from './health.ts';
-import { InstanceId, PageLink } from './page-link.tsx';
-import { PageNav } from './plugin-page.tsx';
-import { ReviewCertificate } from './trust.tsx';
+import { HealthNote, InstanceTools, Widget } from './instance-parts.tsx';
+import { pageHref } from './page-link.tsx';
 
 /** True while the element is on screen; `seen` stays true once it was, so code is loaded only once. */
 function useInView<T extends Element>() {
@@ -35,74 +33,47 @@ function useInView<T extends Element>() {
   return { ref, ...state };
 }
 
-const lazyWidgets = new Map<string, LazyExoticComponent<ComponentType<WidgetProps>>>();
-
-function widgetComponent(key: string, definition: WidgetDefinition) {
-  let component = lazyWidgets.get(key);
-  if (!component) {
-    component = lazy(definition.component);
-    lazyWidgets.set(key, component);
-  }
-  return component;
+/** Links to the titled pages of an instance; nothing when its plugin has none. */
+function PageNav({ instance, pages }: { instance: InstanceResponse; pages: readonly PageDefinition[] }) {
+  const titled = pages.filter((page) => page.title);
+  if (titled.length === 0) return null;
+  return (
+    <nav aria-label={t('page.nav', { name: instance.name })} className={styles.pageNav}>
+      {titled.map((page) => (
+        <Link key={page.path} to={pageHref(instance.id, page.path)} className={`${ui.btn} ${ui.ghost} ${ui.small}`}>
+          {page.title ? localized(page.title) : null}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 /** The widgets of one instance; plugin code loads only when the frame first scrolls into view (ADR 0003). */
-function InstanceWidgets({ instance, isAdmin }: { instance: InstanceResponse; isAdmin: boolean }) {
+function InstanceWidgets({ instance }: { instance: InstanceResponse }) {
   const { ref, visible, seen } = useInView<HTMLElement>();
-  const actions = useActionAccess();
   useWatch(instance.id, visible && instance.status === 'active');
   const plugin = useQuery({ ...webPluginQuery(instance.pluginId), enabled: seen });
-  const note = healthNote(instance);
   const widgets = plugin.data ? Object.entries(plugin.data.widgets) : [];
   return (
     <section ref={ref} className={styles.frame} aria-labelledby={`instance-${instance.id}`}>
       <header className={styles.frameHead}>
         <h2 id={`instance-${instance.id}`} className={ui.cardTitle}>
-          {instance.name}
-        </h2>
-        {note ? (
-          <span className={styles.note} data-status={instance.status === 'paused' ? 'paused' : 'warn'}>
-            {note}
-          </span>
-        ) : null}
-        {plugin.data?.pages ? <PageNav instance={instance} pages={plugin.data.pages} /> : null}
-        {isAdmin && instance.health === 'certificate-changed' ? <ReviewCertificate instance={instance} /> : null}
-        {isAdmin ? <ManageActions instanceId={instance.id} name={instance.name} /> : null}
-        {isAdmin ? (
-          <Link
-            to="/settings/integrations/$instanceId"
-            params={{ instanceId: instance.id }}
-            className={`${ui.btn} ${ui.ghost} ${ui.small}`}
-            aria-label={t('integrations.editNamed', { name: instance.name })}
-          >
-            {t('integrations.edit')}
+          <Link to={pageHref(instance.id)} className={linkClass}>
+            {instance.name}
           </Link>
-        ) : null}
+        </h2>
+        <HealthNote instance={instance} />
+        {plugin.data?.pages ? <PageNav instance={instance} pages={plugin.data.pages} /> : null}
+        <InstanceTools instance={instance} />
       </header>
       {plugin.isError ? <LoadError message={t('dashboard.widgetError')} /> : null}
       {plugin.data === null ? <p className={ui.muted}>{t('dashboard.unknownPlugin')}</p> : null}
-      {widgets.map(([widgetId, definition]) => {
-        const Widget = widgetComponent(`${instance.pluginId}:${widgetId}`, definition);
-        return (
-          <div key={widgetId} className={styles.widget}>
-            <h3 className={styles.widgetTitle}>{localized(definition.title)}</h3>
-            <PartBoundary message={t('dashboard.widgetError')}>
-              <Suspense fallback={<p className={ui.muted}>{t('app.loading')}</p>}>
-                <InstanceId value={instance.id}>
-                  <Widget
-                    instanceId={instance.id}
-                    size="L"
-                    data={dataAccess}
-                    actions={actions}
-                    locale={currentLocale()}
-                    PageLink={PageLink}
-                  />
-                </InstanceId>
-              </Suspense>
-            </PartBoundary>
-          </div>
-        );
-      })}
+      {widgets.map(([widgetId, definition]) => (
+        <div key={widgetId} className={styles.widget}>
+          <h3 className={styles.widgetTitle}>{localized(definition.title)}</h3>
+          <Widget instanceId={instance.id} definition={definition} />
+        </div>
+      ))}
     </section>
   );
 }
@@ -191,7 +162,7 @@ export function DashboardPage({ role }: { role: Role }) {
             const instance = byId.get(card.id);
             return (
               <div key={card.id} className={styles.card} data-width={card.width}>
-                {instance ? <InstanceWidgets instance={instance} isAdmin={isAdmin} /> : <AlertsWidget role={role} />}
+                {instance ? <InstanceWidgets instance={instance} /> : <AlertsWidget role={role} />}
               </div>
             );
           })}
