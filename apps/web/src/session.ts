@@ -47,6 +47,11 @@ export function useSession() {
   });
 }
 
+export function useIsAdmin(): boolean {
+  const session = useSession();
+  return session.data?.authenticated === true && session.data.user.role === 'admin';
+}
+
 /** Where a visitor belongs, derived from the session alone (ADR 0005: the second factor is mandatory). */
 export type Stage = 'setup' | 'login' | 'verify' | 'enrol' | 'app';
 

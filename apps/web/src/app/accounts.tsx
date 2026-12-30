@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getJson, sendJson } from '../api.ts';
 import { t } from '../i18n.ts';
+import { useSession } from '../session.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError } from '../ui/Field.tsx';
 import { useElevated } from '../ui/reauth.tsx';
@@ -235,7 +236,9 @@ function CreateAccount({ onDone }: { onDone: (outcome: Outcome) => void }) {
 }
 
 /** Accounts for others (admins only): create, change the role, disable, reset password and second factor. */
-export function AccountsPage({ ownId }: { ownId: number }) {
+export function AccountsPage() {
+  const session = useSession();
+  const ownId = session.data?.authenticated ? session.data.user.id : null;
   const accounts = useQuery({
     queryKey: queryKeys.accounts,
     queryFn: () => getJson('/api/users', accountListResponse),

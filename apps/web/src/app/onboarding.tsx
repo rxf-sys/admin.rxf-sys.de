@@ -14,13 +14,14 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type * as z from 'zod/mini';
 import { getJson, sendJson } from '../api.ts';
-import { currentLocale, formatDateTime, hasMessage, localized, t } from '../i18n.ts';
+import { currentLocale, hasMessage, localized, t } from '../i18n.ts';
 import { webPluginQuery } from '../plugins.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError } from '../ui/Field.tsx';
 import { useElevated } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import { LoadError, PartBoundary } from './boundary.tsx';
+import { Certificate } from './certificate.tsx';
 import styles from './onboarding.module.css';
 
 export type Plugin = z.infer<typeof catalogResponse>['plugins'][number];
@@ -104,46 +105,6 @@ function configFormOf(pluginId: string, web: WebPlugin) {
     lazyForms.set(pluginId, form);
   }
   return form;
-}
-
-export function Certificate({
-  certificate,
-  onTrust,
-  busy,
-}: {
-  certificate: TlsCertificate;
-  onTrust?: () => void;
-  busy: boolean;
-}) {
-  return (
-    <section className={`${ui.callout} ${styles.cert}`} aria-labelledby={`cert-${certificate.leafSha256}`}>
-      <h3 id={`cert-${certificate.leafSha256}`} className={styles.certTitle}>
-        {t('onboarding.certTitle', { origin: certificate.origin })}
-      </h3>
-      <p>{t('onboarding.certIntro')}</p>
-      <dl className={styles.certFacts}>
-        <dt>{t('onboarding.certSubject')}</dt>
-        <dd>{certificate.subjectAltName ?? certificate.subject}</dd>
-        <dt>{t('onboarding.certIssuer')}</dt>
-        <dd>{certificate.issuer}</dd>
-        <dt>{t('onboarding.certValid')}</dt>
-        <dd>
-          {Number.isNaN(Date.parse(certificate.validTo))
-            ? certificate.validTo
-            : formatDateTime(Date.parse(certificate.validTo))}
-        </dd>
-        <dt>{t('onboarding.certFingerprint')}</dt>
-        <dd className={styles.fingerprint}>{certificate.leafSha256.replace(/(..)(?=.)/g, '$1:')}</dd>
-      </dl>
-      {onTrust ? (
-        <div className={ui.actions}>
-          <button type="button" className={`${ui.btn} ${ui.outline}`} disabled={busy} onClick={onTrust}>
-            {t('onboarding.trust')}
-          </button>
-        </div>
-      ) : null}
-    </section>
-  );
 }
 
 function Results({ result, live, channel }: { result: TestResultResponse; live: boolean; channel: boolean }) {

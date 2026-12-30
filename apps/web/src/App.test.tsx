@@ -270,6 +270,30 @@ describe('session gate and first start', () => {
     await screen.findByRole('heading', { name: 'Anmelden' });
   });
 
+  it.each([
+    ['the overview', signedIn('done'), 'Übersicht', () => screen.getByRole('main')],
+    ['the sign-in', anonymous(false), 'Anmelden', () => screen.getByRole('main')],
+    // Its field asks for the focus itself.
+    ['the second factor', signedIn('pending'), 'Zweiter Faktor', () => screen.getByLabelText('Code')],
+  ])('keeps the place of whoever skipped to the content before %s was there', async (_what, session, title, place) => {
+    let answer = (_session: Response) => {};
+    on(
+      'GET',
+      '/api/auth/session',
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    on('GET', '/api/instances', { instances: [] });
+    renderAt('/');
+    const loading = await screen.findByRole('main');
+    act(() => loading.focus());
+    answer(json(session));
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect(document.activeElement).toBe(place());
+  });
+
   it('says so when the server cannot be reached', async () => {
     vi.stubGlobal(
       'fetch',

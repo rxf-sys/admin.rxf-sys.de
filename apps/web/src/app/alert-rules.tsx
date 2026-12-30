@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import type * as z from 'zod/mini';
 import { getJson, okResponse, sendJson } from '../api.ts';
 import { formatDateTime, t } from '../i18n.ts';
+import { useIsAdmin } from '../session.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError, SelectField } from '../ui/Field.tsx';
 import ui from '../ui/ui.module.css';
@@ -517,7 +518,8 @@ function EventRow({ event }: { event: AlertEventResponse }) {
 }
 
 /** History for everyone, rules for admins. */
-export function AlertsPage({ isAdmin }: { isAdmin: boolean }) {
+export function AlertsPage() {
+  const isAdmin = useIsAdmin();
   const history = useQuery({
     queryKey: queryKeys.alertEvents,
     queryFn: () => getJson('/api/alerts/events', alertEventListResponse),

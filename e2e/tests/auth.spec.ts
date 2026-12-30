@@ -15,15 +15,27 @@ test('the login screen is accessible and reports wrong credentials', async ({ pa
   await expect(page.getByLabel('Benutzername')).toHaveAttribute('aria-invalid', 'true');
 });
 
-test('the skip link moves focus to the main content', async ({ page }) => {
+test('the skip link moves focus to the main content, also while the page is still loading', async ({ page }) => {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route('**/api/auth/session', async (route) => {
+    await answered;
+    await route.continue();
+  });
   await page.goto('/login');
-  const skip = page.getByRole('link', { name: 'Zum Inhalt springen' });
-  // The page renders after its load event; a key pressed before that goes nowhere.
-  await skip.waitFor({ state: 'attached' });
+  await expect(page.getByRole('main')).toHaveText('Wird geladen …');
   await page.keyboard.press('Tab');
-  await expect(skip).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Zum Inhalt springen' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('main')).toBeFocused();
+  await expect(page.getByRole('main')).toBeFocused();
+
+  answer();
+  await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Benutzername')).toBeFocused();
 });
 
 test('sign-in with the second factor opens the overview', async ({ page }, testInfo) => {
