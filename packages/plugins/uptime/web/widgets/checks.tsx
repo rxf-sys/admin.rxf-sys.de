@@ -1,4 +1,5 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Button, List, Note, Row, Stack, Value } from '@rxf/ui';
 import type { ActionAccess, Locale, MetricRequest, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { translator } from '../i18n.ts';
@@ -57,15 +58,13 @@ function RunButton({
       : '';
   return (
     <span className={styles.run}>
-      <button
-        type="button"
-        className={styles.runButton}
+      <Button
         disabled={run.isPending}
         aria-label={t('action.runFor', { name: entity.name })}
         onClick={() => run.mutate()}
       >
         {run.isPending ? t('action.running') : t('action.run')}
-      </button>
+      </Button>
       <span className={styles.runResult} role="status">
         {outcome}
       </span>
@@ -96,19 +95,13 @@ function CheckRow({
         ? new URL(endpoint).host
         : endpoint;
   return (
-    <li className={styles.row} data-action={action ? 'yes' : undefined}>
-      <span className={styles.status} data-status={entity.status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {statusLabel(entity, t)}
+    <Row status={entity.status} state={statusLabel(entity, t)} title={entity.name} sub={host}>
+      <span className={styles.cells}>
+        <Sparkline values={responseTimes} locale={locale} />
+        <Value>{valueText(entity, t)}</Value>
+        {action ? <RunButton entity={entity} action={action} actions={actions} t={t} /> : null}
       </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{entity.name}</span>
-        <span className={styles.host}>{host}</span>
-      </span>
-      <Sparkline values={responseTimes} locale={locale} />
-      <span className={styles.value}>{valueText(entity, t)}</span>
-      {action ? <RunButton entity={entity} action={action} actions={actions} t={t} /> : null}
-    </li>
+    </Row>
   );
 }
 
@@ -129,14 +122,14 @@ export default function ChecksWidget({ instanceId, data, actions, locale }: Widg
     queryFn: () => data.history(instanceId, RESPONSE_TIMES),
   });
   const responseTimes = new Map(history.data?.series.map(({ entityId, values }) => [entityId, values]));
-  if (checks.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (checks.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (checks.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (checks.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (checks.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (checks.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const up = checks.data.filter((check) => check.status === 'ok' || check.status === 'warn').length;
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>{t('widget.summary', { up, total: checks.data.length })}</p>
-      <ul className={styles.list}>
+    <Stack>
+      <Note>{t('widget.summary', { up, total: checks.data.length })}</Note>
+      <List>
         {checks.data.map((entity) => (
           <CheckRow
             key={entity.id}
@@ -147,7 +140,7 @@ export default function ChecksWidget({ instanceId, data, actions, locale }: Widg
             actions={actions}
           />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }
