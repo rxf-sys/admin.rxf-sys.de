@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, shoot, test } from './support.ts';
 import { alerts, boards, linksOf } from './widget-data.ts';
 
@@ -84,6 +84,19 @@ async function serveBoards(page: Page): Promise<string[]> {
   return unknown;
 }
 
+/**
+ * The card of an instance, once its code has loaded. That happens when it is on screen, but the cards above it grow
+ * while they load and can push it out again before the app has noticed it.
+ */
+async function bringUp(page: Page, name: string): Promise<Locator> {
+  const card = page.getByRole('region', { name, exact: true });
+  await expect(async () => {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator(':scope > :not(header)')).not.toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  return card;
+}
+
 /** Nothing may stick out sideways (WCAG 1.4.10). */
 async function expectToFit(page: Page) {
   const width = page.viewportSize()?.width ?? 0;
@@ -102,9 +115,7 @@ test('every widget shows its data, is accessible and fits the screen', async ({ 
   await expect(page.getByRole('region', { name: 'Alarme' }).getByRole('listitem')).toHaveCount(alerts.length);
 
   for (const { instance, widgets } of boards) {
-    const frame = page.getByRole('region', { name: instance.name, exact: true });
-    // Plugin code only loads once its frame is on screen.
-    await frame.scrollIntoViewIfNeeded();
+    const frame = await bringUp(page, instance.name);
     // A new widget has to come with expectations as well.
     await expect(frame.getByRole('heading', { level: 3 })).toHaveText(Object.keys(widgets));
     for (const [title, texts] of Object.entries(widgets)) {
@@ -128,8 +139,7 @@ for (const { instance, pages } of boards) {
   }, testInfo) => {
     const unknown = await serveBoards(page);
     await page.goto(`/`);
-    const frame = page.getByRole('region', { name: instance.name, exact: true });
-    await frame.scrollIntoViewIfNeeded();
+    await bringUp(page, instance.name);
     // A new page has to come with expectations.
     const nav = page.getByRole('navigation', { name: `Seiten von ${instance.name}` });
     await expect(nav.getByRole('link')).toHaveText(titles);
@@ -152,8 +162,7 @@ for (const { instance, detail } of boards) {
   }, testInfo) => {
     const unknown = await serveBoards(page);
     await page.goto('/');
-    const frame = page.getByRole('region', { name: instance.name, exact: true });
-    await frame.scrollIntoViewIfNeeded();
+    const frame = await bringUp(page, instance.name);
     await frame.getByRole('link', { name: detail.link, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: detail.link, exact: true })).toBeVisible();
     for (const name of detail.press) await page.getByRole('button', { name, exact: true }).click();
@@ -184,9 +193,7 @@ test('the overview works in English after choosing the language', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Overview' }).click();
-  for (const { instance } of boards) {
-    await page.getByRole('region', { name: instance.name, exact: true }).scrollIntoViewIfNeeded();
-  }
+  for (const { instance } of boards) await bringUp(page, instance.name);
   await expect(page.getByText('Loading …')).toHaveCount(0);
   // Words of the German catalogs that fixtures do not contain.
   await expect(page.getByText(/Wird geladen|Neu starten|Übersicht|Läuft seit|Verbunden|nicht erreichbar/)).toHaveCount(
@@ -217,9 +224,7 @@ test('the overview can be arranged, with half-width cards side by side on wide s
   const second = page.getByRole('region', { name: boards[0]?.instance.name ?? '', exact: true });
   await expect(first).toBeVisible();
   await expect(page.getByRole('region', { name: 'Tailscale', exact: true })).toHaveCount(0);
-  for (const { instance } of boards.filter((b) => b.instance.name !== 'Tailscale')) {
-    await page.getByRole('region', { name: instance.name, exact: true }).scrollIntoViewIfNeeded();
-  }
+  for (const { instance } of boards.filter((b) => b.instance.name !== 'Tailscale')) await bringUp(page, instance.name);
   await expect(page.getByText('Wird geladen')).toHaveCount(0);
   const [a, b] = [await first.boundingBox(), await second.boundingBox()];
   const wide = (page.viewportSize()?.width ?? 0) >= 1280;
@@ -257,15 +262,16 @@ test('after a deploy, a card without its files says so, and shows its data once 
   await expect(page.getByText('Knoten und Speicher')).toBeVisible();
   await deploy(page);
 
-  const card = page.getByRole('region', { name: last.instance.name, exact: true });
-  await card.scrollIntoViewIfNeeded();
+  const card = await bringUp(page, last.instance.name);
   await expect(card.getByText('Neue Version, bitte neu laden.')).toBeVisible();
   await expectToFit(page);
   await expectAccessible(page);
   await shoot(page, 'new-version', testInfo);
 
+  const loaded = page.waitForEvent('load');
   await card.getByRole('button', { name: 'Neu laden' }).click();
-  await card.scrollIntoViewIfNeeded();
+  await loaded;
+  await bringUp(page, last.instance.name);
   await expect(card.getByRole('heading', { level: 3 })).toHaveText(Object.keys(last.widgets));
   expect(unknown).toEqual([]);
 });
@@ -273,7 +279,7 @@ test('after a deploy, a card without its files says so, and shows its data once 
 test('after a deploy, a page without its files loads the new version by itself', async ({ page }) => {
   const unknown = await serveBoards(page);
   await page.goto('/');
-  await page.getByRole('region', { name: 'Proxmox Backup Server', exact: true }).scrollIntoViewIfNeeded();
+  await bringUp(page, 'Proxmox Backup Server');
   const link = page.getByRole('link', { name: 'Jobs und Aufgaben', exact: true });
   await expect(link).toBeVisible();
   await deploy(page);
