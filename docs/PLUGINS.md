@@ -399,9 +399,12 @@ export default defineWebPlugin({
 });
 ```
 
-- **Daten:** Widgets lesen nur über die Kern-API (`props.data.entities`, `series`, `points`), nie direkt
+- **Daten:** Widgets lesen nur über die Kern-API (`props.data.entities`, `links`, `history`), nie direkt
   vom Gerät. Für den Cache gelten die `queryKeys` aus `@rxf/contracts`; dann invalidieren die
   Live-Updates automatisch.
+- **Verläufe:** `props.data.history(instanceId, { name, spanMs, points })` liefert einen Messwert aller
+  Entitäten der Instanz auf einmal, in gleich breiten Schritten. Einmal je Widget abfragen, nicht je Zeile,
+  und nur so viele Punkte, wie das Diagramm zeigen kann.
 - **Darstellung:**
   - Status immer als Text und Farbe, nie nur als Farbe.
   - Kleine Diagramme als eigenes SVG nach dem dataviz-Skill.

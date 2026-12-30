@@ -114,9 +114,8 @@ describe('EdgeWidget', () => {
               }),
             ],
       links: async () => [],
-      series: async () => [],
+      history: async () => ({ from: 0, stepMs: 1, series: [] }),
       query: async () => ({}),
-      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>

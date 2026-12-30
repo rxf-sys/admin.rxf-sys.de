@@ -6,18 +6,16 @@ const WIDTH = 120;
 const HEIGHT = 28;
 const PAD = 2;
 
-interface Point {
-  ts: number;
-  avg: number;
-}
-
 /**
- * Plain SVG sparkline (dataviz skill: one series, 2 px line, no axes). The trend is the point, so the
- * accessible name states the range instead of every value.
+ * Plain SVG sparkline (dataviz skill: one series, 2 px line, no axes) of values in equal steps, null where
+ * nothing was measured. The trend is the point, so the accessible name states the range instead of every value.
  */
-export function Sparkline({ points, locale }: { points: readonly Point[]; locale: Locale }) {
+export function Sparkline({ values, locale }: { values: readonly (number | null)[]; locale: Locale }) {
   const t = translator(locale);
-  if (points.length < 2) {
+  const points = values.flatMap((value, step) => (value === null ? [] : [{ step, value }]));
+  const [first] = points;
+  const last = points.at(-1);
+  if (!first || !last || first === last) {
     return (
       <svg
         className={styles.spark}
@@ -29,16 +27,13 @@ export function Sparkline({ points, locale }: { points: readonly Point[]; locale
       </svg>
     );
   }
-  const values = points.map((p) => p.avg);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const first = (points[0] as Point).ts;
-  const span = Math.max((points.at(-1) as Point).ts - first, 1);
+  const min = Math.min(...points.map((p) => p.value));
+  const max = Math.max(...points.map((p) => p.value));
   const range = Math.max(max - min, 1);
   const path = points
     .map((p, i) => {
-      const x = PAD + ((p.ts - first) / span) * (WIDTH - 2 * PAD);
-      const y = HEIGHT - PAD - ((p.avg - min) / range) * (HEIGHT - 2 * PAD);
+      const x = PAD + ((p.step - first.step) / (last.step - first.step)) * (WIDTH - 2 * PAD);
+      const y = HEIGHT - PAD - ((p.value - min) / range) * (HEIGHT - 2 * PAD);
       return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
     })
     .join(' ');

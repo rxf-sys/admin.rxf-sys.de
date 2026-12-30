@@ -74,9 +74,8 @@ function renderWidget(list: EntityResponse[], actions: ActionAccess, locale: 'de
       return kind === 'Host' ? [entity(20, 'Host', 'ct110', 'ok', { engineVersion: '29.1.0' })] : list;
     },
     links: async () => [],
-    series: async () => [],
+    history: async () => ({ from: 0, stepMs: 1, series: [] }),
     query: async () => ({}),
-    points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
   };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -111,8 +110,7 @@ describe('ContainerPage', () => {
     const data: DataAccess = {
       entities: async () => [web],
       links: async () => [],
-      series: async () => [],
-      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
+      history: async () => ({ from: 0, stepMs: 1, series: [] }),
       query,
     };
     render(

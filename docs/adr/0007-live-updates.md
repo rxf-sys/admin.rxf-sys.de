@@ -27,7 +27,7 @@ Der Weg zum Browser führt über Cloudflare Tunnel und Caddy.
 | Ereignis | Daten | Wirkung im Browser |
 |---|---|---|
 | `entities` | `instanceId`, `kinds[]`, `version` | invalidiert passende Query-Keys (`['entities', instanceId, kind]`) |
-| `metrics` | `seriesIds[]`, `until` | invalidiert Zeitreihen-Queries im sichtbaren Fenster |
+| `metrics` | `instanceId` | lädt die Verläufe dieser Instanz neu (Nachtrag vom 30.12.2026) |
 | `instance` | `instanceId`, `status`, `health` | aktualisiert Plugin-Status (pausiert, Fehler, Circuit Breaker offen) |
 | `alert` | `ruleId`, `entityId`, `state` | aktualisiert Alarm-Widgets, Toast bei neuen `crit` |
 | `job` | `jobId`, `progress`, `state`, `result` | Fortschritt und Ergebnis-Toast für Aktionen |
@@ -95,7 +95,7 @@ So gibt es nur einen Pfad für Berechtigungen und Caching.
 
 - **Query-Keys** stehen in `@rxf/contracts` (`queryKeys`):
   - `['entities', instanceId, kind]`
-  - `['metrics', 'series' | 'points', …]`
+  - `['metrics', instanceId, …]` (seit dem Nachtrag vom 30.12.2026)
   - `['instances']`
 
   Stream-Ereignisse invalidieren über das Präfix.
@@ -131,3 +131,13 @@ er laut Spezifikation endgültig auf. Genau das passiert beim Deploy: Solange de
   Datenbankfehler beim Prüfen der Sitzung, etwa bei voller Platte, trennt nur noch diesen einen Browser.
 - **Grenzen:** Neu sind höchstens 40 Streams je Konto. Ein Konto darf beliebig viele Sitzungen haben und hätte sonst mit
   20 davon alle 200 Streams belegt.
+
+## Nachtrag: Verläufe gezielt neu laden (30.12.2026)
+
+**Anlass:** Neue Messwerte einer Integration luden die Verläufe aller Integrationen neu, bei 16 Prüfungen 16 Anfragen
+für ein fremdes Ereignis.
+
+- **`metrics` nennt nur noch die Instanz.** Der Tab lädt allein deren Verläufe neu.
+- **Nicht öfter als nötig:** erst, wenn seit dem letzten Laden ein ganzer Schritt vergangen ist. Bei 24 Stunden in 48
+  Schritten ist das höchstens alle 30 min. Den aktuellen Wert zeigt die Karte wie bisher sofort, er steht an der
+  Entität.

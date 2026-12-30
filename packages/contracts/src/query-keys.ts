@@ -1,6 +1,6 @@
 /**
  * Query keys shared by the web shell and plugin widgets (ADR 0007). Stream events invalidate by prefix:
- * `entities` → `['entities', instanceId]`, `metrics` → `['metrics']`, `instance` → `['instances']`,
+ * `entities` → `['entities', instanceId]`, `metrics` → `['metrics', instanceId]`, `instance` → `['instances']`,
  * `alerts` → `['alerts']`.
  */
 export const queryKeys = {
@@ -22,6 +22,5 @@ export const queryKeys = {
   /** On its own, so stream events never repeat a request to the device. */
   pluginQuery: (instanceId: string, queryId: string, entityId: number) =>
     ['plugin-query', instanceId, queryId, entityId] as const,
-  metricSeries: (entityId: number) => ['metrics', 'series', entityId] as const,
-  metricPoints: (seriesId: number, from: number, to: number) => ['metrics', 'points', seriesId, from, to] as const,
+  metricHistory: (instanceId: string, metric: object) => ['metrics', instanceId, metric] as const,
 };

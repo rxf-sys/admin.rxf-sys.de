@@ -1,10 +1,4 @@
-import {
-  entityLinksResponse,
-  entityListResponse,
-  metricPointsResponse,
-  metricSeriesListResponse,
-  pluginQueryResponse,
-} from '@rxf/contracts';
+import { entityLinksResponse, entityListResponse, metricHistoryResponse, pluginQueryResponse } from '@rxf/contracts';
 import type { DataAccess, WebPlugin } from '@rxf/web-sdk';
 import { queryOptions } from '@tanstack/react-query';
 import { getJson, sendJson } from './api.ts';
@@ -33,13 +27,9 @@ export const dataAccess: DataAccess = {
     const query = new URLSearchParams({ instanceId });
     return (await getJson(`/api/entity-links?${query}`, entityLinksResponse)).links;
   },
-  async series(entityId) {
-    const query = new URLSearchParams({ entityId: String(entityId) });
-    return (await getJson(`/api/metrics/series?${query}`, metricSeriesListResponse)).series;
-  },
-  points(seriesId, range) {
-    const query = new URLSearchParams({ from: String(range.from), to: String(range.to) });
-    return getJson(`/api/metrics/series/${seriesId}/points?${query}`, metricPointsResponse);
+  history(instanceId, { name, spanMs, points }) {
+    const query = new URLSearchParams({ instanceId, name, spanMs: String(spanMs), points: String(points) });
+    return getJson(`/api/metrics/history?${query}`, metricHistoryResponse);
   },
   async query(instanceId, queryId, entityId) {
     const path = `/api/instances/${instanceId}/queries/${encodeURIComponent(queryId)}`;

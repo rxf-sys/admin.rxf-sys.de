@@ -165,7 +165,7 @@ Plugin-Instanzen (Secrets verschlüsselt) und `probe_history`/
 - **Aufbewahrung:** 48 h / 30 Tage / 365 Tage, einstellbar seit Schritt B6 (unten).
 - **Abfrage** `GET /api/metrics/series/:id/points`: Die Stufe richtet sich nach dem
   Zeitfenster. Das Ergebnis hat höchstens ~1.000 Punkte mit Mittel, Minimum und Maximum je
-  Punkt.
+  Punkt. **Ersetzt** durch den Nachtrag vom 30.12.2026.
 
 ## Nachtrag: Audit-Ansicht, Umsetzung in Schritt B5 (23.12.2026)
 
@@ -303,3 +303,20 @@ Migration `0012_entity_identifiers`. Umgesetzt ist eine kleinere Form von `entit
   Zustand als `unknown`. Sonst hieße ein Backup „aktuell“, obwohl der Backup-Server seit Tagen nicht antwortet.
 - **Grenze:** Namen sind nur ein Hinweis. Links dienen der Anzeige; Rechte, Aktionen und Alarme hängen nicht daran.
 - **Nicht umgesetzt:** `parent_id` und von Hand gesetzte Links (`user`), weil nichts sie braucht.
+
+## Nachtrag: Verläufe je Instanz (30.12.2026)
+
+**Anlass:** Jede Zeile einer Karte holte ihren Verlauf einzeln. 25 Prüfungen brauchten so 25 Anfragen und 1.412 KB für
+Linien von 120 Pixeln Breite.
+
+- **Abfrage** `GET /api/metrics/history` liefert einen Messwert (`name`) aller Objekte einer Instanz über die letzten
+  `spanMs`, in etwa `points` gleich breiten Schritten. Ein Wert ist das Mittel des Schritts, `null` heißt: nichts
+  gemessen. Für 25 Prüfungen ist das eine Anfrage mit 8 KB. Sie ersetzt `/api/metrics/series` und
+  `/api/metrics/series/:id/points`.
+- **Stufe:** Es antwortet die gröbste, die für diese Schritte noch fein genug ist. Sind ihre Zeilen am Anfang des
+  Fensters bei einem der Verläufe schon abgelaufen, antwortet die nächstgröbere.
+- **Grenzen:** 1 bis 1.000 Punkte je Verlauf und 50.000 Werte je Antwort. Sind es mehr, werden die Schritte breiter.
+- **Der Server bleibt ansprechbar:** SQLite antwortet synchron, und ein Jahr von 500 Verläufen dauert etwa eine
+  Sekunde. Nach jedem Verlauf kommen deshalb erst andere Anfragen an die Reihe.
+- **Minimum und Maximum** stehen nicht mehr in der Antwort, weil keine Ansicht sie zeigt. Gespeichert werden sie
+  weiter.

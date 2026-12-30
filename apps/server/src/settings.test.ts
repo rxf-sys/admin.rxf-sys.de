@@ -74,11 +74,12 @@ describe('instance settings', () => {
   });
 
   it('lets the longest range of a chart follow the hourly retention', async () => {
-    const url = `/api/metrics/series/1/points?from=${t.clock.now - 400 * DAY}&to=${t.clock.now}`;
+    const instanceId = '00000000-0000-4000-8000-000000000001';
+    const url = `/api/metrics/history?instanceId=${instanceId}&name=x&spanMs=${400 * DAY}&points=100`;
     expect((await get(url)).json().error.code).toBe('INVALID_RANGE');
     await elevate(t, admin);
     await put({ ...defaults, retentionDays: { ...defaults.retentionDays, hourly: 730 } });
-    expect((await get(url)).json().error.code).toBe('SERIES_NOT_FOUND');
+    expect((await get(url)).json()).toMatchObject({ stepMs: 4 * DAY, series: [] });
   });
 
   it('rejects unusable values', async () => {

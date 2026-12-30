@@ -39,9 +39,8 @@ const entity = (
 const access = (entities: Record<string, EntityResponse[]>, links: EntityLink[] = []): DataAccess => ({
   entities: async (_id, kind) => entities[kind ?? ''] ?? [],
   links: async () => links,
-  series: async () => [],
+  history: async () => ({ from: 0, stepMs: 1, series: [] }),
   query: async () => ({}),
-  points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
 });
 
 function renderWidget(Widget: typeof NodesWidget, entities: Record<string, EntityResponse[]>, links?: EntityLink[]) {
@@ -246,9 +245,8 @@ describe('guest actions', () => {
         entity(3, 'Guest', 'lab', 'unknown', 'NODE_OFFLINE', { type: 'qemu', vmid: 300, state: 'unknown' }),
       ],
       links: async () => [],
-      series: async () => [],
+      history: async () => ({ from: 0, stepMs: 1, series: [] }),
       query: async () => ({}),
-      points: async () => ({ seriesId: 0, resolution: 'raw', stepMs: 1000, points: [] }),
     };
     render(
       <QueryClientProvider client={new QueryClient()}>

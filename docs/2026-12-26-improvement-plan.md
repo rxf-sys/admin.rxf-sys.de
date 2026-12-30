@@ -1,6 +1,6 @@
 # Verbesserungsplan: admin.rxf-sys.de (26.12.2026)
 
-Status: **Freigegeben am 29.12.2026**, alle drei Etappen. Erledigt: Schritte 1 und 2.
+Status: **Freigegeben am 29.12.2026**, alle drei Etappen. Erledigt: Schritte 1 bis 3.
 Dazu gehört die klickbare Vorschau `2026-12-26-ui-preview.html` mit Demo-Daten. Sie zeigt den Stand nach Schritt 16 und
 bleibt auf Wunsch des Owners außerhalb des Repos.
 

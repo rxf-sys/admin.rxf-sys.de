@@ -27,7 +27,7 @@ export const streamEventData = {
   hello: z.object({ connectionId: z.string() }),
   ping: z.object({}),
   entities: z.object({ instanceId: z.string(), kinds: z.array(entityKind), version: z.number() }),
-  metrics: z.object({ seriesIds: z.array(z.number()), until: z.number() }),
+  metrics: z.object({ instanceId: z.string() }),
   instance: z.object({
     instanceId: z.string(),
     status: z.enum(['draft', 'active', 'paused', 'deleted']),

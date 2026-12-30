@@ -1,5 +1,5 @@
-import { streamEventData } from '@rxf/contracts';
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { type MetricHistoryResponse, streamEventData } from '@rxf/contracts';
+import { type Query, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   createElement,
@@ -23,6 +23,12 @@ const WATCH_RETRY_MS = 5_000;
 /** Interruptions shorter than this are not worth a message. */
 const DOWN_GRACE_MS = 3_000;
 
+/** New values change a history only once a whole step has passed since it was loaded. */
+function hasNewStep({ state }: Query): boolean {
+  const history = state.data as Partial<MetricHistoryResponse> | undefined;
+  return Date.now() - state.dataUpdatedAt >= (history?.stepMs ?? 0);
+}
+
 /** Turns one stream event into cache invalidations (ADR 0007: events say what changed, never the data). */
 function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): void {
   switch (type) {
@@ -31,9 +37,12 @@ function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): v
       if (event) void queryClient.invalidateQueries({ queryKey: ['entities', event.instanceId] });
       return;
     }
-    case 'metrics':
-      if (readEvent(streamEventData.metrics, raw)) void queryClient.invalidateQueries({ queryKey: ['metrics'] });
+    case 'metrics': {
+      const event = readEvent(streamEventData.metrics, raw);
+      const queryKey = ['metrics', event?.instanceId];
+      if (event) void queryClient.invalidateQueries({ queryKey, predicate: hasNewStep });
       return;
+    }
     case 'instance':
       if (readEvent(streamEventData.instance, raw)) {
         void queryClient.invalidateQueries({ queryKey: ['instances'] });

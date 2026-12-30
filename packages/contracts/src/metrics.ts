@@ -1,34 +1,28 @@
 import * as z from 'zod/mini';
 
-export const metricSeries = z.object({
-  id: z.number(),
-  entityId: z.number(),
-  name: z.string(),
-  unit: z.string(),
-});
-
-export const metricSeriesListResponse = z.object({ series: z.array(metricSeries) });
-
 const integerString = z.string().check(z.regex(/^\d{1,15}$/));
 
-export const metricSeriesQuery = z.object({ entityId: integerString });
-
-/** Unix milliseconds; `to` defaults to now, `from` to 24 h before `to`. */
-export const metricPointsQuery = z.object({
-  from: z.optional(integerString),
-  to: z.optional(integerString),
+/** One metric of every entity of an instance over the last `spanMs`, in about `points` equal steps. */
+export const metricHistoryQuery = z.object({
+  instanceId: z.string().check(z.regex(/^[0-9a-f-]{36}$/)),
+  name: z.string().check(z.minLength(1), z.maxLength(100)),
+  spanMs: integerString,
+  points: integerString,
 });
 
-/** Which stored tier answered (ADR 0004): raw ≤ 48 h, 5-minute means ≤ 30 days, hourly means beyond. */
-export const metricResolution = z.enum(['raw', '5m', '1h']);
-
-export const metricPointsResponse = z.object({
-  seriesId: z.number(),
-  resolution: metricResolution,
-  /** Width of one point in ms after downsampling to at most ~1,000 points. */
+export const metricHistoryResponse = z.object({
+  /** Start of the first step; the other steps follow without gaps up to now. */
+  from: z.number(),
+  /** Width of a step. It can be coarser than asked for: depends on what is still stored, and on how many series there are. */
   stepMs: z.number(),
-  points: z.array(z.object({ ts: z.number(), avg: z.number(), min: z.number(), max: z.number() })),
+  series: z.array(
+    z.object({
+      entityId: z.number(),
+      unit: z.string(),
+      /** The average of each step, null where nothing was measured. */
+      values: z.array(z.nullable(z.number())),
+    }),
+  ),
 });
 
-export type MetricPointsResponse = z.infer<typeof metricPointsResponse>;
-export type MetricSeriesListResponse = z.infer<typeof metricSeriesListResponse>;
+export type MetricHistoryResponse = z.infer<typeof metricHistoryResponse>;

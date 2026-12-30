@@ -58,21 +58,12 @@ async function serveBoards(page: Page): Promise<string[]> {
     if (pathname === '/api/entity-links') return answer({ links: linksOf(searchParams.get('instanceId')) });
     const actionsOf = /^\/api\/instances\/([^/]+)\/actions$/.exec(pathname)?.[1];
     if (actionsOf) return answer({ actions: boards.find((b) => b.instance.id === actionsOf)?.actions ?? [] });
-    if (pathname === '/api/metrics/series') {
-      const entityId = Number(searchParams.get('entityId'));
-      const entity = boards.flatMap((b) => b.entities).find((e) => e.id === entityId);
-      const measured = typeof entity?.attrs.responseMs === 'number';
-      return answer({ series: measured ? [{ id: entityId, entityId, name: 'uptime.response_ms', unit: 'ms' }] : [] });
-    }
-    const seriesId = /^\/api\/metrics\/series\/(\d+)\/points$/.exec(pathname)?.[1];
-    if (seriesId) {
-      const from = Number(searchParams.get('from'));
-      const stepMs = (Number(searchParams.get('to')) - from) / 48;
-      const points = Array.from({ length: 48 }, (_, i) => {
-        const value = 40 + 15 * Math.sin(i / 4) + (i % 7);
-        return { ts: from + i * stepMs, avg: value, min: value, max: value };
-      });
-      return answer({ seriesId: Number(seriesId), resolution: '5m', stepMs, points });
+    if (pathname === '/api/metrics/history') {
+      const board = boards.find((b) => b.instance.id === searchParams.get('instanceId'));
+      const measured = board?.entities.filter((e) => typeof e.attrs.responseMs === 'number') ?? [];
+      const values = Array.from({ length: 48 }, (_, i) => 40 + 15 * Math.sin(i / 4) + (i % 7));
+      const series = measured.map(({ id }) => ({ entityId: id, unit: 'ms', values }));
+      return answer({ from: 0, stepMs: 1_800_000, series });
     }
     const [, askedOf, queryId = ''] = /^\/api\/instances\/([^/]+)\/queries\/([^/]+)$/.exec(pathname) ?? [];
     const asked = boards.find((b) => b.instance.id === askedOf);
