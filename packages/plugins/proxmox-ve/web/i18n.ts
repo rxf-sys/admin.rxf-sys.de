@@ -32,6 +32,22 @@ const de = {
   'backup.ok': 'Backup aktuell',
   'backup.late': 'Backup überfällig',
   'backup.unknown': 'Backup-Stand unbekannt',
+  'guests.search': 'Suche nach Name oder ID',
+  'guests.show': 'Zustand',
+  'guests.all': 'Alle {count}',
+  'guests.running': 'Laufen {count}',
+  'guests.notRunning': 'Laufen nicht {count}',
+  'guests.shown': '{shown} von {total} Gästen',
+  'guests.noMatch': 'Kein Gast passt zu diesem Filter.',
+  'guests.table': 'VMs und Container',
+  'column.name': 'Name',
+  'column.id': 'ID',
+  'column.uptime': 'Laufzeit',
+  'column.backup': 'Backup',
+  'backups.ok': 'aktuell',
+  'backups.late': 'überfällig',
+  'backups.unknown': 'unbekannt',
+  'backups.none': 'keins',
   'type.lxc': 'CT {vmid}',
   'storage.shared': 'geteilt',
   'page.asOf': 'Stand: {time}',
@@ -111,6 +127,22 @@ const en: Translation<typeof de> = {
   'backup.ok': 'backup up to date',
   'backup.late': 'backup overdue',
   'backup.unknown': 'backup state unknown',
+  'guests.search': 'Search by name or ID',
+  'guests.show': 'State',
+  'guests.all': 'All {count}',
+  'guests.running': 'Running {count}',
+  'guests.notRunning': 'Not running {count}',
+  'guests.shown': '{shown} of {total} guests',
+  'guests.noMatch': 'No guest matches this filter.',
+  'guests.table': 'VMs and containers',
+  'column.name': 'Name',
+  'column.id': 'ID',
+  'column.uptime': 'Uptime',
+  'column.backup': 'Backup',
+  'backups.ok': 'up to date',
+  'backups.late': 'overdue',
+  'backups.unknown': 'unknown',
+  'backups.none': 'none',
   'type.lxc': 'CT {vmid}',
   'storage.shared': 'shared',
   'page.asOf': 'As of {time}',
@@ -174,6 +206,20 @@ const times = {
 /** Unix ms from an attribute → "26.12.2026, 03:00"; a dash when there is none. */
 export function formatTime(value: unknown, locale: Locale): string {
   return typeof value === 'number' ? times[locale].format(value) : '–';
+}
+
+const UNITS = [
+  { unit: 'day', seconds: 86_400, from: 2 * 86_400, unitDisplay: 'long' },
+  { unit: 'hour', seconds: 3600, from: 90 * 60, unitDisplay: 'short' },
+  { unit: 'minute', seconds: 60, from: 0, unitDisplay: 'short' },
+] as const;
+
+/** 61200 → "17 Std."; only what is full counts. */
+export function formatDuration(duration: number, locale: Locale): string {
+  const { unit, seconds, unitDisplay } = UNITS.find(({ from }) => duration >= from) ?? UNITS[2];
+  return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', { style: 'unit', unit, unitDisplay }).format(
+    Math.floor(duration / seconds),
+  );
 }
 
 /** What the server calls a task in words; its own name for those we do not know. */

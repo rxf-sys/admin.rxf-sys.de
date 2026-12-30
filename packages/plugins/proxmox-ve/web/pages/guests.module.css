@@ -1,0 +1,73 @@
+/* What only the table of the guests needs; everything else comes from @rxf/ui. */
+
+/* How much fits depends on the room for the table, not on the window. */
+.table {
+  container-type: inline-size;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort:hover,
+[aria-sort] > .sort {
+  color: var(--ink);
+}
+
+/* Keeps its place when another column is sorted, so that the columns stay where they are. */
+.sort svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  visibility: hidden;
+}
+
+[aria-sort] > .sort svg {
+  visibility: visible;
+}
+
+[aria-sort="descending"] > .sort svg {
+  transform: rotate(180deg);
+}
+
+/* The state goes below the name when there is no room next to it. */
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+}
+
+.muted,
+.detail {
+  color: var(--muted);
+}
+
+.mem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+@container (max-width: 760px) {
+  .detail {
+    display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  :is(th, td):is([data-column="id"], [data-column="uptime"], [data-column="backup"]) {
+    display: none;
+  }
+}

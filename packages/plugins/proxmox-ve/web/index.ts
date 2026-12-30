@@ -16,6 +16,11 @@ export default defineWebPlugin({
   },
   pages: [
     {
+      path: 'guests',
+      title: { de: 'Gäste', en: 'Guests' },
+      component: () => import('./pages/guests.tsx'),
+    },
+    {
       path: 'tasks',
       title: { de: 'Aufgaben', en: 'Tasks' },
       component: () => import('./pages/tasks.tsx'),

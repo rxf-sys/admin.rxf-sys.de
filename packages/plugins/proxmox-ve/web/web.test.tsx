@@ -2,10 +2,11 @@
 import type { EntityLink, EntityResponse } from '@rxf/contracts';
 import type { ActionAccess, DataAccess, PluginConfig } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PveConfigForm from './config-form.tsx';
-import { formatBytes } from './i18n.ts';
+import { formatBytes, formatDuration } from './i18n.ts';
+import GuestsPage from './pages/guests.tsx';
 import TasksPage from './pages/tasks.tsx';
 import GuestsWidget from './widgets/guests.tsx';
 import NodesWidget from './widgets/nodes.tsx';
@@ -34,6 +35,17 @@ const entity = (
   lastSeen: 1,
   attrs,
   updatedAt: 1,
+});
+
+const link = (
+  entityId: number,
+  relation: EntityLink['relation'],
+  instanceName: string,
+  status: EntityLink['target']['status'],
+): EntityLink => ({
+  entityId,
+  relation,
+  target: { id: 90, instanceId: 'x', instanceName, pluginId: 'x', kind: 'Backup', name: 'x', status },
 });
 
 const access = (entities: Record<string, EntityResponse[]>, links: EntityLink[] = []): DataAccess => ({
@@ -163,16 +175,6 @@ describe('widgets', () => {
   });
 
   it('says what other integrations know about a guest: its backup, and where else it is', async () => {
-    const link = (
-      entityId: number,
-      relation: EntityLink['relation'],
-      instanceName: string,
-      status: 'ok' | 'crit' | 'unknown',
-    ): EntityLink => ({
-      entityId,
-      relation,
-      target: { id: 90, instanceId: 'x', instanceName, pluginId: 'x', kind: 'Backup', name: 'x', status },
-    });
     const guest = (id: number, name: string) =>
       entity(id, 'Guest', name, 'ok', null, { type: 'lxc', vmid: 100 + id, state: 'stopped' });
     renderWidget(GuestsWidget, { Guest: [guest(1, 'gitea'), guest(2, 'immich'), guest(3, 'lab'), guest(4, 'new')] }, [
@@ -199,6 +201,15 @@ describe('widgets', () => {
     expect(formatBytes(0, 'de')).toBe('0 B');
     expect(formatBytes(1536, 'de')).toBe('1,5 KiB');
     expect(formatBytes(34359738368, 'en')).toBe('32 GiB');
+  });
+
+  it('says how long in the unit that fits, without rounding up', () => {
+    expect(formatDuration(0, 'de')).toBe('0 Min.');
+    expect(formatDuration(89 * 60 + 59, 'de')).toBe('89 Min.');
+    expect(formatDuration(90 * 60, 'de')).toBe('1 Std.');
+    expect(formatDuration(47.9 * 3600, 'de')).toBe('47 Std.');
+    expect(formatDuration(48 * 3600, 'de')).toBe('2 Tage');
+    expect(formatDuration(41.9 * 86400, 'en')).toBe('41 days');
   });
 });
 
@@ -266,6 +277,150 @@ describe('guest actions', () => {
       ['i', 'guest.start', { entityId: 1, name: 'pbs' }],
       ['i', 'guest.stop', { entityId: 2, name: 'immich' }],
     ]);
+  });
+});
+
+describe('guests page', () => {
+  const HOUR = 3600;
+  const guest = (id: number, name: string, attrs: Record<string, unknown> = {}) =>
+    entity(id, 'Guest', name, 'ok', null, {
+      type: 'lxc',
+      vmid: 100 + id,
+      state: 'running',
+      cpuPct: 2,
+      memUsed: GiB,
+      memTotal: 4 * GiB,
+      uptimeS: 41 * 24 * HOUR,
+      ...attrs,
+    });
+  const off = { type: 'qemu', state: 'stopped', cpuPct: null, memUsed: null, uptimeS: null };
+  const GUESTS = [
+    guest(3, 'web10', { cpuPct: 31, memUsed: 5.1 * GiB, memTotal: 8 * GiB, uptimeS: 17 * HOUR }),
+    guest(1, 'gitea'),
+    guest(100, 'windows', off),
+    guest(4, 'Web2', { cpuPct: 14, uptimeS: 9 * 24 * HOUR }),
+    { ...guest(5, 'lab', { ...off, state: 'paused' }), status: 'warn' as const, statusReason: 'GUEST_PAUSED' },
+    { ...guest(6, 'media', { ...off, state: 'unknown' }), status: 'unknown' as const, statusReason: 'NODE_OFFLINE' },
+  ];
+
+  const renderPage = (data: DataAccess) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <GuestsPage instanceId="i" params={{}} data={data} actions={noActions} locale="de" PageLink={() => null} />
+      </QueryClientProvider>,
+    );
+  /** The names in the order of the rows; the state of a guest that does not run follows its name. */
+  const names = () => screen.getAllByRole('rowheader').map((cell) => cell.textContent?.split(' ')[0]);
+  const row = (name: string) => within(screen.getByRole('row', { name: new RegExp(`^${name} `) }));
+  const head = (name: string) => screen.getByRole('columnheader', { name });
+  const sortBy = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('lists the guests by name and says in words what does not run', async () => {
+    renderPage(access({ Guest: GUESTS }));
+    expect(await screen.findByRole('table', { name: 'VMs und Container' })).toBeTruthy();
+    expect(names()).toEqual(['gitea', 'lab', 'media', 'Web2', 'web10', 'windows']);
+    expect(head('Name').getAttribute('aria-sort')).toBe('ascending');
+
+    const web = row('web10');
+    expect(web.getByText('CT 103')).toBeTruthy();
+    expect(web.getByRole('meter', { name: 'CPU: 31 %' })).toBeTruthy();
+    expect(web.getByRole('meter', { name: 'RAM: 64 %' })).toBeTruthy();
+    expect(web.getByText('5,1 GiB von 8 GiB')).toBeTruthy();
+    expect(web.getByText('17 Std.')).toBeTruthy();
+    expect(row('gitea').getByText('41 Tage')).toBeTruthy();
+    expect(screen.queryByText('Läuft')).toBeNull();
+
+    const windows = row('windows');
+    expect(windows.getByText('VM 200')).toBeTruthy();
+    expect(windows.getByText('Gestoppt')).toBeTruthy();
+    expect(windows.getAllByText('–')).toHaveLength(3);
+    expect(row('lab').getByText('Pausiert').querySelector('[data-status=warn]')).toBeTruthy();
+    expect(row('media').getByText('Unbekannt')).toBeTruthy();
+  });
+
+  it('sorts by a click on a column, the other way round by the next, and keeps what has no value at the end', async () => {
+    renderPage(access({ Guest: GUESTS }));
+    await screen.findByRole('table');
+    sortBy('CPU');
+    expect(names()).toEqual(['web10', 'Web2', 'gitea', 'lab', 'media', 'windows']);
+    expect(head('CPU').getAttribute('aria-sort')).toBe('descending');
+    expect(head('Name').getAttribute('aria-sort')).toBeNull();
+    sortBy('CPU');
+    expect(names()).toEqual(['gitea', 'Web2', 'web10', 'lab', 'media', 'windows']);
+    expect(head('CPU').getAttribute('aria-sort')).toBe('ascending');
+    // Two of them use a quarter of their memory: equal values stay in the order of their names.
+    sortBy('RAM');
+    expect(names()).toEqual(['web10', 'gitea', 'Web2', 'lab', 'media', 'windows']);
+    sortBy('Laufzeit');
+    expect(names()).toEqual(['gitea', 'Web2', 'web10', 'lab', 'media', 'windows']);
+    sortBy('ID');
+    expect(names()).toEqual(['gitea', 'web10', 'Web2', 'lab', 'media', 'windows']);
+    expect(head('ID').getAttribute('aria-sort')).toBe('ascending');
+    sortBy('Name');
+    sortBy('Name');
+    expect(names()).toEqual(['windows', 'web10', 'Web2', 'media', 'lab', 'gitea']);
+  });
+
+  it('filters by name, number and state, and says how many are left', async () => {
+    renderPage(access({ Guest: GUESTS }));
+    const field = await screen.findByRole('searchbox', { name: 'Suche nach Name oder ID' });
+    expect(screen.getByRole('status').textContent).toBe('6 von 6 Gästen');
+    fireEvent.change(field, { target: { value: ' WEB' } });
+    expect(names()).toEqual(['Web2', 'web10']);
+    expect(screen.getByRole('status').textContent).toBe('2 von 6 Gästen');
+    fireEvent.change(field, { target: { value: '200' } });
+    expect(names()).toEqual(['windows']);
+    fireEvent.change(field, { target: { value: 'ct 101' } });
+    expect(names()).toEqual(['gitea']);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Laufen nicht 3' }));
+    expect(screen.getByRole('status').textContent).toBe('Kein Gast passt zu diesem Filter.');
+    expect(screen.queryByRole('table')).toBeNull();
+    fireEvent.change(field, { target: { value: '' } });
+    expect(names()).toEqual(['lab', 'media', 'windows']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Laufen 3' }));
+    expect(names()).toEqual(['gitea', 'Web2', 'web10']);
+    expect((screen.getByRole('radio', { name: 'Alle 6' }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('says how the backups are, worst first when asked', async () => {
+    renderPage(
+      access({ Guest: GUESTS }, [
+        link(1, 'backed-up-by', 'PBS', 'ok'),
+        link(3, 'backed-up-by', 'PBS', 'crit'),
+        link(3, 'backed-up-by', 'PBS', 'ok'),
+        link(4, 'backed-up-by', 'PBS', 'warn'),
+        link(5, 'backed-up-by', 'PBS', 'unknown'),
+        link(6, 'same-as', 'Docker', 'ok'),
+      ]),
+    );
+    await screen.findByRole('columnheader', { name: 'Backup' });
+    expect(row('gitea').getByText('aktuell')).toBeTruthy();
+    expect(row('web10').getByText('überfällig').querySelector('[data-status=crit]')).toBeTruthy();
+    expect(row('Web2').getByText('überfällig').querySelector('[data-status=warn]')).toBeTruthy();
+    expect(row('lab').getByText('unbekannt')).toBeTruthy();
+    expect(row('media').getByText('keins')).toBeTruthy();
+    sortBy('Backup');
+    expect(names()).toEqual(['web10', 'Web2', 'media', 'windows', 'lab', 'gitea']);
+  });
+
+  it('has no column for backups when nothing makes any, or when that is not known', async () => {
+    renderPage(access({ Guest: GUESTS }, [link(6, 'same-as', 'Docker', 'ok')]));
+    await screen.findByRole('table');
+    expect(screen.queryByRole('columnheader', { name: 'Backup' })).toBeNull();
+    cleanup();
+    renderPage({ ...access({ Guest: GUESTS }), links: () => Promise.reject(new Error('offline')) });
+    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Backup' })).toBeNull();
+  });
+
+  it('shows loading, empty and error states', async () => {
+    renderPage(access({}));
+    expect(screen.getByText('Wird geladen …')).toBeTruthy();
+    expect(await screen.findByText('Noch keine Daten. Die erste Abfrage läuft gleich.')).toBeTruthy();
+    cleanup();
+    renderPage({ ...access({}), entities: () => Promise.reject(new Error('offline')) });
+    expect(await screen.findByText('Die Daten konnten nicht geladen werden.')).toBeTruthy();
   });
 });
 
