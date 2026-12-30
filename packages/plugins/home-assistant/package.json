@@ -19,6 +19,7 @@
     "@rxf/contracts": "workspace:*",
     "@rxf/i18n": "workspace:*",
     "@rxf/sdk": "workspace:*",
+    "@rxf/ui": "workspace:*",
     "@rxf/web-sdk": "workspace:*",
     "@tanstack/react-query": "5.108.9",
     "react": "19.3.1",

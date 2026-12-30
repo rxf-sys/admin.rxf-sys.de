@@ -1,5 +1,6 @@
+import { Button, Checkbox, FieldSet, Note, TextField } from '@rxf/ui';
 import type { ConfigFormProps, Locale } from '@rxf/web-sdk';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import styles from './ha.module.css';
 import { translator } from './i18n.ts';
 
@@ -27,17 +28,15 @@ export function EntityPicker({
   loadOptions?: NonNullable<ConfigFormProps['loadOptions']>;
 }) {
   const t = translator(locale);
-  const id = useId();
   const [{ state, options }, setChoices] = useState<Choices>({ state: 'idle', options: [] });
   const [search, setSearch] = useState('');
   const [onlyChosen, setOnlyChosen] = useState(false);
 
   if (!loadOptions) {
     return (
-      <fieldset className={styles.picker}>
-        <legend className={styles.label}>{t('form.entities')}</legend>
-        <p className={styles.help}>{t('form.saveFirst')}</p>
-      </fieldset>
+      <FieldSet legend={t('form.entities')}>
+        <Note>{t('form.saveFirst')}</Note>
+      </FieldSet>
     );
   }
 
@@ -62,73 +61,52 @@ export function EntityPicker({
   const canAdd = ENTITY_ID.test(wanted) && !all.some(({ value }) => value === wanted) && state !== 'loading' && !full;
 
   return (
-    <fieldset className={styles.picker}>
-      <legend className={styles.label}>{t('form.entities')}</legend>
-      <p className={styles.help}>{t('form.visible')}</p>
-      {state === 'idle' || state === 'failed' ? (
-        <button type="button" className={styles.button} onClick={load}>
-          {t('form.load')}
-        </button>
-      ) : null}
+    <FieldSet legend={t('form.entities')}>
+      <Note>{t('form.visible')}</Note>
+      {state === 'idle' || state === 'failed' ? <Button onClick={load}>{t('form.load')}</Button> : null}
       <div className={styles.filter}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`${id}-search`}>
-            {t('form.search')}
-          </label>
-          <input
-            id={`${id}-search`}
+        <div className={styles.search}>
+          <TextField
+            label={t('form.search')}
             type="search"
-            className={styles.input}
             autoComplete="off"
             spellCheck={false}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={setSearch}
             onKeyDown={(event) => {
               // Enter belongs to the search here and must not save the form.
               if (event.key === 'Enter') event.preventDefault();
             }}
           />
         </div>
-        <label className={styles.check}>
-          <input type="checkbox" checked={onlyChosen} onChange={(event) => setOnlyChosen(event.target.checked)} />
-          {t('form.onlyChosen')}
-        </label>
+        <div className={styles.only}>
+          <Checkbox label={t('form.onlyChosen')} checked={onlyChosen} onChange={setOnlyChosen} />
+        </div>
       </div>
-      <p className={styles.help} role="status">
-        {t('form.chosen', { count: chosen.length, max: MAX_ENTITIES })}
-      </p>
-      {state === 'loading' ? <p className={styles.help}>{t('form.loading')}</p> : null}
-      {state === 'failed' ? <p className={styles.error}>{t('form.loadError')}</p> : null}
-      {state === 'ready' && found.length === 0 && !canAdd ? <p className={styles.help}>{t('form.none')}</p> : null}
-      {canAdd ? (
-        <button type="button" className={styles.button} onClick={() => onChange([...chosen, wanted])}>
-          {t('form.add', { id: wanted })}
-        </button>
-      ) : null}
+      <Note role="status">{t('form.chosen', { count: chosen.length, max: MAX_ENTITIES })}</Note>
+      {state === 'loading' ? <Note>{t('form.loading')}</Note> : null}
+      {state === 'failed' ? <Note tone="crit">{t('form.loadError')}</Note> : null}
+      {state === 'ready' && found.length === 0 && !canAdd ? <Note>{t('form.none')}</Note> : null}
+      {canAdd ? <Button onClick={() => onChange([...chosen, wanted])}>{t('form.add', { id: wanted })}</Button> : null}
       {found.length > 0 ? (
         <ul className={styles.options}>
           {found.slice(0, SHOWN).map(({ value, label }) => {
             const checked = chosen.includes(value);
             return (
               <li key={value}>
-                <label className={styles.option}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={full && !checked}
-                    onChange={() => onChange(checked ? chosen.filter((other) => other !== value) : [...chosen, value])}
-                  />
-                  <span className={styles.name}>
-                    <span className={styles.title}>{label}</span>
-                    {label === value ? null : <span className={styles.sub}>{value}</span>}
-                  </span>
-                </label>
+                <Checkbox
+                  label={label}
+                  hint={label === value ? undefined : value}
+                  checked={checked}
+                  disabled={full && !checked}
+                  onChange={() => onChange(checked ? chosen.filter((other) => other !== value) : [...chosen, value])}
+                />
               </li>
             );
           })}
         </ul>
       ) : null}
-      {found.length > SHOWN ? <p className={styles.help}>{t('form.more', { count: found.length - SHOWN })}</p> : null}
-    </fieldset>
+      {found.length > SHOWN ? <Note>{t('form.more', { count: found.length - SHOWN })}</Note> : null}
+    </FieldSet>
   );
 }

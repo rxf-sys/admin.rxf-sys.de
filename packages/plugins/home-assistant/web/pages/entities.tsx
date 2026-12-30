@@ -1,5 +1,5 @@
+import { Section } from '@rxf/ui';
 import type { PageProps } from '@rxf/web-sdk';
-import styles from '../ha.module.css';
 import { translator } from '../i18n.ts';
 import { EntityList, Home } from '../list.tsx';
 import { byName, groupOf, groups } from '../state.ts';
@@ -13,10 +13,9 @@ export default function EntitiesPage({ instanceId, data, locale }: PageProps) {
         groups.map((group) => {
           const members = entities.filter((entity) => groupOf(entity) === group).sort(byName);
           return members.length === 0 ? null : (
-            <section key={group} className={styles.group}>
-              <h2 className={styles.heading}>{t(`group.${group}`)}</h2>
+            <Section key={group} title={t(`group.${group}`)}>
               <EntityList entities={members} locale={locale} />
-            </section>
+            </Section>
           );
         })
       }
