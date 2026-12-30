@@ -1,9 +1,9 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { List, Note, Row, Stack } from '@rxf/ui';
 import type { Locale, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { KEY_WARN_DAYS } from '../../shared/key.ts';
 import { translator } from '../i18n.ts';
-import styles from '../ts.module.css';
 
 type T = ReturnType<typeof translator>;
 
@@ -45,24 +45,17 @@ function details(device: EntityResponse, t: T, locale: Locale): string {
     .join(' · ');
 }
 
-function Row({ device, t, locale }: { device: EntityResponse; t: T; locale: Locale }) {
+function DeviceRow({ device, t, locale }: { device: EntityResponse; t: T; locale: Locale }) {
   const { online, missing } = device.attrs;
   const state = missing === true ? 'missing' : online === true ? 'online' : online === false ? 'offline' : 'unknown';
   return (
-    <li className={styles.row}>
-      <span
-        className={styles.status}
-        data-status={device.status}
-        data-state={device.status === 'ok' && state === 'offline' ? 'stopped' : undefined}
-      >
-        <span className={styles.dot} aria-hidden="true" />
-        {t(`state.${state}`)}
-      </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{device.name}</span>
-        <span className={styles.sub}>{details(device, t, locale)}</span>
-      </span>
-    </li>
+    <Row
+      // A device that is switched off is no problem, but it is not there either.
+      status={device.status === 'ok' && state === 'offline' ? 'unknown' : device.status}
+      state={t(`state.${state}`)}
+      title={device.name}
+      sub={details(device, t, locale)}
+    />
   );
 }
 
@@ -73,27 +66,27 @@ export default function DevicesWidget({ instanceId, data, locale }: WidgetProps)
     queryKey: queryKeys.entities(instanceId, 'Client'),
     queryFn: () => data.entities(instanceId, 'Client'),
   });
-  if (devices.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (devices.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (devices.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (devices.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (devices.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (devices.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const present = devices.data.filter(({ attrs }) => attrs.missing !== true).length;
   const online = devices.data.filter(({ attrs }) => attrs.online === true).length;
   const updates = devices.data.filter(({ attrs }) => attrs.updateAvailable === true).length;
   return (
-    <div className={styles.widget}>
-      <p className={styles.summary}>
+    <Stack>
+      <Note>
         {[
           t('devices.summary', { online, total: present }),
           updates > 0 ? t('devices.updates', { count: updates }) : null,
         ]
           .filter(Boolean)
           .join(' · ')}
-      </p>
-      <ul className={styles.list}>
+      </Note>
+      <List>
         {devices.data.toSorted(order).map((device) => (
-          <Row key={device.id} device={device} t={t} locale={locale} />
+          <DeviceRow key={device.id} device={device} t={t} locale={locale} />
         ))}
-      </ul>
-    </div>
+      </List>
+    </Stack>
   );
 }
