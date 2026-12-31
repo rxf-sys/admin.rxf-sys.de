@@ -141,7 +141,7 @@ ihre Namen: Timer und Pfade auf dem LXC und die Signaturprüfung in `deploy.sh` 
 
 ## Nachtrag: Diagramme ohne Bibliothek (31.12.2026)
 
-- **Eigenes SVG statt uPlot:** `Chart` in `@rxf/ui/chart` ist 5,0 KB groß, uPlot 22,6 KB. uPlot bleibt freigegeben, ist aber
+- **Eigenes SVG statt uPlot:** `Chart` in `@rxf/ui/chart` ist 5,2 KB groß, uPlot 22,6 KB. uPlot bleibt freigegeben, ist aber
   nicht eingebaut.
 - **Warum:** uPlot zeichnet auf eine Leinwand. Tastatur, Text für Screenreader, Tabelle und die Farben der beiden Themes
   wären auch damit selbst zu bauen. Dafür reicht SVG, denn ein Verlauf hat höchstens ein paar hundert Punkte.

@@ -48,6 +48,8 @@ describe('valueTicks', () => {
     expect(valueTicks([0], { steps: 'whole' })).toEqual([0, 1]);
     expect(valueTicks([0], { steps: 'binary' })).toEqual([0, 1]);
     expect(valueTicks([21.3], { fromZero: false })).toEqual([20, 21, 22, 23]);
+    // Steps of one would vanish in a number of this size.
+    expect(valueTicks([1.301e12], { fromZero: false })).toEqual([1_300_999_998_000, 1.301e12, 1_301_000_002_000]);
   });
 
   it('reaches up to a limit, unless the data would then lie flat on the ground', () => {
@@ -68,6 +70,7 @@ describe('decimals', () => {
     expect(decimals([21, 21.25, 21.5])).toBe(2);
     expect(decimals([0, 0.025, 0.05, 0.075])).toBe(3);
     expect(decimals([0, 0.0000002])).toBe(7);
+    expect(decimals([0, 1e21])).toBe(0);
   });
 });
 
@@ -178,16 +181,19 @@ describe('timeTicks', () => {
   });
 
   it('marks full hours in zones that are half an hour off, too', () => {
-    const india = { locale: 'en-GB', timeZone: 'Asia/Kolkata' };
-    expect(moments(Date.UTC(2026, 11, 24, 0, 10), 7 * HOUR, india)).toEqual({
-      '06': '2026-12-24T00:30:00.000Z',
-      '07': '2026-12-24T01:30:00.000Z',
-      '08': '2026-12-24T02:30:00.000Z',
-      '09': '2026-12-24T03:30:00.000Z',
-      10: '2026-12-24T04:30:00.000Z',
-      11: '2026-12-24T05:30:00.000Z',
-      12: '2026-12-24T06:30:00.000Z',
+    const india = { locale: 'de-DE', timeZone: 'Asia/Kolkata' };
+    expect(moments(Date.UTC(2026, 11, 24, 0, 10), 4 * HOUR, india)).toEqual({
+      '6 Uhr': '2026-12-24T00:30:00.000Z',
+      '7 Uhr': '2026-12-24T01:30:00.000Z',
+      '8 Uhr': '2026-12-24T02:30:00.000Z',
+      '9 Uhr': '2026-12-24T03:30:00.000Z',
     });
+  });
+
+  it('writes the minutes, too, where a language has no word for the hour', () => {
+    const from = Date.UTC(2026, 11, 24, 16, 32);
+    expect(labels(from, DAY / 2, { ...berlin, locale: 'en-GB' })).toEqual(['18:00', '21:00', 'Fri', '03:00']);
+    expect(labels(from, DAY / 2, { ...berlin, locale: 'en-US' })).toEqual(['6 PM', '9 PM', 'Fri', '3 AM']);
   });
 
   it('marks the days of a week where they begin', () => {
@@ -239,9 +245,14 @@ describe('timeLabel', () => {
     expect(say(600_000, at + 2 * HOUR, null)).toMatch(/^Do., 24.12., 13:10\D+15:10/);
   });
 
-  it('names the days that a longer step covers', () => {
-    expect(say(3 * DAY, at + 3 * DAY, 7)).toMatch(/^24\.\D+27\.12\.2026$/);
-    expect(say(DAY, at + 0.4 * DAY, 7)).toBe('24.12.2026');
+  it('names the days that a longer step is about, though the server cuts them in UTC', () => {
+    const midnight = Date.UTC(2026, 11, 24);
+    const days = (count: number, timeZone: string) =>
+      timeLabel(DAY, { ...berlin, timeZone })({ at: midnight, until: midnight + count * DAY, value: 7 });
+    for (const zone of ['Europe/Berlin', 'America/New_York', 'Asia/Kolkata', 'UTC']) {
+      expect(days(1, zone), zone).toBe('24.12.2026');
+      expect(days(3, zone), zone).toMatch(/^24\.\D+26\.12\.2026$/);
+    }
   });
 });
 

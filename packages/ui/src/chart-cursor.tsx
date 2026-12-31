@@ -15,8 +15,8 @@ import styles from './chart.module.css';
 import { nearest, percent, type Reading } from './chart-scale.ts';
 import { Stack } from './section.tsx';
 
-/** One place of a chart, and in words everything one can read there. */
-export interface Entry extends Reading {
+/** Everything one can read at one place of a chart. */
+export interface Words {
   text: string;
   time: string;
   events: readonly string[];
@@ -45,33 +45,44 @@ interface CursorProps {
   describedBy: string | undefined;
   from: number;
   until: number;
-  entries: readonly Entry[];
+  list: readonly Reading[];
+  say: (index: number) => Words;
   children: ReactNode;
 }
 
 /**
  * The plot as a slider over everything there is to read. The browser moves it with the keys and says the value;
- * a pointer finds the closest entry by itself, because they are not equally wide.
+ * a pointer finds the closest reading by itself, because they are not equally wide.
  */
-export function Cursor({ name, describedBy, from, until, entries, children }: CursorProps) {
+export function Cursor({ name, describedBy, from, until, list, say, children }: CursorProps) {
   const own = useState<Place | null>(null);
-  const [place, setPlace] = use(SharedPlace) ?? own;
+  const [anywhere, setPlace] = use(SharedPlace) ?? own;
+  /** Where the keys are. They go on from there, even if it was not shown for a while. */
+  const [reached, setReached] = useState<number | null>(null);
   const chart = useId();
   const plot = useRef<HTMLLabelElement>(null);
-  const reading = place?.chart === chart;
-  const index = place ? nearest(entries, place.at) : entries.length - 1;
-  const { at, until: end, value, text, time, events } = entries[index] as Entry;
+  const reading = anywhere?.chart === chart;
+  // While another chart waits for its data, it can have a different window.
+  const place = anywhere && (reading || (anywhere.at >= from && anywhere.at <= until)) ? anywhere : null;
+  const index = nearest(list, place?.at ?? reached ?? until);
+  const { at, until: end, value } = list[index] as Reading;
+  const { text, time, events } = say(index);
   const middle = (at + end) / 2;
 
   const read = (next: number) => {
-    const entry = entries[next] as Entry;
-    setPlace({ at: (entry.at + entry.until) / 2, chart });
+    const entry = list[next] as Reading;
+    const there = (entry.at + entry.until) / 2;
+    setReached(there);
+    setPlace({ at: there, chart });
   };
   // Another chart may have taken over meanwhile.
   const stop = useCallback(() => setPlace((now) => (now?.chart === chart ? null : now)), [chart, setPlace]);
+  useEffect(() => stop, [stop]);
   const follow = ({ currentTarget, clientX }: PointerEvent<HTMLElement>) => {
     const { left, width } = currentTarget.getBoundingClientRect();
-    read(nearest(entries, from + ((clientX - left) / width) * (until - from)));
+    // Exactly there, and not in the middle of what is there: that can be a gap of hours, where others have values.
+    const pointed = from + ((clientX - left) / width) * (until - from);
+    setPlace({ at: Math.min(Math.max(pointed, from), until), chart });
   };
   /** A click gives the slider the focus, too, but then it is the pointer that reads. */
   const withKeys = () => Boolean(plot.current?.querySelector(':focus-visible'));
@@ -128,9 +139,7 @@ export function Cursor({ name, describedBy, from, until, entries, children }: Cu
             <strong>{text}</strong>
             <span>{time}</span>
             {events.map((event) => (
-              <span key={event} className={styles.event}>
-                {event}
-              </span>
+              <span key={event}>{event}</span>
             ))}
           </span>
         </span>
@@ -138,7 +147,7 @@ export function Cursor({ name, describedBy, from, until, entries, children }: Cu
       <input
         type="range"
         min={0}
-        max={entries.length - 1}
+        max={list.length - 1}
         value={index}
         aria-label={name}
         aria-valuetext={[text, time, ...events].join(', ')}
@@ -147,7 +156,10 @@ export function Cursor({ name, describedBy, from, until, entries, children }: Cu
         onFocus={() => {
           if (withKeys()) read(index);
         }}
-        onBlur={stop}
+        onBlur={() => {
+          setReached(null);
+          stop();
+        }}
       />
     </label>
   );

@@ -39,7 +39,7 @@
   column-gap: var(--sp-2);
   color: var(--muted);
   font-size: var(--fs-1);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 /* Charts one below the other line up, unless a value is very long. */
@@ -47,9 +47,9 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-width: 52px;
+  min-width: 3.25rem;
   /* The middle of a line of text is at the line of the scale. */
-  margin: -8px 0;
+  margin: -0.5rem 0;
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -59,7 +59,7 @@
 .times {
   position: relative;
   grid-column: 2;
-  height: 24px;
+  height: 1.5rem;
 }
 
 /* The room beside a line, up to the next one. */
@@ -83,7 +83,7 @@
 }
 
 /* A name of which only a few letters fit says nothing. The value beside the line and the table have it, too. */
-@container (max-width: 48px) {
+@container (max-width: 3rem) {
   .after span,
   .before span {
     display: none;
@@ -97,8 +97,15 @@
   white-space: nowrap;
 }
 
-@container (max-width: 480px) {
+@container (max-width: 30rem) {
   .minor {
+    display: none;
+  }
+}
+
+/* Very large letters on a small screen: only every other one of those that are left. */
+@container (max-width: 10rem) {
+  .times span:nth-child(even of :not(.minor)) {
     display: none;
   }
 }
@@ -108,8 +115,8 @@
   display: block;
   height: var(--plot-h);
   cursor: crosshair;
-  /* A finger reads sideways and still scrolls the page. */
-  touch-action: pan-y;
+  /* One finger reads sideways and still scrolls the page, two enlarge it. */
+  touch-action: pan-y pinch-zoom;
   user-select: none;
 }
 
@@ -187,17 +194,18 @@
 }
 
 .limitLabel {
-  position: absolute;
-  right: 0;
-  max-width: 100%;
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-small);
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
-  transform: translateY(calc(-100% - 2px));
+  grid-column: 2;
+  padding-top: var(--sp-1);
+  overflow-wrap: anywhere;
 }
 
-.limitLabel.below {
-  transform: translateY(2px);
+.key::before {
+  display: inline-block;
+  width: 24px;
+  margin-right: var(--sp-2);
+  border-top: 1.5px dashed;
+  vertical-align: middle;
+  content: "";
 }
 
 .cross,
@@ -214,6 +222,17 @@
 
 .hole {
   background: var(--unknown-soft);
+}
+
+/* A contrast theme of the system takes every background away. */
+@media (forced-colors: active) {
+  .cross {
+    background: CanvasText;
+  }
+
+  .hole {
+    border: 1px solid;
+  }
 }
 
 /* Puts the value beside the line. The column in front of it gives way before the value leaves the plot. */
@@ -245,7 +264,8 @@
   font-size: var(--fs-4);
 }
 
-.event {
+.tip span {
+  text-wrap: balance;
   white-space: normal;
 }
 
@@ -261,7 +281,8 @@
   text-align: left;
 }
 
-.rows tbody th {
+/* The value stays in one piece, the time of a gap can take two lines. */
+.rows tbody th + td {
   white-space: nowrap;
 }
 

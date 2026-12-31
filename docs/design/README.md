@@ -153,10 +153,12 @@ eigenes SVG ohne Bibliothek und passt in jede Breite, weil jede Stelle in Prozen
   erscheint die Linie in allen.
 - **Skala ab null,** und nur dann ist die Fläche gefüllt. Bedeutet null nichts, etwa bei Temperaturen, gilt
   `fromZero: false`. Prozent bekommt `upTo: 100`, Speicher `steps: 'binary'`, Anzahlen `steps: 'whole'`. Mit wie vielen
-  Nachkommastellen die Skala beschriftet wird, sagt sie `format`, damit kein Schritt gerundet dasteht.
+  Nachkommastellen die Skala beschriftet wird, sagt sie `format`, damit kein Schritt gerundet dasteht. Wechselt die
+  Einheit mit der Größe, wie von MiB zu GiB, wählt `format` die Stellen selbst.
 - **Lücken bleiben Lücken.** Wird seltener gemessen, als ein Schritt lang ist, sagt `gapMs`, wie lange Stille normal ist.
-- **Grenze** (`limit`) als gestrichelte Linie mit Namen und Zahl. Sie streckt die Skala nur, solange die Werte dann noch
-  ein Drittel der Höhe füllen. Sonst zeigt ein Pfeil, wo sie liegt.
+- **Grenze** (`limit`) als gestrichelte Linie. Name und Zahl stehen unter dem Diagramm, sonst verdecken sie die Werte
+  genau dann, wenn diese der Grenze nahe kommen. Sie streckt die Skala nur, solange die Werte dann noch ein Drittel der
+  Höhe füllen. Sonst zeigt ein Pfeil, wo sie liegt.
 - **Ereignisse** (`marks`) als senkrechte Linien mit Namen. Ist dafür kein Platz, steht er beim Wert und in der Tabelle.
 - **Lesen:** Unter Maus oder Finger erscheinen Linie und Wert. Für die Tastatur ist das Diagramm ein Schieberegler:
   Pfeile, Bild auf und ab, Pos1, Ende, und Escape beendet. Eine Lücke ist eine Stelle wie jede andere.

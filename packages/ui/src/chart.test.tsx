@@ -105,6 +105,13 @@ describe('the drawing', () => {
     expect(part(root, 'now')?.textContent).toBe('22 °C');
   });
 
+  it('writes only what one sees, however much was measured', () => {
+    const format = vi.fn((value: number) => `${value} %`);
+    draw({ values: Array.from({ length: 300 }, (_, i) => i % 50), format, now: 3 });
+    // Three marks of the scale, the newest value beside the name, and what the slider says.
+    expect(format).toHaveBeenCalledTimes(5);
+  });
+
   it('marks the times that can go where there is little room', () => {
     const root = draw({ values: Array.from({ length: 144 }, () => 5) });
     const minor = [...root.querySelectorAll(`.${styles.minor}`)].map((tick) => tick.textContent);
@@ -136,9 +143,10 @@ describe('its name and value', () => {
 });
 
 describe('reading it with the keys', () => {
-  it('starts at the newest value', () => {
+  it('starts at the newest value, which is also the last one', () => {
     draw();
     expect(spoken()).toBe(`40 %, ${DAY}, 13:30`);
+    expect(slider().max).toBe('3');
   });
 
   it('goes from one reading to the next, and a gap is one', () => {
@@ -165,6 +173,19 @@ describe('reading it with the keys', () => {
     expect(part(root, 'cross')).toBeNull();
   });
 
+  it('goes on where it was after Escape, and starts anew the next time', () => {
+    const root = draw();
+    act(() => slider().focus());
+    press(-2);
+    fireEvent.keyDown(slider(), { key: 'Escape' });
+    expect(part(root, 'tip')).toBeNull();
+    press(-1);
+    expect(part(root, 'tip')?.textContent).toBe(`10 %${DAY}, 13:00`);
+    act(() => slider().blur());
+    act(() => slider().focus());
+    expect(part(root, 'tip')?.textContent).toBe(`40 %${DAY}, 13:30`);
+  });
+
   it('stays at its time when newer values arrive', () => {
     const { rerender } = render(<Chart {...props} />);
     press(-2);
@@ -172,12 +193,21 @@ describe('reading it with the keys', () => {
     rerender(<Chart {...props} from={FROM + 10 * MINUTE} values={[20, null, 40, 50]} />);
     expect(spoken()).toBe(`20 %, ${DAY}, 13:10`);
   });
+
+  it('stays at the edge when the window moves on past its time', () => {
+    const { container, rerender } = render(<Chart {...props} />);
+    press(-3);
+    rerender(<Chart {...props} from={FROM + 10 * MINUTE} values={[20, null, 40, 50]} />);
+    expect(part(container, 'tip')?.textContent).toBe(`20 %${DAY}, 13:10`);
+    expect((part(container, 'cross') as HTMLElement).style.left).toBe('12.5%');
+  });
 });
 
 describe('reading it with the pointer', () => {
   it('shows a line and the value at the nearest time', () => {
     const root = draw();
-    pointAt(130);
+    // Close to the next step, so that every pixel counts.
+    pointAt(190);
     expect(part(root, 'tip')?.textContent).toBe(`20 %${DAY}, 13:10`);
     expect((part(root, 'cross') as HTMLElement).style.left).toBe('37.5%');
     expect(spoken()).toBe(`20 %, ${DAY}, 13:10`);
@@ -231,7 +261,9 @@ describe('reading it with the pointer', () => {
 
   it('stays after a touch, until something else is touched', () => {
     const root = draw();
-    fireEvent.pointerLeave(pointAt(130, { type: 'pointerDown' }), { pointerType: 'touch' });
+    const plot = pointAt(130, { type: 'pointerDown' });
+    fireEvent.pointerUp(plot, { pointerType: 'touch' });
+    fireEvent.pointerLeave(plot, { pointerType: 'touch' });
     expect(part(root, 'tip')).not.toBeNull();
     pointAt(30, { type: 'pointerDown' });
     expect(part(root, 'tip')?.textContent).toBe(`10 %${DAY}, 13:00`);
@@ -293,6 +325,61 @@ describe('several charts of the same time', () => {
     expect(tips()).toEqual(['63 %']);
   });
 
+  const two = (cpu: Partial<ChartProps> = {}, ram: Partial<ChartProps> = {}) => (
+    <Charts>
+      <Chart {...props} {...cpu} />
+      <Chart {...props} name="RAM" values={[60, 61, 62, 63]} {...ram} />
+    </Charts>
+  );
+  const crossOf = (name: string) =>
+    (part(slider(name).closest('label') as HTMLElement, 'cross') as HTMLElement | null)?.style.left;
+
+  it('show the time one points at, also where one of them has a gap', () => {
+    render(two({ values: [10, null, null, null] }));
+    pointAt(130);
+    expect(crossOf('RAM')).toBe('37.5%');
+    pointAt(390);
+    expect(crossOf('RAM')).toBe('87.5%');
+    // A finger can go beyond the edge.
+    pointAt(430);
+    expect(crossOf('RAM')).toBe('87.5%');
+    pointAt(-30);
+    expect(crossOf('RAM')).toBe('12.5%');
+  });
+
+  it('show nothing for a time that one of them does not have', () => {
+    render(two({}, { from: FROM + 20 * MINUTE, values: [60, 61] }));
+    pointAt(130);
+    expect(crossOf('RAM')).toBeUndefined();
+    pointAt(230);
+    expect(crossOf('RAM')).toBe('25%');
+    cleanup();
+    render(two({}, { values: [60, 61] }));
+    pointAt(230);
+    expect(crossOf('RAM')).toBeUndefined();
+  });
+
+  it('lose the line when the one it comes from is gone', () => {
+    const { rerender } = render(two());
+    pointAt(130);
+    fireEvent.click(screen.getByRole('button', { name: 'Als Tabelle: CPU' }));
+    expect(crossOf('RAM')).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Als Diagramm: CPU' }));
+    pointAt(130);
+    expect(crossOf('RAM')).toBe('37.5%');
+    rerender(two({ values: [null] }));
+    expect(crossOf('RAM')).toBeUndefined();
+  });
+
+  it('keep the place of the keys in one while the mouse is over another', () => {
+    render(two());
+    act(() => slider().focus());
+    press(-2);
+    fireEvent.pointerLeave(pointAt(390, { name: 'RAM' }), { pointerType: 'mouse' });
+    press(-1);
+    expect(spoken()).toBe(`10 %, ${DAY}, 13:00`);
+  });
+
   it('are read one by one without that', () => {
     render(
       <>
@@ -311,16 +398,19 @@ describe('a limit', () => {
   it('is a line with its name, which belongs to the description of the chart', () => {
     const root = draw({ limit });
     expect(part(root, 'limit')?.getAttribute('y1')).toBe('10');
-    expect(screen.getByText(limit.label).style.top).toBe('10%');
     expect(document.getElementById(slider().getAttribute('aria-describedby') as string)?.textContent).toBe(limit.label);
   });
 
-  it('has its name below the line at the top of the chart, and above it elsewhere', () => {
+  it('has its name outside of the plot, where it covers no value', () => {
     draw({ limit });
-    expect(screen.getByText(limit.label).classList.contains(styles.below as string)).toBe(true);
-    cleanup();
-    draw({ limit: { ...limit, value: 60 } });
-    expect(screen.getByText(limit.label).classList.contains(styles.below as string)).toBe(false);
+    expect(slider().closest('label')?.contains(screen.getByText(limit.label))).toBe(false);
+  });
+
+  it.each([
+    [100, '0'],
+    [0, '100'],
+  ])('is a line at the edge of the scale, too (%d)', (value, y) => {
+    expect(part(draw({ limit: { ...limit, value } }), 'limit')?.getAttribute('y1')).toBe(y);
   });
 
   it('comes into view even if no value is as high', () => {
@@ -332,10 +422,10 @@ describe('a limit', () => {
     const far = { value: 5000, label: 'ab 5.000' };
     const root = draw({ limit: far, scale: {} });
     expect(part(root, 'limit')).toBeNull();
-    expect(screen.getByText('↑ ab 5.000').style.top).toBe('0%');
+    expect(screen.getByText('↑ ab 5.000')).toBeDefined();
     cleanup();
     draw({ limit: { value: 2, label: 'unter 2' }, values: [50, 51, 52], scale: { fromZero: false } });
-    expect(screen.getByText('↓ unter 2').style.top).toBe('100%');
+    expect(screen.getByText('↓ unter 2')).toBeDefined();
   });
 
   it('is no description where there is none', () => {
@@ -375,6 +465,15 @@ describe('what happened meanwhile', () => {
     });
     press(-3);
     expect(part(root, 'tip')?.textContent).toBe(`10 %${DAY}, 13:002 × NeustartSicherung`);
+  });
+
+  it('leaves nothing behind, even if the same has happened twice at once', () => {
+    const [mark] = marks as [(typeof marks)[number]];
+    const { container, rerender } = render(<Chart {...props} marks={[mark, mark]} />);
+    expect(container.querySelectorAll(`.${styles.mark}`)).toHaveLength(2);
+    rerender(<Chart {...props} marks={[{ at: FROM, label: 'Sicherung' }]} />);
+    expect(container.querySelectorAll(`.${styles.mark}`)).toHaveLength(1);
+    expect(screen.queryByText('Neustart')).toBeNull();
   });
 
   it('takes no room where nothing happened', () => {
@@ -422,6 +521,7 @@ describe('the table', () => {
       ],
     });
     open();
+    expect(screen.getByRole('table', { name: 'CPU' })).toBeDefined();
     expect(screen.getByRole('caption').textContent).toBe('Regel „CPU hoch“ ab 90 %');
     expect(rows()[0]).toEqual(['Zeit', 'CPU', 'Ereignis']);
     expect(rows().at(-1)).toEqual([`${DAY}, 13:00`, '10 %', 'Gestoppt, Gestartet']);

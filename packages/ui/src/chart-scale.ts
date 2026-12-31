@@ -15,8 +15,8 @@ export interface ValueScale {
 }
 
 /**
- * The marks of the value axis in even, clean steps, two or three of them; the scale goes from the first to the
- * last one. A limit far away from the data is left out: the data would lie flat on the ground.
+ * The marks of the value axis in a few even, clean steps; the scale goes from the first to the last one. A limit far
+ * away from the data is left out: the data would lie flat on the ground.
  */
 export function valueTicks(
   values: readonly number[],
@@ -34,8 +34,10 @@ export function valueTicks(
     high += 1;
     if (!fromZero) low -= 1;
   }
+  // Below a billionth of the values the marks would be the same number.
+  const finest = Math.max(-low, high) * 1e-9;
   // The small deduction is for sums like 0.1 + 0.2, which come out a trace too high.
-  const wanted = Math.max((high - low) / 3, steps === 'decimal' ? 0 : 1) * (1 - 1e-9);
+  const wanted = Math.max((high - low) / 3, finest, steps === 'decimal' ? 0 : 1) * (1 - 1e-9);
   const step = steps === 'binary' ? 2 ** Math.ceil(Math.log2(wanted)) : decimalStep(wanted, steps === 'whole');
   const first = Math.floor(low / step + 1e-9);
   const last = Math.ceil(high / step - 1e-9);
@@ -50,7 +52,8 @@ function decimalStep(wanted: number, whole: boolean): number {
 
 /** How many decimals it takes to write the values without rounding one of them. */
 export function decimals(values: readonly number[]): number {
-  return Math.max(...values.map((value) => (value.toFixed(9).replace(/0+$/, '').split('.')[1] as string).length));
+  // Very large numbers come with an exponent instead of decimals.
+  return Math.max(...values.map((value) => (value.toFixed(9).replace(/0+$/, '').split('.')[1] ?? '').length));
 }
 
 /** What can be read off at one place: a value, or over which time there is none. */
@@ -155,8 +158,11 @@ export function timeTicks(from: number, to: number, { locale, timeZone }: Zone):
   // The first hour of a day tells which day it is, the first month of a year which year.
   if (even && even < DAY) {
     const [hour, day] = [say({ hour: 'numeric' }), say({ weekday: 'short' })];
-    // "3 Uhr" instead of "03 Uhr", but a bare "03" where the language has no word for it.
-    label = (at, local) => (local % DAY === 0 ? day(at) : hour(at).replace(/^0(?=\d\D)/, ''));
+    // "3 Uhr" instead of "03 Uhr", but "03:00" where the language has no word for it and "03" could be anything.
+    const time = /\D/.test(hour(from))
+      ? (at: number) => hour(at).replace(/^0/, '')
+      : say({ hour: '2-digit', minute: '2-digit' });
+    label = (at, local) => (local % DAY === 0 ? day(at) : time(at));
   } else if (!even) {
     const [month, year] = [say({ month: 'short' }), say({ year: 'numeric' })];
     label = (at, local) => (new Date(local).getUTCMonth() === 0 ? year(at) : month(at));
@@ -179,7 +185,8 @@ export function timeTicks(from: number, to: number, { locale, timeZone }: Zone):
 export function timeLabel(stepMs: number, { locale, timeZone }: Zone): (reading: Reading) => string {
   if (stepMs >= DAY) {
     const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone });
-    return ({ at, until }) => dates.formatRange(at, until - 1);
+    // The server cuts days in UTC, so elsewhere each one also has some hours of the day before or after it.
+    return ({ at, until }) => dates.formatRange(at + DAY / 2, until - DAY / 2);
   }
   const times = new Intl.DateTimeFormat(locale, {
     weekday: 'short',

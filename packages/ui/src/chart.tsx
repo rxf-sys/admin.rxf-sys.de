@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import styles from './chart.module.css';
-import { Cursor, type Entry } from './chart-cursor.tsx';
+import { Cursor, type Words } from './chart-cursor.tsx';
 import {
   decimals,
   type History,
@@ -39,7 +39,10 @@ export interface ChartTexts {
 export interface ChartProps extends History, Zone {
   /** What was measured. */
   name: string;
-  /** A value with its unit. The marks of the scale need a fixed number of decimals; everything else says none. */
+  /**
+   * A value with its unit. The marks of the scale come with the number of decimals that none of them is rounded with.
+   * It only fits as long as the unit stays: a format that turns MiB into GiB has to find its own.
+   */
   format: (value: number, decimals?: number) => string;
   /** The newest value stands beside the name; the last step of the line is an average. */
   now?: number | null | undefined;
@@ -60,15 +63,15 @@ export function Chart({ name, format, now, scale, limit, marks = [], texts, ...d
   const inside = marks.filter(({ at }) => at >= from && at <= until);
   const placeOf = inside.map(({ at }) => nearest(list, at));
   const timeOf = timeLabel(data.stepMs, data);
-  const entries = list.map((reading, index): Entry => {
+  const say = (index: number): Words => {
+    const reading = list[index] as Reading;
     const events = inside.filter((_, i) => placeOf[i] === index);
     return {
-      ...reading,
       text: reading.value === null ? texts.none : format(reading.value),
       time: timeOf(reading),
       events: counted(events.map(({ label }) => label)),
     };
-  });
+  };
   const measured = list.some(({ value }) => value !== null);
   const other = asTable ? texts.chart : texts.table;
   const action = (
@@ -91,14 +94,15 @@ export function Chart({ name, format, now, scale, limit, marks = [], texts, ...d
       {!measured ? (
         <p className={styles.none}>{texts.none}</p>
       ) : asTable ? (
-        <Rows name={name} entries={entries} limit={limit?.label} texts={texts} />
+        <Rows name={name} list={list} say={say} limit={limit?.label} texts={texts} />
       ) : (
         <Plot
           name={name}
           from={from}
           until={until}
           zone={data}
-          entries={entries}
+          list={list}
+          say={say}
           format={format}
           scale={scale}
           limit={limit}
@@ -117,19 +121,25 @@ function counted(labels: readonly string[]): string[] {
   });
 }
 
-interface RowsProps {
+interface Read {
   name: string;
-  entries: readonly Entry[];
+  list: readonly Reading[];
+  /** One of them in words. */
+  say: (index: number) => Words;
+}
+
+interface RowsProps extends Read {
   limit: string | undefined;
   texts: ChartTexts;
 }
 
-function Rows({ name, entries, limit, texts }: RowsProps) {
+function Rows({ name, list, say, limit, texts }: RowsProps) {
+  const entries = list.map(({ at }, index) => ({ at, ...say(index) }));
   const eventful = entries.some(({ events }) => events.length > 0);
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable area has to be reachable by keyboard
     <section className={styles.rows} aria-label={name} tabIndex={0}>
-      <Table>
+      <Table aria-label={name}>
         {limit ? <caption>{limit}</caption> : null}
         <thead>
           <tr>
@@ -152,18 +162,17 @@ function Rows({ name, entries, limit, texts }: RowsProps) {
   );
 }
 
-interface PlotProps extends Pick<ChartProps, 'name' | 'format' | 'scale' | 'limit'> {
+interface PlotProps extends Read, Pick<ChartProps, 'format' | 'scale' | 'limit'> {
   from: number;
   until: number;
   zone: Zone;
-  entries: readonly Entry[];
   marks: readonly ChartMark[];
 }
 
 /** Everything has its place in percent, so the chart fits any width without being measured. */
-function Plot({ name, from, until, zone, entries, format, scale, limit, marks }: PlotProps) {
+function Plot({ name, from, until, zone, list, say, format, scale, limit, marks }: PlotProps) {
   const limitId = useId();
-  const values = entries.flatMap(({ value }) => value ?? []);
+  const values = list.flatMap(({ value }) => value ?? []);
   const ticks = valueTicks(values, { ...scale, limit: limit?.value });
   const low = ticks[0] as number;
   const high = ticks.at(-1) as number;
@@ -174,8 +183,9 @@ function Plot({ name, from, until, zone, entries, format, scale, limit, marks }:
 
   const spaces = labelSpaces(marks.map(({ at }) => x(at)));
   const limitAt = limit ? y(limit.value) : 0;
-  const lines = linesOf(entries).map((line) => line.map(([at, value]) => [x(at), y(value)] as const));
-  const last = entries.at(-1)?.value === null ? undefined : lines.at(-1)?.at(-1);
+  const isLimitShown = limitAt >= 0 && limitAt <= 100;
+  const lines = linesOf(list).map((line) => line.map(([at, value]) => [x(at), y(value)] as const));
+  const last = list.at(-1)?.value === null ? undefined : lines.at(-1)?.at(-1);
   return (
     <div className={styles.frame}>
       {marks.length > 0 ? (
@@ -185,7 +195,8 @@ function Plot({ name, from, until, zone, entries, format, scale, limit, marks }:
             const side = after ? { left: `${x(at)}%` } : { right: `${x(from + until - at)}%` };
             return (
               <span
-                key={`${at} ${label}`}
+                // biome-ignore lint/suspicious/noArrayIndexKey: the same can happen twice at once
+                key={index}
                 className={after ? styles.after : styles.before}
                 style={{ ...side, width: `${room}%` }}
               >
@@ -200,7 +211,7 @@ function Plot({ name, from, until, zone, entries, format, scale, limit, marks }:
           <span key={tick}>{format(tick, digits)}</span>
         ))}
       </div>
-      <Cursor name={name} describedBy={limit ? limitId : undefined} from={from} until={until} entries={entries}>
+      <Cursor name={name} describedBy={limit ? limitId : undefined} from={from} until={until} list={list} say={say}>
         <svg className={styles.drawing} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {ticks.map((tick) => (
             <line
@@ -211,15 +222,14 @@ function Plot({ name, from, until, zone, entries, format, scale, limit, marks }:
               y2={y(tick)}
             />
           ))}
-          {marks.map(({ at, label }) => (
-            <line key={`${at} ${label}`} className={styles.mark} x1={x(at)} x2={x(at)} y1="-8" y2="100" />
+          {marks.map(({ at }, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the same can happen twice at once
+            <line key={index} className={styles.mark} x1={x(at)} x2={x(at)} y1="-8" y2="100" />
           ))}
           {scale?.fromZero === false ? null : (
             <path className={styles.area} d={lines.map((line) => areaOf(line, y(ground))).join('')} />
           )}
-          {limit && limitAt >= 0 && limitAt <= 100 ? (
-            <line className={styles.limit} x2="100" y1={limitAt} y2={limitAt} />
-          ) : null}
+          {limit && isLimitShown ? <line className={styles.limit} x2="100" y1={limitAt} y2={limitAt} /> : null}
           <path className={styles.line} d={lines.map((line) => `M${along(line)}`).join('')} />
           {last ? (
             <>
@@ -228,16 +238,6 @@ function Plot({ name, from, until, zone, entries, format, scale, limit, marks }:
             </>
           ) : null}
         </svg>
-        {limit ? (
-          <span
-            id={limitId}
-            className={`${styles.limitLabel} ${limitAt < 15 ? styles.below : ''}`}
-            style={{ top: `${Math.min(Math.max(limitAt, 0), 100)}%` }}
-          >
-            {limitAt < 0 ? '↑ ' : limitAt > 100 ? '↓ ' : ''}
-            {limit.label}
-          </span>
-        ) : null}
       </Cursor>
       <div className={styles.times} aria-hidden="true">
         {timeTicks(from, until, zone).map(({ at, label, minor }) => (
@@ -246,6 +246,13 @@ function Plot({ name, from, until, zone, entries, format, scale, limit, marks }:
           </span>
         ))}
       </div>
+      {limit ? (
+        // Not beside its line: there it would cover the values just when they come close to it.
+        <p id={limitId} className={`${styles.limitLabel} ${isLimitShown ? styles.key : ''}`}>
+          {isLimitShown ? '' : limitAt < 0 ? '↑ ' : '↓ '}
+          {limit.label}
+        </p>
+      ) : null}
     </div>
   );
 }
