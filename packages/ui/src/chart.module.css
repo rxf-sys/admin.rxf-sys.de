@@ -1,0 +1,279 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.toggle {
+  min-height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+}
+
+.now {
+  color: var(--ink);
+  font-size: var(--fs-6);
+  font-weight: var(--fw-bold);
+}
+
+/* The plot is as high in the chart as the lines of its scale say; the scale and the times stand around it. */
+.frame {
+  --plot-h: 152px;
+
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-1);
+  line-height: 16px;
+}
+
+/* Charts one below the other line up, unless a value is very long. */
+.values {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 52px;
+  /* The middle of a line of text is at the line of the scale. */
+  margin: -8px 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.labels,
+.times {
+  position: relative;
+  grid-column: 2;
+  height: 24px;
+}
+
+/* The room beside a line, up to the next one. */
+.after,
+.before {
+  position: absolute;
+  container-type: inline-size;
+  white-space: nowrap;
+}
+
+.before {
+  text-align: right;
+}
+
+.after span,
+.before span {
+  display: block;
+  overflow: hidden;
+  padding: 0 var(--sp-1);
+  text-overflow: ellipsis;
+}
+
+/* A name of which only a few letters fit says nothing. The value beside the line and the table have it, too. */
+@container (max-width: 48px) {
+  .after span,
+  .before span {
+    display: none;
+  }
+}
+
+.times span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+@container (max-width: 480px) {
+  .minor {
+    display: none;
+  }
+}
+
+.plot {
+  position: relative;
+  display: block;
+  height: var(--plot-h);
+  cursor: crosshair;
+  /* A finger reads sideways and still scrolls the page. */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.plot:has(:focus-visible) {
+  border-radius: var(--r-small);
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+/* The whole plot is the slider; pointers are taken care of by the plot itself. */
+.plot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+}
+
+/* The drawing is stretched, its strokes are not. */
+.drawing * {
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--chart-grid);
+}
+
+.axis,
+.mark {
+  stroke: var(--chart-axis);
+}
+
+.mark {
+  stroke: var(--faint);
+}
+
+.limit {
+  stroke: var(--muted);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5px;
+}
+
+.area {
+  fill: var(--series-1);
+  fill-opacity: var(--chart-wash);
+}
+
+.line,
+.dot,
+.ring {
+  stroke: var(--series-1);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2px;
+}
+
+.dot {
+  stroke-width: 8px;
+}
+
+.ring {
+  stroke: var(--surface);
+  stroke-width: 12px;
+}
+
+.limitLabel {
+  position: absolute;
+  right: 0;
+  max-width: 100%;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-small);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  transform: translateY(calc(-100% - 2px));
+}
+
+.limitLabel.below {
+  transform: translateY(2px);
+}
+
+.cross,
+.hole {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.cross {
+  width: 1px;
+  background: var(--ink);
+}
+
+.hole {
+  background: var(--unknown-soft);
+}
+
+/* Puts the value beside the line. The column in front of it gives way before the value leaves the plot. */
+.beside {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  align-items: start;
+}
+
+.tip {
+  grid-column: 2;
+  display: grid;
+  margin: 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--body);
+  font-size: var(--fs-2);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tip strong {
+  color: var(--ink);
+  font-size: var(--fs-4);
+}
+
+.event {
+  white-space: normal;
+}
+
+.rows {
+  max-height: 200px;
+  overflow: auto;
+}
+
+.rows caption {
+  padding-bottom: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-2);
+  text-align: left;
+}
+
+.rows tbody th {
+  white-space: nowrap;
+}
+
+/* Its line has to be a shadow: the border of a cell does not stay with it. */
+.rows thead th {
+  position: sticky;
+  top: 0;
+  border-bottom: 0;
+  background: var(--surface);
+  box-shadow: inset 0 -1px var(--line);
+}
+
+.none {
+  color: var(--muted);
+}
