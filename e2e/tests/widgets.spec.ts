@@ -1,82 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { expectAccessible, shoot, test } from './support.ts';
-import { alerts, boards, linksOf } from './widget-data.ts';
-
-const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
-const manifests: { id: string; category: string; name: { de: string } }[] = readdirSync(PLUGINS).map((id) =>
-  JSON.parse(readFileSync(join(PLUGINS, id, 'manifest.json'), 'utf8')),
-);
-
-/**
- * Answers the whole API from fixtures. The server cannot stand in here: its SSRF guard rightly refuses fake
- * devices on loopback (ADR 0008). Unknown requests are collected, so a widget cannot fail silently.
- */
-async function serveBoards(page: Page): Promise<string[]> {
-  const unknown: string[] = [];
-  let locale: string | null = null;
-  let layout: unknown = null;
-  // A mocked answer ends at once, which counts as a lost connection. This one greets and then has nothing to say.
-  await page.addInitScript(() => {
-    class QuietEventSource extends EventTarget {
-      constructor() {
-        super();
-        const hello = new MessageEvent('hello', { data: JSON.stringify({ connectionId: 'e'.repeat(22) }) });
-        setTimeout(() => this.dispatchEvent(hello));
-      }
-      close() {}
-    }
-    Object.assign(globalThis, { EventSource: QuietEventSource });
-  });
-  await page.route('**/api/**', async (route) => {
-    const { pathname, searchParams } = new URL(route.request().url());
-    const answer = (json: unknown) => route.fulfill({ json });
-    if (pathname === '/api/auth/session') {
-      return answer({
-        authenticated: true,
-        user: { id: 1, username: 'admin', role: 'admin', locale },
-        mfa: 'done',
-        csrfToken: 'e2e',
-        elevatedUntil: null,
-        instance: { name: 'rxf-sys Control', timeZone: 'Europe/Berlin' },
-      });
-    }
-    if (pathname === '/api/auth/locale') {
-      locale = route.request().postDataJSON().locale;
-      return answer({ ok: true });
-    }
-    if (pathname === '/api/board') {
-      if (route.request().method() !== 'GET') layout = route.request().postDataJSON();
-      return answer({ layout });
-    }
-    if (pathname === '/api/stream/watch') return answer({ ok: true });
-    if (pathname === '/api/instances') return answer({ instances: boards.map((b) => b.instance) });
-    if (pathname === '/api/alerts') return answer({ alerts });
-    if (pathname === '/api/entities') {
-      const kind = searchParams.get('kind');
-      const board = boards.find((b) => b.instance.id === searchParams.get('instanceId'));
-      return answer({ entities: board?.entities.filter((e) => kind === null || e.kind === kind) ?? [] });
-    }
-    if (pathname === '/api/entity-links') return answer({ links: linksOf(searchParams.get('instanceId')) });
-    const actionsOf = /^\/api\/instances\/([^/]+)\/actions$/.exec(pathname)?.[1];
-    if (actionsOf) return answer({ actions: boards.find((b) => b.instance.id === actionsOf)?.actions ?? [] });
-    if (pathname === '/api/metrics/history') {
-      const board = boards.find((b) => b.instance.id === searchParams.get('instanceId'));
-      const measured = board?.entities.filter((e) => typeof e.attrs.responseMs === 'number') ?? [];
-      const values = Array.from({ length: 48 }, (_, i) => 40 + 15 * Math.sin(i / 4) + (i % 7));
-      const series = measured.map(({ id }) => ({ entityId: id, unit: 'ms', values }));
-      return answer({ from: 0, stepMs: 1_800_000, series });
-    }
-    const [, askedOf, queryId = ''] = /^\/api\/instances\/([^/]+)\/queries\/([^/]+)$/.exec(pathname) ?? [];
-    const asked = boards.find((b) => b.instance.id === askedOf);
-    const result = (asked?.detail?.queries ?? asked?.queries)?.[queryId];
-    if (result) return answer({ result });
-    unknown.push(`${route.request().method()} ${pathname}`);
-    return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'not in the fixtures' } } });
-  });
-  return unknown;
-}
+import { serveBoards } from './serve-boards.ts';
+import { expectAccessible, expectToFit, shoot, test } from './support.ts';
+import { alerts, boards, manifests } from './widget-data.ts';
 
 /**
  * The card of an instance, once its code has loaded. That happens when it is on screen, but the cards above it grow
@@ -89,12 +14,6 @@ async function bringUp(page: Page, name: string): Promise<Locator> {
     await expect(card.locator(':scope > :not(header)')).not.toHaveCount(0, { timeout: 500 });
   }).toPass({ timeout: 10_000 });
   return card;
-}
-
-/** Nothing may stick out sideways (WCAG 1.4.10). */
-async function expectToFit(page: Page) {
-  const width = page.viewportSize()?.width ?? 0;
-  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
 }
 
 test('every widget shows its data, is accessible and fits the screen', async ({ page }, testInfo) => {
@@ -173,7 +92,8 @@ test('the page of an integration starts at the top, and going back leads to its 
   for (const { instance } of boards) await bringUp(page, instance.name);
   await expect(page.getByText('Wird geladen')).toHaveCount(0);
   const link = (await bringUp(page, 'Docker')).getByRole('link', { name: 'Docker', exact: true });
-  await link.scrollIntoViewIfNeeded();
+  // Clear of the bars at the top and the bottom, so that the click does not scroll once more.
+  await link.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const place = await link.boundingBox();
   await link.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Docker', exact: true })).toBeInViewport();
@@ -232,7 +152,7 @@ test('the overview works in English after choosing the language', async ({ page 
   await expectAccessible(page);
   await page.getByLabel('Sprache der Oberfläche').selectOption('English');
   await page.getByRole('button', { name: 'Sprache übernehmen' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expectAccessible(page);
   await shoot(page, 'security-en', testInfo);
@@ -240,7 +160,7 @@ test('the overview works in English after choosing the language', async ({ page 
   // Another device: nothing stored there, but the account knows the language.
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Overview' }).click();
   for (const { instance } of boards) await bringUp(page, instance.name);
@@ -279,6 +199,18 @@ test('the overview can be arranged, with half-width cards side by side on wide s
   const [a, b] = [await first.boundingBox(), await second.boundingBox()];
   const wide = (page.viewportSize()?.width ?? 0) >= 1280;
   expect(a?.y === b?.y).toBe(wide);
+  // One looks for the name first, so it does not give way to all that stands beside it.
+  for (const [card, name] of [
+    ['Proxmox VE', 'pve1'],
+    ['Docker', 'immich'],
+    ['Uptime', 'Dashboard'],
+  ] as const) {
+    const box = await page
+      .getByRole('region', { name: card, exact: true })
+      .getByText(name, { exact: true })
+      .boundingBox();
+    expect(box?.width, name).toBeGreaterThan(150);
+  }
   await expectToFit(page);
   await expectAccessible(page);
   await shoot(page, 'board-arranged', testInfo);

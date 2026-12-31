@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
+import { test as base, expect, type Page, type TestInfo, type ViewportSize } from '@playwright/test';
 import * as OTPAuth from 'otpauth';
 
 const DATA_DIR = process.env.RXF_E2E_DATA_DIR as string;
@@ -55,10 +55,30 @@ export function totp(secret: string): string {
   return new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate();
 }
 
+/**
+ * Judged in a window as high as the page. Bars that stay in place cover something wherever one has scrolled to, and
+ * axe takes a button for as small as the part that shows; here they lie beside everything else.
+ */
 export async function expectAccessible(page: Page): Promise<void> {
+  const size = page.viewportSize() as ViewportSize;
+  const height = await page.evaluate<number>('document.documentElement.scrollHeight');
+  await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) });
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  await page.setViewportSize(size);
   const blocking = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+/** Nothing may stick out sideways (WCAG 1.4.10). */
+export async function expectToFit(page: Page): Promise<void> {
+  const width = page.viewportSize()?.width ?? 0;
+  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width);
+}
+
+/** Opens the menu where the window has no room for the navigation. Beside the page, it is always there. */
+export async function openMenu(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: 'Menü', exact: true });
+  if (await button.isVisible()) await button.click();
 }
 
 export async function shoot(page: Page, name: string, testInfo: TestInfo): Promise<void> {

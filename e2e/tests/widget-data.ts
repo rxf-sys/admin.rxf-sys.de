@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type {
   ActionSummary,
   AlertResponse,
@@ -26,6 +28,18 @@ export interface Board {
   queries?: Record<string, unknown>;
 }
 
+interface Manifest {
+  id: string;
+  category: string;
+  icon: string;
+  name: { de: string };
+}
+
+const PLUGINS = join(import.meta.dirname, '../../packages/plugins');
+export const manifests: Manifest[] = readdirSync(PLUGINS).map((id) =>
+  JSON.parse(readFileSync(join(PLUGINS, id, 'manifest.json'), 'utf8')),
+);
+
 const GB = 1024 ** 3;
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 24, 12);
@@ -36,7 +50,6 @@ type Row = [kind: EntityKind, name: string, status: EntityStatus, attrs: Record<
 
 function board(
   pluginId: string,
-  category: string,
   name: string,
   rows: Row[],
   actions: ActionSummary[],
@@ -44,11 +57,13 @@ function board(
   pages: Board['pages'] = {},
 ): Board {
   lastId += 1;
+  const { category, icon } = manifests.find(({ id }) => id === pluginId) as Manifest;
   const instanceId = `00000000-0000-4000-8000-${String(lastId).padStart(12, '0')}`;
   const instance: InstanceResponse = {
     id: instanceId,
     pluginId,
     category,
+    icon,
     name,
     status: 'active',
     health: 'ok',
@@ -96,7 +111,6 @@ const action = (
 
 const proxmoxVe = board(
   'proxmox-ve',
-  'virtualization',
   'Proxmox VE',
   [
     [
@@ -212,7 +226,6 @@ const proxmoxVe = board(
 
 const backupServer = board(
   'proxmox-backup-server',
-  'backup',
   'Proxmox Backup Server',
   [
     ['Backup', 'ct/101', 'ok', { store: 'main', ageHours: 9.6, comment: LONG }],
@@ -330,7 +343,6 @@ const backupServer = board(
 const unifi: Board = {
   ...board(
     'unifi-network',
-    'network',
     'UniFi Network',
     [
       ['Service', 'Default', 'ok', { kind: 'site', clients: 42, wired: 12, wireless: 30 }],
@@ -440,7 +452,6 @@ const container = (image: string, state: string, more: Record<string, unknown> =
 const docker: Board = {
   ...board(
     'docker',
-    'container',
     'Docker',
     [
       ['Host', 'docker', 'ok', { type: 'docker', engineVersion: '29.1.3' }],
@@ -517,7 +528,6 @@ const docker: Board = {
 
 const cloudflare = board(
   'cloudflare',
-  'dns-edge',
   'Cloudflare',
   [
     ['Service', 'home', 'ok', { kind: 'tunnel', state: 'healthy', connectors: 1, connections: 4 }],
@@ -572,7 +582,6 @@ const cloudflare = board(
 
 const uptime = board(
   'uptime',
-  'monitoring',
   'Uptime',
   [
     ['Service', 'Dashboard', 'ok', { type: 'http', target: 'admin.example.net', responseMs: 38 }],
@@ -615,7 +624,6 @@ const tailnetDevice = (os: string, version: string, more: Record<string, unknown
 
 const tailscale = board(
   'tailscale',
-  'network',
   'Tailscale',
   [
     ['Client', 'nas', 'ok', tailnetDevice('linux', '1.92.3', { watched: true })],
@@ -655,7 +663,6 @@ const tailscale = board(
 const fritzbox: Board = {
   ...board(
     'fritzbox',
-    'network',
     'FRITZ!Box',
     [
       [
@@ -702,7 +709,6 @@ const fritzbox: Board = {
 
 const homeAssistant = board(
   'home-assistant',
-  'smart-home',
   'Home Assistant',
   [
     ['Host', 'Home Assistant', 'ok', { version: '2026.12.3' }],
