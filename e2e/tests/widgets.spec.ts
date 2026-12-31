@@ -169,12 +169,17 @@ for (const { instance, widgets, pages } of boards) {
 test('the page of an integration starts at the top, and going back leads to its card again', async ({ page }) => {
   await serveBoards(page);
   await page.goto('/');
-  // The cards above have to be as high as before, although each of them loads anew.
+  // The browser remembers the distance from the top, so the page has to have its full height before one leaves.
+  for (const { instance } of boards) await bringUp(page, instance.name);
+  await expect(page.getByText('Wird geladen')).toHaveCount(0);
   const link = (await bringUp(page, 'Docker')).getByRole('link', { name: 'Docker', exact: true });
+  await link.scrollIntoViewIfNeeded();
+  const place = await link.boundingBox();
   await link.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Docker', exact: true })).toBeInViewport();
   await page.goBack();
-  await expect(link).toBeInViewport();
+  // The cards above have to be as high as before at once, although each of them loads anew.
+  await expect.poll(() => link.boundingBox()).toEqual(place);
 });
 
 for (const { instance, detail } of boards) {
