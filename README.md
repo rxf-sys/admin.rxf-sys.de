@@ -12,6 +12,7 @@ raises alerts and runs a few carefully scoped actions.
   excessive permissions. Tailscale, Home Assistant and FRITZ!Box follow.
 - **Live dashboard:** widgets update through server-sent events; history is kept for up to a year.
 - **Alerts:** rules for outages, thresholds and expiry, with templates per plugin and e-mail as the first channel.
+- **On every device:** dark or light, calm or dense, chosen per device; installable on the home screen.
 - **Accounts:** mandatory second factor (passkey or TOTP), roles admin, operator and viewer, audit log with export.
 - **Actions:** off by default, enabled per instance, checked on the server and written to the audit log.
 
