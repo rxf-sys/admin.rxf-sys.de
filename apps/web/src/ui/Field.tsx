@@ -1,4 +1,4 @@
-import { type InputHTMLAttributes, useId, useState } from 'react';
+import { type InputHTMLAttributes, useEffect, useId, useRef, useState } from 'react';
 import { t } from '../i18n.ts';
 import styles from './ui.module.css';
 
@@ -108,6 +108,20 @@ export function FormError({ message }: { message: string | null }) {
   return (
     <div className={`${styles.callout} ${styles.crit}`} role="alert">
       {message}
+    </div>
+  );
+}
+
+/** An error that may appear outside the window, because it does not stand beside what caused it. */
+export function ErrorInView({ message }: { message: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (message) box.current?.scrollIntoView({ block: 'nearest' });
+  }, [message]);
+  if (!message) return null;
+  return (
+    <div ref={box}>
+      <FormError message={message} />
     </div>
   );
 }

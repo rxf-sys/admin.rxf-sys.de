@@ -1,6 +1,7 @@
 import { isTimeZone } from '@rxf/contracts';
 import { type CoreCatalog, coreDe, createTranslator, type Translate, type Translation } from '@rxf/i18n';
 import type { Locale } from '@rxf/web-sdk';
+import { keepChoice, readChoice } from './browser-storage.ts';
 
 /** British English: day before month and a 24-hour clock, like the German texts. */
 const TAGS = { de: 'de-DE', en: 'en-GB' } as const satisfies Record<Locale, string>;
@@ -24,25 +25,10 @@ export const currentLocale = (): Locale => current;
 export const localized = (text: Readonly<Record<Locale, string>>): string => text[current];
 
 /** What this browser was set to; German unless someone chose otherwise. */
-function storedLocale(): Locale {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'de';
-  } catch {
-    // Storage is blocked in this browser, so there is no choice to read.
-    return 'de';
-  }
-}
+const storedLocale = (): Locale => (readChoice(STORAGE_KEY) === 'en' ? 'en' : 'de');
 
 /** Remembers the language for this browser; false when it keeps nothing. It applies from the next page load. */
-export function storeLocale(locale: Locale): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, locale);
-    // Some browsers drop the value without an error.
-    return localStorage.getItem(STORAGE_KEY) === locale;
-  } catch {
-    return false;
-  }
-}
+export const storeLocale = (locale: Locale): boolean => keepChoice(STORAGE_KEY, locale);
 
 /**
  * Takes over the language of the signed-in account. True when the page has to load again for it. Never when

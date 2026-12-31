@@ -5,7 +5,8 @@
  * extended for an operations dashboard: semantic status colours kept apart
  * from the accent, dense table/control sizes, chart palette, motion.
  * Dark is the primary theme; light is fully supported. The theme follows
- * prefers-color-scheme unless <html data-theme="light|dark"> overrides it.
+ * prefers-color-scheme unless <html data-theme="light|dark"> overrides it,
+ * and data-density="dense" takes room out (apps/web/src/boot.ts sets both).
  *
  * Contrast (WCAG 2.2, measured 18.10.2026, see docs/design/README.md):
  * text and status tokens ≥ 4.5:1 on --bg, --surface and --tile in both
@@ -130,6 +131,34 @@
   --logo-dial: #121517;
   --logo-shade: #dd9a00;
   --logo-deep: #a86c00;
+}
+
+/* ---------- Dense: <html data-density="dense"> ---------- */
+/* Less room between things and around them. Type stays as it is, and so does what a finger has to hit. */
+:root[data-density="dense"] {
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 14px;
+  --sp-6: 16px;
+  --sp-7: 22px;
+  --sp-8: 28px;
+  --sp-9: 36px;
+  --sp-10: 48px;
+  --gutter: clamp(12px, 2vw, 22px);
+
+  --r-card: 16px;
+  --r-inner: 10px;
+
+  --row-h: 32px;
+  --grid-gap: 10px;
+}
+
+@media (pointer: fine) and (not (any-pointer: coarse)) {
+  :root[data-density="dense"] {
+    --control-h: 34px;
+    --control-h-sm: 28px;
+  }
 }
 
 /* ---------- Dark theme (primary) ---------- */

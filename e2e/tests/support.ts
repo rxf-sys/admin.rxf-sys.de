@@ -61,11 +61,18 @@ export function totp(secret: string): string {
  */
 export async function expectAccessible(page: Page): Promise<void> {
   const size = page.viewportSize() as ViewportSize;
-  const height = await page.evaluate<number>('document.documentElement.scrollHeight');
-  await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) });
-  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const heightOfPage = () => page.evaluate<number>('document.documentElement.scrollHeight');
+  const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']);
+  let height = size.height;
+  let violations: Awaited<ReturnType<typeof axe.analyze>>['violations'];
+  do {
+    height = Math.max(height, await heightOfPage());
+    await page.setViewportSize({ width: size.width, height });
+    ({ violations } = await axe.analyze());
+    // More data has made the page longer meanwhile, so the bars covered something again.
+  } while ((await heightOfPage()) > height);
   await page.setViewportSize(size);
-  const blocking = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
@@ -79,6 +86,15 @@ export async function expectToFit(page: Page): Promise<void> {
 export async function openMenu(page: Page): Promise<void> {
   const button = page.getByRole('button', { name: 'Menü', exact: true });
   if (await button.isVisible()) await button.click();
+}
+
+/** Opens who is signed in: there one chooses the colours, and signs out. */
+export async function openAccount(page: Page): Promise<void> {
+  await openMenu(page);
+  await page
+    .getByTitle(/^Angemeldet als /)
+    .filter({ visible: true })
+    .click();
 }
 
 export async function shoot(page: Page, name: string, testInfo: TestInfo): Promise<void> {

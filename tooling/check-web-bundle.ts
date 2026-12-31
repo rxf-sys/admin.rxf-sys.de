@@ -1,8 +1,9 @@
 /**
  * Proves the bundle isolation of ADR 0003 on the built web app (run after `pnpm build`, part of `pnpm size`):
  * 1. every plugin with a `./web` export is a dynamic entry in its own `plugin-<id>-*` chunk;
- * 2. no plugin module is reachable from the entry chunk through static imports;
- * 3. every `plugin-*` chunk stays within 60 KB gzip.
+ * 2. no plugin module is reachable from an entry chunk through static imports;
+ * 3. every `plugin-*` chunk stays within 60 KB gzip;
+ * 4. the script that runs before the app imports nothing, because a classic script cannot.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,8 +23,9 @@ const PLUGIN_CHUNK_LIMIT = 60 * 1024;
 const manifest = JSON.parse(readFileSync(join(dist, '.vite/manifest.json'), 'utf8')) as Record<string, ManifestChunk>;
 const problems: string[] = [];
 
-const [entryKey] = Object.entries(manifest).find(([, chunk]) => chunk.isEntry) ?? [];
-if (!entryKey) throw new Error('the Vite manifest has no entry chunk');
+// The app, and the script that runs before it.
+const entries = Object.keys(manifest).filter((key) => manifest[key]?.isEntry);
+if (entries.length === 0) throw new Error('the Vite manifest has no entry chunk');
 
 const staticClosure = new Set<string>();
 const visit = (key: string) => {
@@ -31,12 +33,14 @@ const visit = (key: string) => {
   staticClosure.add(key);
   for (const next of manifest[key]?.imports ?? []) visit(next);
 };
-visit(entryKey);
+for (const key of entries) visit(key);
 for (const key of staticClosure) {
   if (key.includes('packages/plugins/') || manifest[key]?.file.includes('/plugin-')) {
-    problems.push(`${key} is statically reachable from the entry chunk`);
+    problems.push(`${key} is statically reachable from an entry chunk`);
   }
 }
+
+if (manifest['src/boot.ts']?.imports) problems.push('src/boot.ts imports a chunk, so no browser would run it');
 
 const pluginsDir = join(root, 'packages/plugins');
 for (const id of readdirSync(pluginsDir)) {

@@ -62,6 +62,8 @@ let signedIn: boolean;
 let asked: string[];
 
 beforeAll(() => {
+  // jsdom lays nothing out, so it does not scroll either.
+  Element.prototype.scrollIntoView ??= () => undefined;
   // jsdom has <dialog> without the modal API.
   const proto = HTMLDialogElement.prototype as HTMLDialogElement;
   proto.showModal ??= function showModal(this: HTMLDialogElement) {
@@ -267,6 +269,36 @@ describe('the main navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Anmelden' })).toBeTruthy();
     expect(document.title).toBe('rxf-sys Control');
+  });
+});
+
+describe('the account', () => {
+  it('names who is signed in, and holds what belongs to this browser as well as the way out', async () => {
+    await open('/');
+    const banner = within(screen.getByRole('banner'));
+    const account = (await banner.findByText('eve')).closest('details') as HTMLDetailsElement;
+    expect([account.open, account.querySelector('summary')?.textContent]).toEqual([false, 'eve Admin']);
+    fireEvent.click(banner.getByText('eve'));
+    expect(account.open).toBe(true);
+    const inside = within(account);
+    expect(inside.getAllByRole('group').map((group) => group.querySelector('legend')?.textContent)).toEqual([
+      'Darstellung',
+      'Dichte',
+    ]);
+    expect(inside.getByRole('button', { name: 'Abmelden' })).toBeTruthy();
+  });
+
+  it('shows the same choice beside the page and in the menu', async () => {
+    await open('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Menü' }));
+    const drawer = within(screen.getByRole('dialog', { name: 'Menü' }));
+    fireEvent.click(drawer.getByText('eve'));
+    fireEvent.click(drawer.getByRole('radio', { name: 'Hell' }));
+    // One can look at the page behind it and choose again.
+    expect(screen.getByRole('dialog', { name: 'Menü' })).toBeTruthy();
+    const chosen = screen.getAllByRole<HTMLInputElement>('radio', { name: 'Hell', hidden: true });
+    expect(chosen.map(({ checked }) => checked)).toEqual([true, true]);
+    localStorage.clear();
   });
 });
 

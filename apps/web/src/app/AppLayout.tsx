@@ -1,16 +1,17 @@
 import { Icon } from '@rxf/ui';
 import { Outlet } from '@tanstack/react-router';
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, type ToggleEvent, useEffect, useRef, useState } from 'react';
 import { useLogout } from '../auth/pages.tsx';
 import { formatTime, t } from '../i18n.ts';
 import { LiveProvider, useLive } from '../live.ts';
 import { useRole } from '../session.ts';
-import { FormError } from '../ui/Field.tsx';
+import { ErrorInView } from '../ui/Field.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { Main } from '../ui/Main.tsx';
 import { ReauthProvider } from '../ui/reauth.tsx';
 import ui from '../ui/ui.module.css';
 import { ActionsProvider } from './actions.tsx';
+import { Appearance } from './appearance.tsx';
 import { Navigation, QuickBar, useOpenAlerts } from './navigation.tsx';
 import styles from './shell.module.css';
 
@@ -25,23 +26,33 @@ function LiveStatus() {
   );
 }
 
+/** Who is signed in. Opened, it holds what belongs to this browser alone, and the way out. */
 function Account({ username, logout }: { username: string; logout: ReturnType<typeof useLogout> }) {
   const role = useRole();
+  // In the menu it opens below the edge of the window.
+  const onToggle = ({ currentTarget }: ToggleEvent<HTMLDetailsElement>) => {
+    if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
+  };
   return (
-    <div className={styles.account}>
-      <span className={styles.user} title={t('nav.signedInAs', { name: username })}>
-        <span className={styles.userName}>{username}</span>
-        {role ? t(`accounts.role.${role}`) : null}
-      </span>
-      <button
-        type="button"
-        className={`${ui.btn} ${ui.ghost} ${ui.small}`}
-        onClick={() => logout.mutate()}
-        disabled={logout.isPending}
-      >
-        {t('nav.logout')}
-      </button>
-    </div>
+    <details className={styles.account} onToggle={onToggle}>
+      <summary title={t('nav.signedInAs', { name: username })}>
+        <span className={styles.user}>
+          <span className={styles.userName}>{username}</span> {role ? t(`accounts.role.${role}`) : null}
+        </span>
+        <Icon name="chevron" small />
+      </summary>
+      <div className={styles.accountBody}>
+        <Appearance />
+        <button
+          type="button"
+          className={`${ui.btn} ${ui.outline} ${ui.small}`}
+          onClick={() => logout.mutate()}
+          disabled={logout.isPending}
+        >
+          {t('nav.logout')}
+        </button>
+      </div>
+    </details>
   );
 }
 
@@ -67,20 +78,6 @@ function Menu({ onClose, children }: { onClose: () => void; children: ReactNode 
         {children}
       </div>
     </dialog>
-  );
-}
-
-/** The button is always within reach, but this stands at the top of the page, which may have scrolled away. */
-function LogoutError({ failed }: { failed: boolean }) {
-  const message = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (failed) message.current?.scrollIntoView({ block: 'nearest' });
-  }, [failed]);
-  if (!failed) return null;
-  return (
-    <div ref={message}>
-      <FormError message={t('nav.logoutError')} />
-    </div>
   );
 }
 
@@ -111,7 +108,7 @@ export function AppLayout({ name, username }: { name: string; username: string }
               {account}
             </header>
             <Main className={styles.main}>
-              <LogoutError failed={logout.isError} />
+              <ErrorInView message={logout.isError ? t('nav.logoutError') : null} />
               <Outlet />
             </Main>
             <QuickBar menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />

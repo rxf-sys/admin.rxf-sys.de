@@ -1,20 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { serveBoards } from './serve-boards.ts';
+import { bringUp, serveBoards } from './serve-boards.ts';
 import { expectAccessible, expectToFit, shoot, test } from './support.ts';
 import { alerts, boards, manifests } from './widget-data.ts';
-
-/**
- * The card of an instance, once its code has loaded. That happens when it is on screen, but the cards above it grow
- * while they load and can push it out again before the app has noticed it.
- */
-async function bringUp(page: Page, name: string): Promise<Locator> {
-  const card = page.getByRole('region', { name, exact: true });
-  await expect(async () => {
-    await card.scrollIntoViewIfNeeded();
-    await expect(card.locator(':scope > :not(header)')).not.toHaveCount(0, { timeout: 500 });
-  }).toPass({ timeout: 10_000 });
-  return card;
-}
 
 test('every widget shows its data, is accessible and fits the screen', async ({ page }, testInfo) => {
   // A new plugin has to come with fixtures; channels have no widgets.

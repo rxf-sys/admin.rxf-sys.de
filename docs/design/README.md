@@ -12,7 +12,7 @@ und erweitert sie für ein Betriebs-Dashboard:
 - Diagrammpalette
 - Motion-Regeln
 
-Dunkel ist das Primär-Theme, hell wird vollständig unterstützt.
+Dunkel ist das Primär-Theme, hell wird vollständig unterstützt. Was gilt, steht unter „Darstellung und Dichte“.
 
 `tokens.css` ist die einzige Quelle für Farben, Typo, Abstände und Motion.
 Seit Phase 4.1 liegt sie im Paket `@rxf/ui` und wird von `apps/web` als
@@ -205,7 +205,7 @@ derselben Regeln mit, und sie liefen langsam auseinander.
 | `Actions`, `Button` | Knöpfe eines Objekts und was der letzte Druck ergeben hat |
 | `Table` | Tabelle. `th` mit `scope="row"` ist der Name der Zeile |
 | `Icon` | Zeichen der Navigation und der Plugins. Immer Schmuck: Was es bedeutet, steht daneben in Worten |
-| `Choice` | eine von wenigen Möglichkeiten, alle sichtbar, zum Beispiel ein Filter |
+| `Choice` | eine von wenigen Möglichkeiten, alle sichtbar, zum Beispiel ein Filter. Mit `titled` steht der Name darüber |
 | `Tabs`, `tabClass` | Seiten, die zusammengehören. Die Links baut der Kern, die offene trägt `aria-current` |
 | `Form`, `FieldGrid`, `FieldSet`, `Steps`, `TextField`, `TextArea`, `SelectField`, `Checkbox` | Formulare. Hinweis und Fehler stehen beide da und sind mit dem Feld verknüpft |
 
@@ -224,8 +224,31 @@ Gewählt am 24.12.2026: „Chronograph“. Zwei Uhrzeiger kreuzen sich zum x aus
 - **Zwei Fassungen:** `large` mit 60 Strichen, `small` bis 32 px mit 12 kräftigeren Strichen und breiteren Zeigern.
 - **Farben:** `--accent-soft-light`, `--accent`, `--logo-shade`, `--logo-deep`. Keine Verläufe, keine Schatten.
 - **Name daneben:** Das Zeichen ist dekorativ (`aria-hidden`), der Name steht immer als Text dabei.
-- **Dateien:** `apps/web/src/ui/Logo.tsx`; `apps/web/public/favicon.svg` (`small`) und `apple-touch-icon.png`
-  (`large` auf vollflächigem Grund, 180 px) wiederholen Formen und Farben und sind bei Änderungen mitzuziehen.
+- **Dateien:** `apps/web/src/ui/Logo.tsx`. In `apps/web/public` wiederholen `favicon.svg` (`small`),
+  `icon-192.png` und `icon-512.png` (`large`, rund) sowie `apple-touch-icon.png` und `icon-maskable-512.png` (`large`
+  auf vollflächigem Grund) Formen und Farben. Sie sind bei Änderungen mitzuziehen.
+
+## Darstellung und Dichte
+
+Stand 31.12.2026. Beides wählt man am Konto unten in der Seitenleiste, am Handy im Menü.
+
+| Wahl | Möglichkeiten | Am `<html>` | Im `localStorage` |
+|---|---|---|---|
+| Darstellung | Dunkel, Hell, System (Vorgabe) | `data-theme="dark"` oder `"light"` | `rxf.theme` |
+| Dichte | Ruhig (Vorgabe), Dicht | `data-density="dense"` | `rxf.density` |
+
+- **Je Gerät, nicht je Konto:** Handy und Schreibtisch brauchen Verschiedenes. Die
+  Vorgabe hat keinen Eintrag. Offene Tabs folgen sofort.
+- **Kein Aufblitzen:** `apps/web/src/boot.ts` setzt beides, bevor der Browser etwas zeichnet. Das kann nur ein
+  klassisches Script im `<head>`. `vite.config.ts` lädt es als eigene Datei, denn die CSP erlaubt keines in der Seite
+  (ADR 0008). Es darf nichts importieren.
+- **Dicht nimmt nur Luft weg:** `tokens.css` verkleinert Abstände, Rundungen und Zeilenhöhen, die Schrift bleibt. Knöpfe
+  werden nur dort niedriger, wo es allein Maus oder Touchpad gibt. Mit einem Touchscreen behalten sie ihre Größe.
+- **Gedruckt wird immer hell:** Browser lassen den dunklen Hintergrund weg, und helle Schrift wäre auf Papier kaum zu
+  lesen.
+- **Auf dem Startbildschirm:** `apps/web/public/manifest.json` beschreibt die App. Sie öffnet ohne Leisten des Browsers
+  und braucht wie im Tab eine Verbindung. Die Farbe der Systemleiste (`theme-color`) ist die der Seitenleiste und
+  folgt der Wahl.
 
 ## Raster und Breakpoints
 
