@@ -1,4 +1,4 @@
-import { type MetricHistoryResponse, streamEventData } from '@rxf/contracts';
+import { type MetricHistoryResponse, queryKeys, streamEventData } from '@rxf/contracts';
 import { type Query, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -35,6 +35,7 @@ function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): v
     case 'entities': {
       const event = readEvent(streamEventData.entities, raw);
       if (event) void queryClient.invalidateQueries({ queryKey: ['entities', event.instanceId] });
+      if (event?.problems) void queryClient.invalidateQueries({ queryKey: queryKeys.problems });
       return;
     }
     case 'metrics': {
@@ -46,8 +47,9 @@ function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): v
     case 'instance':
       if (readEvent(streamEventData.instance, raw)) {
         void queryClient.invalidateQueries({ queryKey: ['instances'] });
-        // Alerts go away with their instance.
+        // Alerts and problems go away with their instance.
         void queryClient.invalidateQueries({ queryKey: ['alerts'] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.problems });
       }
       return;
     case 'alerts':

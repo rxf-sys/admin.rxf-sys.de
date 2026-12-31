@@ -23,6 +23,8 @@ export const instanceResponse = z.object({
   pluginId: z.string(),
   /** From the manifest; `channel` instances deliver alerts and have no data of their own. */
   category: z.string(),
+  /** From the manifest: the name of a drawing in `@rxf/ui`. */
+  icon: z.string(),
   name: z.string(),
   status: instanceStatus,
   health: instanceHealth,

@@ -80,10 +80,9 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
   }
   const view = (plugin: ServerPlugin, row: InstanceRow) => {
     const channel = host.isChannel(row.pluginId) && row.status === 'active';
-    return store.view(plugin, row, {
-      health: channel ? dispatcher.health(row.id) : scheduler.health(row.id),
-      category: host.manifest(row.pluginId).category,
-    });
+    const { category, icon } = host.manifest(row.pluginId);
+    const health = channel ? dispatcher.health(row.id) : scheduler.health(row.id);
+    return store.view(plugin, row, { health, category, icon });
   };
   const visible = (request: FastifyRequest, row: InstanceRow) =>
     session(request).role === 'admin' || !host.isChannel(row.pluginId);
@@ -299,7 +298,9 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
           await scheduler.stop(row.id);
           await dispatcher.cancel(row.id);
           const kinds = entities.markPaused(row.id, now());
-          if (kinds.length > 0) bus.publish('entities', { instanceId: row.id, kinds, version: now() });
+          if (kinds.length > 0) {
+            bus.publish('entities', { instanceId: row.id, kinds, version: now(), problems: true });
+          }
           bus.publish('instance', { instanceId: row.id, status: 'paused', health: 'idle' });
         } else {
           await startCollectors(request, updated);

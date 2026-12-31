@@ -236,6 +236,30 @@ describe('instance lifecycle with collectors', () => {
     expect(missing.statusCode).toBe(400);
   });
 
+  it('lists what needs attention across all integrations, and names the icon of each', async () => {
+    collected = {
+      entities: [
+        { kind: 'Service', externalId: 'web', name: 'Web', status: 'ok' },
+        { kind: 'Service', externalId: 'mail', name: 'Mail', status: 'crit' },
+        { kind: 'Service', externalId: 'wiki', name: 'Wiki', status: 'warn' },
+      ],
+      metrics: [],
+    };
+    await createActiveInstance();
+    await vi.waitFor(() => expect(runs).toBe(1));
+    const call = (url: string) => t.app.inject({ method: 'GET', url, headers: headers(admin) });
+    const names = async (status: string) => {
+      const { entities } = (await call(`/api/entities?status=${status}`)).json();
+      return entities.map(({ name }: { name: string }) => name);
+    };
+    expect(await names('warn,crit')).toEqual(['Mail', 'Wiki']);
+    expect(await names('ok')).toEqual(['Web']);
+    for (const status of ['', 'broken', 'warn,broken', 'warn&status=crit']) {
+      expect((await call(`/api/entities?status=${status}`)).statusCode, status).toBe(400);
+    }
+    expect((await call('/api/instances')).json().instances).toMatchObject([{ category: 'monitoring', icon: 'box' }]);
+  });
+
   it('rejects histories without an end, without a metric or in too many steps', async () => {
     const id = '00000000-0000-4000-8000-000000000001';
     const call = async (query: string) => {
@@ -276,6 +300,7 @@ describe('GET /api/stream', () => {
     expect(stream.events().find((e) => e.type === 'entities')?.data).toMatchObject({
       instanceId: id,
       kinds: ['Service'],
+      problems: false,
     });
 
     // Watching the instance pulls a run forward.
@@ -352,7 +377,7 @@ describe('GET /api/stream', () => {
     });
     client.write(`GET /api/stream HTTP/1.1\r\nHost: x\r\nCookie: ${headers(admin).cookie}\r\n\r\n`);
     await vi.waitFor(() => {
-      bus.publish('entities', { instanceId: 'x'.repeat(64 * 1024), kinds: [], version: 1 });
+      bus.publish('entities', { instanceId: 'x'.repeat(64 * 1024), kinds: [], version: 1, problems: false });
       expect(stalled?.writableLength).toBeGreaterThan(0);
     }, 5_000);
     expect(stalled?.destroyed).toBe(false);

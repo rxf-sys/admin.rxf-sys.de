@@ -38,6 +38,16 @@ export const entityListResponse = z.object({ entities: z.array(entityResponse) }
 export const entityQuery = z.object({
   instanceId: z.optional(z.string().check(z.regex(/^[0-9a-f-]{36}$/))),
   kind: z.optional(entityKind),
+  /** One state or several, separated by commas. */
+  status: z.optional(
+    z.pipe(
+      z.pipe(
+        z.string(),
+        z.transform((list) => list.split(',')),
+      ),
+      z.array(entityStatus),
+    ),
+  ),
 });
 
 /** `backs-up` is the other direction of `backed-up-by`; `same-as`: another plugin's view of the same machine. */

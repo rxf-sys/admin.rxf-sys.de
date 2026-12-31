@@ -436,8 +436,9 @@ export class Scheduler {
       onMissing,
     });
     const version = this.#deps.now();
-    if (outcome.kinds.length > 0) {
-      this.#deps.bus.publish('entities', { instanceId: runtime.row.id, kinds: outcome.kinds, version });
+    const { kinds, problems } = outcome;
+    if (kinds.length > 0) {
+      this.#deps.bus.publish('entities', { instanceId: runtime.row.id, kinds, version, problems });
     }
     if (outcome.seriesIds.length > 0) {
       this.#deps.bus.publish('metrics', { instanceId: runtime.row.id });
@@ -485,7 +486,8 @@ export class Scheduler {
       },
       lost: () => {
         const kinds = this.#deps.entities.markUnreachable(row.id, def.id, now());
-        if (kinds.length > 0) this.#deps.bus.publish('entities', { instanceId: row.id, kinds, version: now() });
+        if (kinds.length === 0) return;
+        this.#deps.bus.publish('entities', { instanceId: row.id, kinds, version: now(), problems: true });
       },
       now,
       random: this.#random,
@@ -538,7 +540,8 @@ export class Scheduler {
       instanceId,
       collectors.map((c) => c.id),
     );
-    if (kinds.length > 0) this.#deps.bus.publish('entities', { instanceId, kinds, version: this.#deps.now() });
+    if (kinds.length === 0) return;
+    this.#deps.bus.publish('entities', { instanceId, kinds, version: this.#deps.now(), problems: true });
   }
 
   /**
