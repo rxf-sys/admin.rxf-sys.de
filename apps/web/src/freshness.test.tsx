@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { FakeEventSource } from './fake-event-source.ts';
 import { createAppRouter } from './router.tsx';
+import { setServerTime } from './server-clock.ts';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -18,6 +19,7 @@ const plugin: WebPlugin = {
   widgets: {
     hello: { title: { de: 'Hallo', en: 'Hello' }, sizes: ['L'], component: async () => ({ default: () => null }) },
   },
+  pages: [{ path: 'nodes/$name', component: async () => ({ default: ({ params }) => <h1>{params.name}</h1> }) }],
 };
 vi.mock('./plugins.generated.ts', () => ({ webPluginRegistry: { demo: async () => ({ default: plugin }) } }));
 
@@ -45,6 +47,7 @@ let asked: string[];
 beforeEach(() => {
   // What waits for the page needs real time, so only the clock and what follows it are faked.
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+  setServerTime(NOW);
   instances = [];
   asked = [];
   FakeEventSource.opened = [];
@@ -99,6 +102,7 @@ function open(path: string) {
 
 const say = (type: string, data: object) =>
   act(async () => (FakeEventSource.opened.at(-1) as FakeEventSource).emit(type, data));
+const greet = (now = Date.now()) => say('hello', { connectionId: 'c'.repeat(22), now });
 const pass = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
 const card = async (name: string) => within(await screen.findByRole('region', { name }));
 
@@ -129,7 +133,7 @@ describe('how old the data is', () => {
     // Then the list knows better than the last thing that was said.
     instances = [instance(1, 'Proxmox', { collectedAt: Date.now() }), instances[1] as object];
     act(() => window.dispatchEvent(new Event('online')));
-    await say('hello', { connectionId: 'c'.repeat(22) });
+    await greet();
     expect(await proxmox.findByText('gerade eben')).toBeTruthy();
   });
 
@@ -155,20 +159,38 @@ describe('how old the data is', () => {
     expect(again.getByText('vor 85 s')).toBeTruthy();
   });
 
-  it('names what is older than the rest, on the card and on the page of the integration', async () => {
+  it('names what is older than the rest, on the card and on every page of the integration', async () => {
     const overdue = [
       { id: 'tasks', collectedAt: NOW - 47 * MINUTE },
       { id: 'nodes', collectedAt: null },
       { id: 'checks-30s', collectedAt: NOW - 3 * MINUTE },
     ];
     instances = [instance(1, 'Proxmox', { overdue })];
-    const text = 'Stand: vor 5 s Aufgaben: vor 47 min Knoten: noch nie Ein Teil: vor 3 min';
+    const text =
+      'Stand: vor 5 s Überfällig: Aufgaben: vor 47 min Überfällig: Knoten: noch keine Daten Überfällig: Ein Teil: vor 3 min';
     open('/');
     const proxmox = await card('Proxmox');
     expect((await proxmox.findByText('vor 47 min')).closest('p')?.textContent).toBe(text);
     cleanup();
-    open(`/p/${idOf(1)}`);
-    expect((await screen.findByText('vor 47 min')).closest('p')?.textContent).toBe(text);
+    for (const path of ['', '/nodes/pve']) {
+      open(`/p/${idOf(1)}${path}`);
+      expect((await screen.findByText('vor 47 min')).closest('p')?.textContent).toBe(text);
+      cleanup();
+    }
+  });
+
+  it.each([5, -5])('goes by the clock of the server when that of the device is %i min wrong', async (minutes) => {
+    const server = NOW + minutes * MINUTE;
+    instances = [instance(1, 'Proxmox', { collectedAt: server - 8 * SECOND })];
+    open('/');
+    const proxmox = await card('Proxmox');
+    await greet(server);
+    await pass(SECOND);
+    expect(proxmox.getByText('vor 5 s')).toBeTruthy();
+    await say('collected', { instanceId: idOf(1), at: server + SECOND });
+    expect(await proxmox.findByText('gerade eben')).toBeTruthy();
+    await pass(3 * MINUTE);
+    expect(proxmox.getByText('vor 3 min')).toBeTruthy();
   });
 
   it('says nothing before anything has ever arrived, only what should have by now', async () => {
@@ -176,7 +198,7 @@ describe('how old the data is', () => {
     instances = [instance(1, 'Proxmox', { collectedAt: null }), instance(2, 'Uptime', { collectedAt: null, overdue })];
     open('/');
     const uptime = await card('Uptime');
-    expect((await uptime.findByRole('paragraph')).textContent?.trim()).toBe('Knoten: noch nie');
+    expect((await uptime.findByRole('paragraph')).textContent?.trim()).toBe('Überfällig: Knoten: noch keine Daten');
     const proxmox = await card('Proxmox');
     expect(proxmox.queryByRole('paragraph')).toBeNull();
     await say('collected', { instanceId: idOf(1), at: NOW });

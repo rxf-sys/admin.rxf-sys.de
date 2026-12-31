@@ -4,6 +4,7 @@ import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { formatAge, formatDateTime, localized, t } from '../i18n.ts';
 import { webPluginQuery } from '../plugins.ts';
+import { serverNow } from '../server-clock.ts';
 import ui from '../ui/ui.module.css';
 import styles from './freshness.module.css';
 
@@ -26,7 +27,7 @@ function onSecond(changed: () => void) {
 
 function Age({ at }: { at: number }) {
   // Rendered again only when the text changes.
-  const text = useSyncExternalStore(onSecond, () => formatAge(at));
+  const text = useSyncExternalStore(onSecond, () => formatAge(at, serverNow()));
   return (
     <time dateTime={new Date(at).toISOString()} title={formatDateTime(at)}>
       {text}
@@ -55,6 +56,7 @@ export function Freshness({ instance }: { instance: InstanceResponse }) {
         return (
           <span key={id} className={styles.overdue}>
             {' '}
+            <span className={ui.visuallyHidden}>{t('age.overdue')} </span>
             <Icon name="warn" small />
             {name ? localized(name) : t('age.part')}: {collectedAt ? <Age at={collectedAt} /> : t('age.never')}
           </span>

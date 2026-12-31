@@ -290,6 +290,7 @@ describe('GET /api/stream', () => {
   it('greets, streams changes without entity data and lets the tab choose what it watches', async () => {
     const stream = openStream(admin);
     await vi.waitFor(() => expect(stream.events()[0]?.type).toBe('hello'));
+    expect(stream.events()[0]?.data).toMatchObject({ now: t.clock.now });
     expect(stream.response?.headers['content-type']).toBe('text/event-stream; charset=utf-8');
     expect(stream.response?.headers['cache-control']).toBe('no-store');
     const { connectionId } = (stream.events()[0] as { data: { connectionId: string } }).data;
@@ -391,6 +392,7 @@ describe('GET /api/stream', () => {
   it('only lets the session that opened a stream steer it, and caps connections per session', async () => {
     const stream = openStream(admin);
     await vi.waitFor(() => expect(stream.events()[0]?.type).toBe('hello'));
+    expect(stream.events()[0]?.data).toMatchObject({ now: t.clock.now });
     const { connectionId } = (stream.events()[0] as { data: { connectionId: string } }).data;
 
     // Second session of the same account (password + TOTP).

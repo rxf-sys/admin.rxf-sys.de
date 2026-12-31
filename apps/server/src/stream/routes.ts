@@ -87,7 +87,7 @@ export function registerStreamRoutes(app: FastifyInstance, deps: StreamRouteDeps
       }
       res.write(chunk);
     };
-    send(frame({ type: 'hello', data: { connectionId } }));
+    send(frame({ type: 'hello', data: { connectionId, now: now() } }));
     const unsubscribe = bus.subscribe((event) => send(frame(event)));
 
     // The heartbeat keeps proxies from closing an idle connection (Cloudflare: after about 100 s) and lets the

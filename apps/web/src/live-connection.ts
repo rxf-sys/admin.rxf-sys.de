@@ -1,4 +1,4 @@
-import { STREAM_HEARTBEAT_MS, type StreamEventType, streamEventData } from '@rxf/contracts';
+import { STREAM_HEARTBEAT_MS, type StreamEventData, type StreamEventType, streamEventData } from '@rxf/contracts';
 import type * as z from 'zod/mini';
 
 /** Pauses before the next attempt; the last one repeats, so values are right within 10 s of the server's return. */
@@ -21,7 +21,7 @@ export type LiveChange = (typeof CHANGES)[number];
 
 export interface LiveHandlers {
   /** The server greeted. `missed`: there may have been changes that this tab was not told about. */
-  onOpen: (connectionId: string, missed: boolean) => void;
+  onOpen: (hello: StreamEventData<'hello'>, missed: boolean) => void;
   onEvent: (type: LiveChange, raw: string) => void;
   /**
    * There is no connection: it broke, or an attempt failed (`refused`). The next attempt follows by itself.
@@ -93,7 +93,7 @@ export function openLiveConnection({ onOpen, onEvent, onDown }: LiveHandlers): (
       if (!hello) return;
       greeted = true;
       hear();
-      onOpen(hello.connectionId, missed);
+      onOpen(hello, missed);
       missed = false;
     });
     source.addEventListener('ping', () => {

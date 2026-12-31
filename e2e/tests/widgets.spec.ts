@@ -56,7 +56,7 @@ test('a card names the part that is older than the rest', async ({ page }) => {
   await serveBoards(page);
   await page.goto('/');
   const card = await bringUp(page, 'Proxmox Backup Server');
-  await expect(card.getByText('Jobs: vor 47 min', { exact: true })).toBeVisible();
+  await expect(card.getByText('Überfällig: Jobs: vor 47 min', { exact: true })).toBeVisible();
 });
 
 /** The names of all buttons and links, the way a screen reader hears them. */

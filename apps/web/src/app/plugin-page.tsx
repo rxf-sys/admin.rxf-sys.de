@@ -156,7 +156,9 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
           <Freshness instance={instance} />
           <PageTabs instance={instance} pages={pages} />
         </header>
-      ) : null}
+      ) : (
+        <Freshness instance={instance} />
+      )}
       {plugin.isError ? (
         <LoadError message={t('page.error')} page />
       ) : match ? (

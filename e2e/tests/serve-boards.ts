@@ -14,7 +14,9 @@ export async function serveBoards(page: Page): Promise<string[]> {
     class QuietEventSource extends EventTarget {
       constructor() {
         super();
-        const hello = new MessageEvent('hello', { data: JSON.stringify({ connectionId: 'e'.repeat(22) }) });
+        const hello = new MessageEvent('hello', {
+          data: JSON.stringify({ connectionId: 'e'.repeat(22), now: Date.now() }),
+        });
         setTimeout(() => this.dispatchEvent(hello));
       }
       close() {}

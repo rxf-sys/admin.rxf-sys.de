@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { ApiError, isUnreachable, okResponse, sendJson } from './api.ts';
 import { type LiveChange, openLiveConnection, readEvent } from './live-connection.ts';
+import { setServerTime } from './server-clock.ts';
 import { sessionKey } from './session.ts';
 
 /** After this long in a hidden tab, the tab reports that nothing is visible (ADR 0007). */
@@ -29,7 +30,7 @@ function hasNewStep({ state }: Query): boolean {
   return Date.now() - state.dataUpdatedAt >= (history?.stepMs ?? 0);
 }
 
-/** Turns one stream event into cache invalidations (ADR 0007: events say what changed, never the data). */
+/** Has the cache load what an event says has changed (ADR 0007). Only when a query succeeded stands in the event. */
 function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): void {
   switch (type) {
     case 'entities': {
@@ -97,10 +98,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let grace: ReturnType<typeof setTimeout> | undefined;
     const close = openLiveConnection({
-      onOpen(id, missed) {
+      onOpen({ connectionId, now }, missed) {
         clearTimeout(grace);
         grace = undefined;
-        setConnectionId(id);
+        setServerTime(now);
+        setConnectionId(connectionId);
         setState({ live: true });
         // Plugin queries ask the device and are audited; only a person repeats them.
         if (missed) void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'plugin-query' });

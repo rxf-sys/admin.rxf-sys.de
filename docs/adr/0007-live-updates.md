@@ -160,12 +160,16 @@ Objekte aller Integrationen zu laden, wäre zu viel.
 wie alt, stand nirgends.
 
 - **`GET /api/instances` nennt `collectedAt`**, den Zeitpunkt der letzten erfolgreichen Abfrage, **und `overdue`**: was
-  ausbleibt, während anderes kommt, jeweils mit eigenem Zeitpunkt. Eine Live-Verbindung zählt wie eine Abfrage. Kommt gar
-  nichts mehr, ist `overdue` leer, denn das sagt schon das Alter der Karte.
-- **Eine Abfrage bleibt aus**, wenn sie drei Takte lang nichts geliefert hat: drei schnelle, solange jemand zuschaut,
-  sonst drei langsame. Gezählt wird frühestens ab dem Start der Instanz, bei den schnellen frühestens ab der Ankunft des
-  Zuschauers. Sie gilt als ausgeblieben, bis sie wieder liefert.
+  ausbleibt, während anderes kommt, jeweils mit eigenem Zeitpunkt. Eine Live-Verbindung zählt wie eine Abfrage.
+- **Verglichen wird mit dem Neuesten der Instanz**, nicht mit der Uhr. Ist das Gerät ganz weg, bleibt kein einzelner Teil
+  aus: Das sagt schon das Alter der Karte.
+- **Eine Abfrage bleibt aus**, wenn sie drei Takte über die Zeit ist, ihre Werte also um mehr als vier Takte älter sind
+  als das Neueste. Eine einzelne fehlgeschlagene Abfrage reicht dafür nicht, denn die nächste kommt nach zwei Takten.
+  Solange jemand zuschaut, gilt der schnelle Takt, sonst der langsame. Gezählt wird frühestens ab dem Start der Instanz,
+  beim schnellen Takt frühestens ab der Ankunft des Zuschauers. Sie gilt als ausgeblieben, bis sie wieder liefert.
 - **`collected`** kommt nach jeder erfolgreichen Abfrage, auch wenn sich nichts geändert hat. Es bringt den Zeitpunkt mit,
   der Tab lädt deswegen nichts nach. Ändert sich `overdue`, kommt ein `instance`-Ereignis.
 - **Nach einem Neustart** gilt bis zur ersten Abfrage der neueste Zeitpunkt, der bei den Objekten gespeichert ist.
+- **Es zählt die Uhr des Servers.** `hello` nennt seine Zeit, der Tab rechnet den Unterschied zur Uhr des Geräts heraus.
+  Wird die Uhr des Servers zurückgestellt, gilt alles Bekannte als eben erst gekommen und altert von da an weiter.
 - **Den Namen des Teils** kennt der Web-Teil des Plugins (`collectors`, siehe `docs/PLUGINS.md`), der Server nennt nur die ID.

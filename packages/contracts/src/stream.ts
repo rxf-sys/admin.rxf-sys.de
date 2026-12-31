@@ -24,7 +24,8 @@ export const STREAM_HEARTBEAT_MS = 25_000;
  * normal API, so role checks live in one place.
  */
 export const streamEventData = {
-  hello: z.object({ connectionId: z.string() }),
+  /** Brings the time of the server, because the clock of a device can be off. */
+  hello: z.object({ connectionId: z.string(), now: z.number() }),
   ping: z.object({}),
   entities: z.object({
     instanceId: z.string(),

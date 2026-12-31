@@ -84,7 +84,7 @@ const AGES = [
 const AGE_STEP_S = 5;
 
 /** How long ago something was, e.g. "vor 47 min": in the largest unit of which at least two have passed. */
-export function formatAge(ms: number, now = Date.now()): string {
+export function formatAge(ms: number, now: number): string {
   const age = now - ms;
   const size = AGES.find(({ length }) => age >= 2 * length);
   if (size) return t(size.text, { count: Math.floor(age / size.length) });
