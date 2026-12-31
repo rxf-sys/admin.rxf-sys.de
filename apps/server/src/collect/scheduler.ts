@@ -29,7 +29,7 @@ import { FULL_WRITE_EVERY_MS, LiveConnection, LOST_AFTER_MS } from './live.ts';
 export const BREAKER_THRESHOLD = 3;
 const BREAKER_FIRST_MS = 60_000;
 const BACKOFF_MAX_MS = 15 * 60_000;
-/** What has not delivered for this many of its intervals is overdue. */
+/** A part is overdue when it is this many of its intervals late. One failed run already makes it two of them late. */
 const OVERDUE_INTERVALS = 3;
 /** After the last viewer leaves, collectors stay on the active interval this long (ADR 0007). */
 export const WATCH_GRACE_MS = 60_000;
@@ -154,15 +154,29 @@ export function collectorsOf(plugin: ServerPlugin, config: unknown): AnyCollecto
 const sourcesOf = ({ collectors, stream }: Runtime): readonly Source[] =>
   stream ? [...collectors, stream] : collectors;
 
-/** None when nothing delivers: then the age of the whole says it. */
-function overdueOf(runtime: Runtime): readonly Source[] {
-  const sources = sourcesOf(runtime);
-  const overdue = sources.filter((source) => source.overdue);
-  return overdue.length < sources.length ? overdue : [];
-}
+const overdueOf = (runtime: Runtime): readonly Source[] => sourcesOf(runtime).filter(({ overdue }) => overdue);
 
 const latest = (times: readonly (number | null)[]): number | null =>
   times.reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null);
+
+const newestOf = (runtime: Runtime): number | null => latest(sourcesOf(runtime).map(({ collectedAt }) => collectedAt));
+
+/** One source that works does not hide another that keeps failing, nor an open circuit. */
+function healthOf(runtime: Runtime): InstanceHealth {
+  // A run that finishes after the halt must not hide its reason.
+  if (runtime.halted) return runtime.halted.problem;
+  if (runtime.openUntil !== null) return 'breaker-open';
+  return sourcesOf(runtime).some(({ last }) => last?.problem) ? 'failing' : 'ok';
+}
+
+/** When the clock is set back, times from before lie ahead of it, and what they belong to would never get old. */
+function dropFuture(runtime: Runtime, now: number): void {
+  runtime.startedAt = Math.min(runtime.startedAt, now);
+  runtime.watchedSince = Math.min(runtime.watchedSince, now);
+  for (const source of sourcesOf(runtime)) {
+    if (source.collectedAt !== null) source.collectedAt = Math.min(source.collectedAt, now);
+  }
+}
 
 /**
  * Runs the collectors of active instances (ADR 0003, 0007): jittered intervals, timeout, exponential backoff,
@@ -212,8 +226,9 @@ export class Scheduler {
   freshness(instanceId: string): Pick<InstanceResponse, 'collectedAt' | 'overdue'> {
     const runtime = this.#runtimes.get(instanceId);
     if (!runtime) return { collectedAt: latest([...this.#deps.entities.lastSeen(instanceId).values()]), overdue: [] };
+    dropFuture(runtime, this.#deps.now());
     return {
-      collectedAt: latest(sourcesOf(runtime).map(({ collectedAt }) => collectedAt)),
+      collectedAt: newestOf(runtime),
       overdue: overdueOf(runtime).map(({ def, collectedAt }) => ({ id: def.id, collectedAt })),
     };
   }
@@ -534,8 +549,7 @@ export class Scheduler {
         if (problem) return this.#halt(runtime, problem, error);
         state.last = { problem: error instanceof ExcessiveAccessError ? 'insecure' : 'failing', at: now() };
         log.warn(describeFailure(error), 'live connection failed');
-        this.#settleHealth(runtime);
-        this.#settleOverdue(runtime);
+        this.#settle(runtime);
         this.#deps.onCheck?.(row.id);
       },
       lost: () => {
@@ -553,29 +567,33 @@ export class Scheduler {
     connection.start();
   }
 
-  /** One source that works does not hide another that keeps failing, nor an open circuit. */
-  #settleHealth(runtime: Runtime): void {
-    if (runtime.openUntil !== null) return;
-    this.#setHealth(runtime, sourcesOf(runtime).some(({ last }) => last?.problem) ? 'failing' : 'ok');
-  }
-
   /**
-   * Looks for what has not delivered for long. It gets that long from the start of the instance as well, and from
-   * the arrival of a viewer, because only then does it run at the shorter interval.
+   * Looks for what stays away while other data comes. When nothing comes at all, the age of the whole says it. A
+   * source has time from the start of the instance as well, and from the arrival of a viewer, because only then
+   * does it run at the shorter interval.
    */
-  #settleOverdue(runtime: Runtime): void {
-    const now = this.#deps.now();
+  #markOverdue(runtime: Runtime): void {
+    dropFuture(runtime, this.#deps.now());
+    const newest = newestOf(runtime) ?? 0;
     const watched = this.#isWatched(runtime.row.id);
     for (const source of sourcesOf(runtime)) {
       const { activeMs, backgroundMs } = source.def.interval;
+      const late = (since: number, intervalMs: number) => newest - since > (1 + OVERDUE_INTERVALS) * intervalMs;
       const since = Math.max(source.collectedAt ?? 0, runtime.startedAt);
-      if (now - since > OVERDUE_INTERVALS * backgroundMs) source.overdue = true;
-      if (watched && now - Math.max(since, runtime.watchedSince) > OVERDUE_INTERVALS * activeMs) source.overdue = true;
+      if (late(since, backgroundMs)) source.overdue = true;
+      if (watched && late(Math.max(since, runtime.watchedSince), activeMs)) source.overdue = true;
     }
+  }
+
+  /** Works out how the instance is doing, and tells the browsers once if any of it is new. */
+  #settle(runtime: Runtime): void {
+    this.#markOverdue(runtime);
+    const health = healthOf(runtime);
     const overdue = overdueOf(runtime)
       .map(({ def }) => def.id)
       .join();
-    if (overdue === runtime.overdue) return;
+    if (health === runtime.health && overdue === runtime.overdue) return;
+    runtime.health = health;
     runtime.overdue = overdue;
     this.#publishInstance(runtime);
   }
@@ -588,8 +606,7 @@ export class Scheduler {
     source.collectedAt = at;
     source.overdue = false;
     bus.publish('collected', { instanceId: runtime.row.id, at });
-    this.#settleHealth(runtime);
-    this.#settleOverdue(runtime);
+    this.#settle(runtime);
     if (news) onCheck?.(runtime.row.id);
   }
 
@@ -605,21 +622,19 @@ export class Scheduler {
     const interval = this.#interval(runtime, state.def);
     runtime.failures += 1;
     state.last = { problem: error instanceof ExcessiveAccessError ? 'insecure' : 'failing', at: this.#deps.now() };
-    this.#settleOverdue(runtime);
+    let wait = Math.min(jitter(interval * 2 ** runtime.failures, this.#random), BACKOFF_MAX_MS);
+    if (runtime.failures >= BREAKER_THRESHOLD) {
+      wait = runtime.openUntil === null ? runtime.breakerMs : Math.min(runtime.breakerMs * 2, BACKOFF_MAX_MS);
+      runtime.breakerMs = wait;
+      runtime.openUntil = this.#deps.now() + wait;
+    }
+    this.#settle(runtime);
     this.#deps.onCheck?.(runtime.row.id);
     this.#deps.log.warn(
       { instanceId: runtime.row.id, collector: state.def.id, failures: runtime.failures, ...describeFailure(error) },
       'collector run failed',
     );
-    if (runtime.failures >= BREAKER_THRESHOLD) {
-      const wait = runtime.openUntil === null ? runtime.breakerMs : Math.min(runtime.breakerMs * 2, BACKOFF_MAX_MS);
-      runtime.breakerMs = wait;
-      runtime.openUntil = this.#deps.now() + wait;
-      this.#setHealth(runtime, 'breaker-open');
-      return wait;
-    }
-    this.#setHealth(runtime, 'failing');
-    return Math.min(jitter(interval * 2 ** runtime.failures, this.#random), BACKOFF_MAX_MS);
+    return wait;
   }
 
   /** Entities of collectors that no longer exist (a removed check interval, a plugin update) go away. */
@@ -646,15 +661,8 @@ export class Scheduler {
     runtime.halt.abort();
     runtime.stream?.connection.halt();
     this.#deps.log.warn({ instanceId: runtime.row.id, problem, ...describeFailure(error) }, 'collectors stopped');
-    this.#setHealth(runtime, problem);
+    this.#settle(runtime);
     this.#deps.onCheck?.(runtime.row.id);
-  }
-
-  #setHealth(runtime: Runtime, health: InstanceHealth): void {
-    // A run that finishes after the halt must not hide its reason.
-    if (runtime.health === health || (runtime.halted && health !== runtime.halted.problem)) return;
-    runtime.health = health;
-    this.#publishInstance(runtime);
   }
 
   #publishInstance(runtime: Runtime): void {

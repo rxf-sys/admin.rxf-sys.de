@@ -33,10 +33,21 @@ let calls: number;
 let concurrent: number;
 let maxSeen: number;
 
-function plugin(maxConcurrent?: number, timeoutMs = 5_000) {
-  const collector = (id: string) => ({
+interface SetupOptions {
+  /** Brings a second collector with it. */
+  maxConcurrent?: number;
+  timeoutMs?: number;
+  enabled?: boolean;
+  /** How often the second collector runs; without it as often as the first. */
+  second?: { activeMs: number; backgroundMs: number };
+  random?: () => number;
+}
+
+function plugin({ maxConcurrent, timeoutMs = 5_000, second }: SetupOptions) {
+  const often = { activeMs: 10_000, backgroundMs: 60_000 };
+  const collector = (id: string, interval = often) => ({
     id,
-    interval: { activeMs: 10_000, backgroundMs: 60_000 },
+    interval,
     timeoutMs,
     async run(ctx: PluginContext<{ label: string }>) {
       calls += 1;
@@ -55,7 +66,7 @@ function plugin(maxConcurrent?: number, timeoutMs = 5_000) {
     targets: () => [],
     requests: { collect: [] },
     test: async () => ({ ok: true, capabilities: [] }),
-    collectors: maxConcurrent ? [collector('a'), collector('b')] : [collector('a')],
+    collectors: maxConcurrent ? [collector('a'), collector('b', second)] : [collector('a')],
     ...(maxConcurrent ? { maxConcurrent } : {}),
   });
 }
@@ -86,8 +97,8 @@ let events: BusEvent[];
 /** Instances for which the scheduler said that `check()` has news. */
 let checked: string[];
 
-function setup(options: { maxConcurrent?: number; timeoutMs?: number; enabled?: boolean } = {}) {
-  const fake = plugin(options.maxConcurrent, options.timeoutMs);
+function setup(options: SetupOptions = {}) {
+  const fake = plugin(options);
   const host = new PluginHost([{ manifest, load: async () => ({ default: fake as never }) }]);
   const bus = new EventBus();
   bus.subscribe((event) => events.push(event));
@@ -99,7 +110,7 @@ function setup(options: { maxConcurrent?: number; timeoutMs?: number; enabled?: 
     log: silent,
     now: Date.now,
     enabled: options.enabled ?? true,
-    random: () => 0.5,
+    random: options.random ?? (() => 0.5),
     onCheck: (id) => checked.push(id),
   });
   const row = instances.setStatus(
@@ -471,7 +482,7 @@ describe('Scheduler and how old the data is', () => {
     let release = () => {};
     answers.set('b', (ctx) => new Promise((resolve) => (release = () => resolve(of('b')(ctx)))));
     events = [];
-    await wait(3 * MINUTE);
+    await wait(4 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([]);
     expect(sent('instance')).toEqual([]);
     await wait(MINUTE);
@@ -486,16 +497,91 @@ describe('Scheduler and how old the data is', () => {
     await scheduler.stopAll();
   });
 
-  it('names a part that has never delivered, and none when that goes for all of them', async () => {
+  it('names a part that has never delivered', async () => {
     answers.set('b', fail);
     const { scheduler, row } = setup({ maxConcurrent: 2 });
     await scheduler.start(row);
-    await wait(5 * MINUTE);
+    await wait(6 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'b', collectedAt: null }]);
-    answers.set('a', fail);
-    await wait(30 * MINUTE);
+    await scheduler.stopAll();
+  });
+
+  it('blames no part while nothing comes at all, however often each of them is asked for', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2, second: { activeMs: MINUTE, backgroundMs: 15 * MINUTE } });
+    scheduler.watch('conn-1', [row.id]);
+    await scheduler.start(row);
+    await wait(0);
     // The age of the whole says it.
+    const at = Date.now();
+    answers.set('a', fail).set('b', fail);
+    for (let minute = 0; minute < 90; minute += 1) {
+      await wait(MINUTE);
+      expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+    }
+    // One of them is back, but not yet the other, whose values are still as old as before.
+    answers.set('b', of('b'));
+    for (let minute = 0; minute < 30 && scheduler.freshness(row.id).collectedAt === at; minute += 1) await wait(MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'a', collectedAt: at }]);
+    await scheduler.stopAll();
+  });
+
+  it('forgives one failed run, however late the next one comes', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2, random: () => 1 });
+    scheduler.watch('conn-1', [row.id]);
+    await scheduler.start(row);
+    await wait(0);
+    let runs = 0;
+    answers.set('b', (ctx) => (++runs === 1 ? fail(ctx) : of('b')(ctx)));
+    for (let second = 0; second < 60; second += 1) {
+      await wait(1_000);
+      expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    }
+    expect(runs).toBeGreaterThan(1);
+    await scheduler.stopAll();
+  });
+
+  it('tells the browsers once when a part is back, not once for its state and once for its age', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    await wait(0);
+    answers.set('b', fail);
+    await wait(10 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toHaveLength(1);
+    answers.set('b', of('b'));
+    events = [];
+    await wait(15 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    expect(healthEvents()).toEqual(['ok']);
+    await scheduler.stopAll();
+  });
+
+  it('counts from then on when the clock is set back, instead of waiting for it to catch up', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2, second: { activeMs: MINUTE, backgroundMs: 5 * MINUTE } });
+    await scheduler.start(row);
+    await wait(0);
+    vi.setSystemTime(Date.now() - 60 * MINUTE);
+    const at = Date.now();
+    await wait(4 * MINUTE);
+    // The second one has not run again yet. What it brought is neither new nor the other one's fault.
+    expect(sent('collected')).toHaveLength(6);
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+
+    answers.set('a', hang);
+    await wait(30 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'a', collectedAt: at + 4 * MINUTE }]);
+    await scheduler.stopAll();
+  });
+
+  it('shows no age from the future after the clock was set back', async () => {
+    const { scheduler, row } = setup();
+    await scheduler.start(row);
+    await wait(0);
+    vi.setSystemTime(Date.now() - 60 * MINUTE);
+    const at = Date.now();
+    expect(scheduler.freshness(row.id).collectedAt).toBe(at);
+    answers.set('a', fail);
+    await wait(10 * MINUTE);
+    expect(scheduler.freshness(row.id).collectedAt).toBe(at);
     await scheduler.stopAll();
   });
 
@@ -525,7 +611,7 @@ describe('Scheduler and how old the data is', () => {
     const at = Date.now();
     answers.set('b', hang);
     scheduler.watch('conn-1', [row.id]);
-    await wait(30_000);
+    await wait(40_000);
     expect(scheduler.freshness(row.id).overdue).toEqual([]);
     await wait(10_000);
     const overdue = [{ id: 'b', collectedAt: at }];

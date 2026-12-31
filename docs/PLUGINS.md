@@ -232,8 +232,8 @@ Ein Plugin der Kategorie `channel` hat statt Collectors `channel.send(ctx, { tit
 - **Geräte hinter einer Zentrale:** Kann die Zentrale selbst nicht sagen, wie es einem Gerät geht, `warn` mit dem Grund
   `UNAVAILABLE` oder `ENTITY_NOT_FOUND` melden. Regeln für Warnungen sehen das, ein laufender Alarm bleibt bestehen.
 - **Ungültige Schnappschüsse** schreibt der Kern nicht. Er zählt sie als Fehler.
-- **Ausbleiben:** Liefert einer von mehreren Collectors drei Takte lang nichts, steht er mit dem Alter seiner Werte auf
-  der Karte. Wie er dort heißt, sagt der Web-Teil (`collectors`).
+- **Ausbleiben:** Ist einer von mehreren Collectors drei Takte über die Zeit, während andere liefern, steht er mit dem
+  Alter seiner Werte auf der Karte. Wie er dort heißt, sagt der Web-Teil (`collectors`).
 - **Fehler von Geräten** gehören als Status in die Entität (`crit` + Code). Werfen sollte ein Collector nur,
   wenn er gar nichts liefern kann.
 - **Ins Log** gehören keine Antworten von Geräten und keine Secrets. Der Kern protokolliert bei Fehlern nur

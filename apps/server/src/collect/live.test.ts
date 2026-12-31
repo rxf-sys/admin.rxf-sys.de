@@ -344,8 +344,8 @@ describe('live connection: dead or broken', () => {
     await connected();
     const at = Date.now();
     line().options.onClose(new StreamError('STREAM_CLOSED', 'gone'));
-    // The query has delivered twice by then.
-    await wait(2.5 * MINUTE);
+    // The query has delivered three times by then.
+    await wait(3.5 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([]);
     await wait(2.5 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'live', collectedAt: at }]);
@@ -366,14 +366,17 @@ describe('live connection: dead or broken', () => {
     await scheduler.stopAll();
   });
 
-  it('notices that the connection is overdue without waiting for the next query', async () => {
+  it('calls the connection overdue only once something else has come without it', async () => {
     poll = async () => ({ entities: [], metrics: [] });
-    pollEvery = HOUR;
+    pollEvery = 20 * MINUTE;
     await start();
     await connected();
     const at = Date.now();
     line().options.onClose(new StreamError('STREAM_CLOSED', 'gone'));
-    await wait(10 * MINUTE);
+    await wait(18 * MINUTE);
+    expect(scheduler.health(row.id)).toBe('failing');
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+    await wait(4 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'live', collectedAt: at }]);
     await scheduler.stopAll();
   });
