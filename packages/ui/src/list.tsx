@@ -7,8 +7,9 @@ export const linkClass = styles.link ?? '';
 /** For a link as the `title` of a row. */
 export const titleLink = `${linkClass} ${styles.title}`;
 
-export function List({ children }: { children: ReactNode }) {
-  return <ul className={styles.list}>{children}</ul>;
+/** With `columns`, short rows sit next to each other where there is room. */
+export function List({ columns, children }: { columns?: boolean; children: ReactNode }) {
+  return <ul className={`${styles.list} ${columns ? styles.columns : ''}`}>{children}</ul>;
 }
 
 /** A line of facts in small print. */
@@ -51,12 +52,14 @@ function Lines({ title, sub }: Pick<RowProps, 'title' | 'sub'>) {
 
 /**
  * One object: its state, its name and what else there is to say. The children are further cells: `Meters`, a
- * `Value`, or `Actions`, which take a line of their own.
+ * `Value`, or `Actions`, which take a line of their own. With a status but no state in words the row is short, on
+ * a phone, too: only the dot shows, and the value has to say what it means.
  */
 export function Row({ status, state, title, sub, children }: RowProps) {
+  const shape = state ? '' : status ? styles.short : styles.plain;
   return (
-    <li className={`${styles.row} ${state ? '' : styles.plain}`}>
-      {state ? <Status status={status}>{state}</Status> : null}
+    <li className={`${styles.row} ${shape}`}>
+      {state || status ? <Status status={status}>{state}</Status> : null}
       <span className={styles.text}>
         <Lines title={title} sub={sub} />
       </span>

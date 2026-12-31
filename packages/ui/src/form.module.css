@@ -17,7 +17,18 @@
   min-width: 0;
 }
 
+.fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .label {
+  padding: 0;
   color: var(--ink);
   font-weight: var(--fw-bold);
   font-size: var(--fs-3);
@@ -68,6 +79,15 @@
   gap: var(--sp-3);
   color: var(--ink);
   cursor: pointer;
+}
+
+.checkbox:has(:disabled) {
+  cursor: not-allowed;
+}
+
+.checkboxText {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .checkbox input {

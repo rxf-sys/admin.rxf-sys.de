@@ -1,4 +1,5 @@
 import { type ActionSummary, type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Actions, Button, List, Note, Row, Stack } from '@rxf/ui';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import styles from '../cf.module.css';
@@ -54,46 +55,15 @@ function Purge({
       ? t('action.failed', { code: '' })
       : '';
   return (
-    <span className={styles.actions}>
-      <button
-        type="button"
-        className={styles.actionButton}
+    <Actions result={run.isPending ? t('action.running') : outcome}>
+      <Button
         disabled={run.isPending}
         aria-label={t('action.for', { action: action.label[locale], name: zone.name })}
         onClick={() => run.mutate()}
       >
         {action.label[locale]}
-      </button>
-      <span className={styles.actionResult} role="status">
-        {run.isPending ? t('action.running') : outcome}
-      </span>
-    </span>
-  );
-}
-
-function Row({
-  entity,
-  state,
-  sub,
-  children,
-}: {
-  entity: EntityResponse;
-  state: string;
-  sub: string | null;
-  children?: React.ReactNode;
-}) {
-  return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={entity.status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {state}
-      </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{entity.name}</span>
-        {sub ? <span className={styles.sub}>{sub}</span> : null}
-      </span>
-      {children}
-    </li>
+      </Button>
+    </Actions>
   );
 }
 
@@ -112,55 +82,57 @@ export default function EdgeWidget({ instanceId, data, actions, locale }: Widget
     queryKey: queryKeys.availableActions(instanceId),
     queryFn: () => actions.available(instanceId),
   });
-  if (services.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (services.isError) return <p className={styles.error}>{t('widget.error')}</p>;
-  if (services.data.length === 0) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (services.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (services.isError) return <Note tone="crit">{t('widget.error')}</Note>;
+  if (services.data.length === 0) return <Note>{t('widget.empty')}</Note>;
   const tunnels = services.data.filter((e) => e.attrs.kind === 'tunnel');
   const zones = services.data.filter((e) => e.attrs.kind === 'zone');
   const purge = available.data?.find((a) => a.id === 'zone.purge-everything');
   const certFor = (zone: EntityResponse) =>
     certs.data?.find((c) => c.externalId === `cert/${zone.externalId.slice(5)}`);
   return (
-    <div className={styles.widget}>
+    <Stack>
       {tunnels.length > 0 ? (
         <>
-          <h4 className={styles.summary}>{t('tunnels.title')}</h4>
-          <ul className={styles.list}>
+          <h4 className={styles.heading}>{t('tunnels.title')}</h4>
+          <List>
             {tunnels.map((tunnel) => (
               <Row
                 key={tunnel.id}
-                entity={tunnel}
+                status={tunnel.status}
                 state={tunnelState(tunnel, t)}
+                title={tunnel.name}
                 sub={t('tunnel.detail', {
                   connectors: Number(tunnel.attrs.connectors ?? 0),
                   connections: Number(tunnel.attrs.connections ?? 0),
                 })}
               />
             ))}
-          </ul>
+          </List>
         </>
       ) : null}
       {zones.length > 0 ? (
         <>
-          <h4 className={styles.summary}>{t('zones.title')}</h4>
-          <ul className={styles.list}>
+          <h4 className={styles.heading}>{t('zones.title')}</h4>
+          <List>
             {zones.map((zone) => {
               const cert = certFor(zone);
               const worst = cert && (cert.status === 'crit' || cert.status === 'warn') ? cert : zone;
               return (
                 <Row
                   key={zone.id}
-                  entity={worst}
+                  status={worst.status}
                   state={zone.attrs.state === 'active' ? t('zone.active') : t('zone.inactive')}
+                  title={worst.name}
                   sub={[trafficText(zone, t), certText(cert, t)].filter(Boolean).join(' · ')}
                 >
                   {purge ? <Purge zone={zone} action={purge} actions={actions} locale={locale} /> : null}
                 </Row>
               );
             })}
-          </ul>
+          </List>
         </>
       ) : null}
-    </div>
+    </Stack>
   );
 }

@@ -1,8 +1,8 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { Button, Head, List, Note, Row, Section, SelectField } from '@rxf/ui';
 import type { Locale, PageProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
-import styles from '../fritz.module.css';
+import { useState } from 'react';
 import { failureText, formatBoxTime, translator } from '../i18n.ts';
 
 const FILTERS = {
@@ -34,53 +34,37 @@ function CallRow({ call, locale }: { call: Call; locale: Locale }) {
     device,
   ];
   return (
-    <li className={styles.row}>
-      <span className={styles.status}>{t(`type.${type}`)}</span>
-      <span className={styles.name}>
-        <span className={styles.title}>
-          {name ?? number ?? t(type === 'other' ? 'calls.unknown' : 'calls.withheld')}
-        </span>
-        <span className={styles.sub}>{sub.filter(Boolean).join(' · ')}</span>
-      </span>
-    </li>
+    <Row
+      state={t(`type.${type}`)}
+      title={name ?? number ?? t(type === 'other' ? 'calls.unknown' : 'calls.withheld')}
+      sub={sub.filter(Boolean).join(' · ')}
+    />
   );
 }
 
 function CallList({ calls, locale }: { calls: readonly Call[]; locale: Locale }) {
   const t = translator(locale);
-  const id = useId();
   const [filter, setFilter] = useState<Filter>('all');
-  if (calls.length === 0) return <p className={styles.help}>{t('calls.empty')}</p>;
+  if (calls.length === 0) return <Note>{t('calls.empty')}</Note>;
   const types: readonly CallType[] | null = FILTERS[filter];
   const shown = types ? calls.filter((call) => types.includes(call.type)) : calls;
   return (
     <>
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={id}>
-          {t('calls.filter')}
-        </label>
-        <select
-          id={id}
-          className={styles.input}
-          value={filter}
-          onChange={(event) => setFilter(event.target.value as Filter)}
-        >
-          {(Object.keys(FILTERS) as Filter[]).map((name) => (
-            <option key={name} value={name}>
-              {t(`filter.${name}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <p className={styles.help} role="status">
+      <SelectField
+        label={t('calls.filter')}
+        value={filter}
+        options={(Object.keys(FILTERS) as Filter[]).map((name) => [name, t(`filter.${name}`)])}
+        onChange={setFilter}
+      />
+      <Note role="status">
         {shown.length === 0 ? t('calls.noMatch') : t('calls.shown', { shown: shown.length, total: calls.length })}
-      </p>
-      <ul className={styles.list}>
+      </Note>
+      <List>
         {shown.map((call, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: calls have no id here, and the rows hold no state
           <CallRow key={index} call={call} locale={locale} />
         ))}
-      </ul>
+      </List>
     </>
   );
 }
@@ -100,26 +84,21 @@ function Calls({ box, data, locale }: { box: EntityResponse } & Pick<PageProps, 
     refetchOnReconnect: false,
   });
   if (calls.isError && (calls.error as { code?: unknown }).code === 'FORBIDDEN') {
-    return <p className={styles.help}>{t('page.operatorsOnly')}</p>;
+    return <Note>{t('page.operatorsOnly')}</Note>;
   }
   return (
-    <section className={styles.section}>
-      <div className={styles.head}>
-        <p className={styles.help}>{t('calls.help')}</p>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={calls.isFetching}
-          onClick={() => void calls.refetch()}
-        >
+    <Section>
+      <Head>
+        <Note>{t('calls.help')}</Note>
+        <Button disabled={calls.isFetching} onClick={() => void calls.refetch()}>
           {t('calls.reload')}
-        </button>
-      </div>
-      <p className={`${calls.isError ? styles.error : styles.help} ${styles.message}`} role="status">
+        </Button>
+      </Head>
+      <Note role="status" tone={calls.isError ? 'crit' : undefined}>
         {calls.isFetching ? t('widget.loading') : calls.isError ? failureText(calls.error, locale) : ''}
-      </p>
+      </Note>
       {calls.data ? <CallList calls={calls.data.calls} locale={locale} /> : null}
-    </section>
+    </Section>
   );
 }
 
@@ -130,9 +109,9 @@ export default function CallsPage({ instanceId, data, locale }: PageProps) {
     queryKey: queryKeys.entities(instanceId, 'Host'),
     queryFn: () => data.entities(instanceId, 'Host'),
   });
-  if (hosts.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (hosts.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (hosts.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (hosts.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const [box] = hosts.data;
-  if (!box) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (!box) return <Note>{t('widget.empty')}</Note>;
   return <Calls key={box.id} box={box} data={data} locale={locale} />;
 }

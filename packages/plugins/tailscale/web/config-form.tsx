@@ -1,7 +1,7 @@
+import { Form, Steps, TextArea, TextField } from '@rxf/ui';
 import type { ConfigFormProps, PluginConfig } from '@rxf/web-sdk';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { translator } from './i18n.ts';
-import styles from './ts.module.css';
 
 interface FormState {
   clientId: string;
@@ -53,7 +53,6 @@ function validate(state: FormState, isNew: boolean, t: ReturnType<typeof transla
 
 export default function TailscaleConfigForm({ value, onChange, locale }: ConfigFormProps) {
   const t = translator(locale);
-  const id = useId();
   const [state, setState] = useState(() => fromConfig(value));
   const [touched, setTouched] = useState(false);
   const errors = validate(state, value === null, t);
@@ -63,59 +62,35 @@ export default function TailscaleConfigForm({ value, onChange, locale }: ConfigF
     onChange(toConfig(state), valid);
   }, [state, valid, onChange]);
 
-  const field = (key: keyof FormState, label: string, hint?: string) => {
-    const error = touched ? errors[key] : undefined;
-    const fieldId = `${id}-${key}`;
-    const shared = {
-      id: fieldId,
-      value: state[key],
-      spellCheck: false,
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': hint || error ? `${fieldId}-note` : undefined,
-      onChange: (event: { target: { value: string } }) => {
-        const next = event.target.value;
-        setTouched(true);
-        setState((s) => ({ ...s, [key]: next }));
-      },
-    };
-    return (
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={fieldId}>
-          {label}
-        </label>
-        {key === 'watched' ? (
-          <textarea className={`${styles.input} ${styles.textarea}`} {...shared} />
-        ) : (
-          <input
-            className={styles.input}
-            type={key === 'clientSecret' ? 'password' : 'text'}
-            autoComplete="off"
-            {...shared}
-          />
-        )}
-        {hint || error ? (
-          <span id={`${fieldId}-note`} className={error ? styles.error : styles.help}>
-            {error ?? hint}
-          </span>
-        ) : null}
-      </div>
-    );
-  };
+  const field = (key: keyof FormState) => ({
+    label: t(`form.${key}`),
+    value: state[key],
+    error: touched ? errors[key] : undefined,
+    onChange: (text: string) => {
+      setTouched(true);
+      setState((s) => ({ ...s, [key]: text }));
+    },
+  });
 
   return (
-    <div className={styles.form}>
+    <Form>
       <details>
         <summary>{t('form.guide')}</summary>
-        <ol className={styles.steps}>
+        <Steps>
           <li>{t('form.step1')}</li>
           <li>{t('form.step2')}</li>
           <li>{t('form.step3')}</li>
           <li>{t('form.step4')}</li>
-        </ol>
+        </Steps>
       </details>
-      {field('clientId', t('form.clientId'))}
-      {field('clientSecret', t('form.clientSecret'), value === null ? undefined : t('form.keep'))}
-      {field('watched', t('form.watched'), t('form.watchedHelp'))}
-    </div>
+      <TextField {...field('clientId')} spellCheck={false} autoComplete="off" />
+      <TextField
+        {...field('clientSecret')}
+        hint={value === null ? undefined : t('form.keep')}
+        type="password"
+        autoComplete="off"
+      />
+      <TextArea {...field('watched')} hint={t('form.watchedHelp')} />
+    </Form>
   );
 }

@@ -174,9 +174,8 @@ describe('UptimeConfigForm check types', () => {
     ]);
 
     fireEvent.change(screen.getByLabelText('Art'), { target: { value: 'dns' } });
-    fireEvent.change(screen.getByLabelText('Name', { selector: '[id$="-query"]' }), {
-      target: { value: 'rxf-sys.de' },
-    });
+    // The second one is the name to look up.
+    fireEvent.change(screen.getAllByLabelText('Name')[1] as HTMLElement, { target: { value: 'rxf-sys.de' } });
     fireEvent.change(screen.getByLabelText('Eintrag'), { target: { value: 'AAAA' } });
     fireEvent.change(screen.getByLabelText('DNS-Server'), { target: { value: 'dns.google' } });
     expect(screen.getByText('Der DNS-Server muss eine IP-Adresse sein.')).toBeTruthy();

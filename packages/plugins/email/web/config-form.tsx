@@ -1,7 +1,7 @@
+import { FieldGrid, Form, Note, SelectField, TextField } from '@rxf/ui';
 import type { ConfigFormProps, PluginConfig } from '@rxf/web-sdk';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as z from 'zod/mini';
-import styles from './email.module.css';
 import { translator } from './i18n.ts';
 
 interface FormState {
@@ -68,7 +68,6 @@ function validate(state: FormState, hadLogin: boolean, t: ReturnType<typeof tran
 
 export default function EmailConfigForm({ value, onChange, locale }: ConfigFormProps) {
   const t = translator(locale);
-  const id = useId();
   const [state, setState] = useState(() => fromConfig(value));
   const [touched, setTouched] = useState<ReadonlySet<keyof FormState>>(new Set());
   const hadLogin = typeof value?.username === 'string';
@@ -81,64 +80,42 @@ export default function EmailConfigForm({ value, onChange, locale }: ConfigFormP
 
   const field = (
     key: Exclude<keyof FormState, 'security'>,
-    { hint, ...input }: { hint?: string; type?: string; inputMode?: 'numeric' } = {},
-  ) => {
-    const error = touched.has(key) ? errors[key] : undefined;
-    const fieldId = `${id}-${key}`;
-    return (
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor={fieldId}>
-          {t(`form.${key}`)}
-        </label>
-        <input
-          {...input}
-          id={fieldId}
-          className={styles.input}
-          autoComplete={key === 'password' ? 'new-password' : 'off'}
-          value={state[key]}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={hint || error ? `${fieldId}-note` : undefined}
-          onChange={(event) => setState((s) => ({ ...s, [key]: event.target.value }))}
-          onBlur={() => setTouched((s) => new Set([...s, key]))}
-        />
-        {hint || error ? (
-          <span id={`${fieldId}-note`} className={error ? styles.error : styles.help}>
-            {error ?? hint}
-          </span>
-        ) : null}
-      </div>
-    );
-  };
+    extra: { hint?: string; type?: string; inputMode?: 'numeric' } = {},
+  ) => (
+    <TextField
+      {...extra}
+      label={t(`form.${key}`)}
+      value={state[key]}
+      error={touched.has(key) ? errors[key] : undefined}
+      autoComplete={key === 'password' ? 'new-password' : 'off'}
+      onChange={(text) => setState((s) => ({ ...s, [key]: text }))}
+      onBlur={() => setTouched((s) => new Set([...s, key]))}
+    />
+  );
 
   return (
-    <div className={styles.form}>
+    <Form>
       {field('host')}
-      <div className={styles.grid}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`${id}-security`}>
-            {t('form.security')}
-          </label>
-          <select
-            id={`${id}-security`}
-            className={styles.input}
-            value={state.security}
-            onChange={(event) => {
-              const security = event.target.value === 'tls' ? 'tls' : 'starttls';
-              // A port someone chose on purpose stays.
-              setState((s) => ({ ...s, security, port: s.port === PORTS[s.security] ? PORTS[security] : s.port }));
-            }}
-          >
-            <option value="starttls">{t('form.security.starttls')}</option>
-            <option value="tls">{t('form.security.tls')}</option>
-          </select>
-        </div>
+      <FieldGrid>
+        <SelectField
+          label={t('form.security')}
+          value={state.security}
+          options={[
+            ['starttls', t('form.security.starttls')],
+            ['tls', t('form.security.tls')],
+          ]}
+          // A port someone chose on purpose stays.
+          onChange={(security) =>
+            setState((s) => ({ ...s, security, port: s.port === PORTS[s.security] ? PORTS[security] : s.port }))
+          }
+        />
         {field('port', { inputMode: 'numeric' })}
-      </div>
+      </FieldGrid>
       {field('username', { hint: t('form.usernameHelp') })}
       {field('password', { type: 'password', hint: t(hadLogin ? 'form.keep' : 'form.passwordHelp') })}
       {field('from', { type: 'email' })}
       {field('to', { hint: t('form.toHelp') })}
-      <p className={styles.help}>{t('form.test')}</p>
-    </div>
+      <Note>{t('form.test')}</Note>
+    </Form>
   );
 }

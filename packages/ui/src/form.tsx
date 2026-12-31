@@ -10,6 +10,16 @@ export function FieldGrid({ children }: { children: ReactNode }) {
   return <div className={styles.grid}>{children}</div>;
 }
 
+/** Fields that belong together, under one name. */
+export function FieldSet({ legend, children }: { legend: string; children: ReactNode }) {
+  return (
+    <fieldset className={styles.fieldset}>
+      <legend className={styles.label}>{legend}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
 /** What to do elsewhere before the form can be filled in. */
 export function Steps({ children }: { children: ReactNode }) {
   return <ol className={styles.steps}>{children}</ol>;
@@ -136,11 +146,13 @@ export function Checkbox({
   label,
   hint,
   checked,
+  disabled,
   onChange,
 }: {
   label: string;
-  hint?: string;
+  hint?: string | undefined;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
@@ -149,11 +161,12 @@ export function Checkbox({
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         aria-labelledby={`${id}-label`}
         aria-describedby={hint ? `${id}-hint` : undefined}
         onChange={(event) => onChange(event.target.checked)}
       />
-      <span>
+      <span className={styles.checkboxText}>
         <span id={`${id}-label`}>{label}</span>
         {hint ? (
           <span id={`${id}-hint`} className={styles.hint}>

@@ -3,7 +3,7 @@
  * here once. They carry no texts; whoever uses them passes on what is already translated.
  */
 export { Actions, Button } from './action.tsx';
-export { Checkbox, FieldGrid, Form, SelectField, Steps, TextArea, TextField } from './form.tsx';
+export { Checkbox, FieldGrid, FieldSet, Form, SelectField, Steps, TextArea, TextField } from './form.tsx';
 export { Detail, Entry, List, linkClass, Row, titleLink, Value } from './list.tsx';
 export { Meter, Meters } from './meter.tsx';
 export { Head, Note, PageTitle, Section, Stack } from './section.tsx';

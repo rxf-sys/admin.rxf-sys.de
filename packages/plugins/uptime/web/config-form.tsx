@@ -1,5 +1,6 @@
+import { Button, Checkbox, FieldSet, Form, Note, SelectField, TextField } from '@rxf/ui';
 import type { ConfigFormProps, PluginConfig } from '@rxf/web-sdk';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { looksLikeHost, looksLikeIp } from '../shared/hosts.ts';
 import { EXPECTED_STATUS_PATTERN } from '../shared/status.ts';
 import { translator } from './i18n.ts';
@@ -143,7 +144,6 @@ function validate(state: FormState, t: ReturnType<typeof translator>): { rows: R
 
 export default function UptimeConfigForm({ value, onChange, locale }: ConfigFormProps) {
   const t = translator(locale);
-  const id = useId();
   const [state, setState] = useState(() => fromConfig(value));
   const [touched, setTouched] = useState(false);
   const errors = validate(state, t);
@@ -168,20 +168,17 @@ export default function UptimeConfigForm({ value, onChange, locale }: ConfigForm
   const error = (index: number, field: keyof RowErrors) => (touched ? errors.rows[index]?.[field] : undefined);
 
   return (
-    <div className={styles.form}>
-      <fieldset className={styles.fieldset}>
-        <legend className={styles.legend}>{t('form.checks')}</legend>
-        <p className={styles.help}>{t('form.checksHelp')}</p>
+    <Form>
+      <FieldSet legend={t('form.checks')}>
+        <Note>{t('form.checksHelp')}</Note>
         {state.checks.map((row, index) => {
           const n = index + 1;
-          const base = `${id}-${index}`;
           const text = (
             key: ValueKey,
             label: string,
             extra: { hint?: string; placeholder?: string; type?: string } = {},
           ) => (
             <TextField
-              id={`${base}-${key}`}
               label={label}
               value={row.values[key]}
               error={error(index, key)}
@@ -194,24 +191,21 @@ export default function UptimeConfigForm({ value, onChange, locale }: ConfigForm
             <fieldset key={index} className={styles.check}>
               <legend className={styles.checkLegend}>{t('form.check', { n })}</legend>
               <TextField
-                id={`${base}-name`}
                 label={t('form.name')}
                 value={row.name}
                 error={error(index, 'name')}
                 onChange={(name) => update(index, { name })}
               />
               <SelectField
-                id={`${base}-type`}
                 label={t('form.type')}
                 value={row.type}
                 options={CHECK_TYPES.map((type) => [type, t(`type.${type}`)])}
-                onChange={(type) => update(index, { type: type as CheckType })}
+                onChange={(type) => update(index, { type })}
               />
               {row.type === 'http' ? (
                 <>
                   {text('url', t('form.url'), { type: 'url', placeholder: 'https://' })}
                   <SelectField
-                    id={`${base}-method`}
                     label={t('form.method')}
                     value={row.values.method === 'HEAD' ? 'HEAD' : 'GET'}
                     options={[
@@ -243,8 +237,7 @@ export default function UptimeConfigForm({ value, onChange, locale }: ConfigForm
               {row.type === 'dns' ? (
                 <>
                   {text('query', t('form.query'), { placeholder: 'rxf-sys.de' })}
-                  <SelectField
-                    id={`${base}-recordType`}
+                  <SelectField<string>
                     label={t('form.recordType')}
                     value={row.values.recordType || 'A'}
                     options={RECORD_TYPES.map((type) => [type, type])}
@@ -270,102 +263,20 @@ export default function UptimeConfigForm({ value, onChange, locale }: ConfigForm
             </fieldset>
           );
         })}
-        <button
-          type="button"
-          className={styles.add}
-          onClick={() => setState((s) => ({ ...s, checks: [...s.checks, emptyRow()] }))}
-        >
-          {t('form.add')}
-        </button>
-      </fieldset>
+        <Button onClick={() => setState((s) => ({ ...s, checks: [...s.checks, emptyRow()] }))}>{t('form.add')}</Button>
+      </FieldSet>
       <TextField
-        id={`${id}-slow`}
         label={t('form.slow')}
         type="number"
         value={String(state.slowThresholdMs)}
         onChange={(raw) => setState((s) => ({ ...s, slowThresholdMs: Math.max(50, Math.round(Number(raw) || 0)) }))}
       />
-      <label className={styles.checkbox}>
-        <input
-          type="checkbox"
-          checked={state.allowBlockedTargets}
-          onChange={(event) => setState((s) => ({ ...s, allowBlockedTargets: event.target.checked }))}
-        />
-        <span>
-          {t('form.allowBlocked')}
-          <span className={styles.help}>{t('form.allowBlockedHelp')}</span>
-        </span>
-      </label>
-    </div>
-  );
-}
-
-function SelectField(props: {
-  id: string;
-  label: string;
-  value: string;
-  options: readonly (readonly [value: string, label: string])[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={props.id}>
-        {props.label}
-      </label>
-      <select
-        id={props.id}
-        className={styles.input}
-        value={props.value}
-        onChange={(event) => props.onChange(event.target.value)}
-      >
-        {props.options.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function TextField(props: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string | undefined;
-  hint?: string;
-  type?: string;
-  placeholder?: string;
-}) {
-  const described = [props.hint ? `${props.id}-hint` : '', props.error ? `${props.id}-error` : '']
-    .filter(Boolean)
-    .join(' ');
-  return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={props.id}>
-        {props.label}
-      </label>
-      <input
-        id={props.id}
-        className={styles.input}
-        type={props.type ?? 'text'}
-        value={props.value}
-        placeholder={props.placeholder}
-        aria-invalid={props.error ? true : undefined}
-        aria-describedby={described || undefined}
-        onChange={(event) => props.onChange(event.target.value)}
+      <Checkbox
+        label={t('form.allowBlocked')}
+        hint={t('form.allowBlockedHelp')}
+        checked={state.allowBlockedTargets}
+        onChange={(allowBlockedTargets) => setState((s) => ({ ...s, allowBlockedTargets }))}
       />
-      {props.hint ? (
-        <span id={`${props.id}-hint`} className={styles.help}>
-          {props.hint}
-        </span>
-      ) : null}
-      {props.error ? (
-        <span id={`${props.id}-error`} className={styles.error}>
-          {props.error}
-        </span>
-      ) : null}
-    </div>
+    </Form>
   );
 }

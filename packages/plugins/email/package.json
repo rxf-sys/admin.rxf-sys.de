@@ -18,6 +18,7 @@
   "dependencies": {
     "@rxf/i18n": "workspace:*",
     "@rxf/sdk": "workspace:*",
+    "@rxf/ui": "workspace:*",
     "@rxf/web-sdk": "workspace:*",
     "nodemailer": "10.6.8",
     "react": "19.3.1",

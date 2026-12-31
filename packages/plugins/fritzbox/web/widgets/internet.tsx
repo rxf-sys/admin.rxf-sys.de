@@ -1,7 +1,7 @@
 import { type EntityResponse, queryKeys } from '@rxf/contracts';
+import { List, Note, Row } from '@rxf/ui';
 import type { Locale, WidgetProps } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
-import styles from '../fritz.module.css';
 import { formatNumber, formatTime, translator } from '../i18n.ts';
 
 type T = ReturnType<typeof translator>;
@@ -24,25 +24,6 @@ function startedAt(entity: EntityResponse, seconds: unknown, locale: Locale): st
 
 const join = (parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
 
-function Row({ status, state, title, lines }: { status: string; state: string; title: string; lines: string[] }) {
-  return (
-    <li className={styles.row}>
-      <span className={styles.status} data-status={status}>
-        <span className={styles.dot} aria-hidden="true" />
-        {state}
-      </span>
-      <span className={styles.name}>
-        <span className={styles.title}>{title}</span>
-        {lines.filter(Boolean).map((line) => (
-          <span key={line} className={styles.sub}>
-            {line}
-          </span>
-        ))}
-      </span>
-    </li>
-  );
-}
-
 function InternetRow({ wan, locale }: { wan: EntityResponse; locale: Locale }) {
   const t = translator(locale);
   const { access, connectedS, linkUp, downMbps, upMbps, marginDownDb, marginUpDb } = wan.attrs;
@@ -56,8 +37,8 @@ function InternetRow({ wan, locale }: { wan: EntityResponse; locale: Locale }) {
       status={wan.status}
       state={stateText(wan, t)}
       title={t('internet.title')}
-      lines={[
-        wan.statusReason === 'WAN_UNCONFIGURED' ? t('internet.unconfigured') : '',
+      sub={[
+        wan.statusReason === 'WAN_UNCONFIGURED' && t('internet.unconfigured'),
         join([
           known ? t(`access.${known}`) : null,
           since ? t('internet.since', { time: since }) : null,
@@ -81,12 +62,12 @@ function BoxRow({ box, locale }: { box: EntityResponse; locale: Locale }) {
       status={box.status}
       state={box.status === 'ok' ? t('box.online') : t('state.unknown')}
       title={box.name}
-      lines={[
+      sub={[
         join([
           typeof firmware === 'string' ? t('box.firmware', { version: firmware }) : null,
           since ? t('box.since', { time: since }) : null,
         ]),
-        typeof update === 'string' ? t('box.update', { version: update }) : '',
+        typeof update === 'string' && t('box.update', { version: update }),
       ]}
     />
   );
@@ -103,15 +84,15 @@ export default function InternetWidget({ instanceId, data, locale }: WidgetProps
     queryKey: queryKeys.entities(instanceId, 'Host'),
     queryFn: () => data.entities(instanceId, 'Host'),
   });
-  if (services.isPending || hosts.isPending) return <p className={styles.help}>{t('widget.loading')}</p>;
-  if (services.isError || hosts.isError) return <p className={styles.error}>{t('widget.error')}</p>;
+  if (services.isPending || hosts.isPending) return <Note>{t('widget.loading')}</Note>;
+  if (services.isError || hosts.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   const [wan] = services.data;
   const [box] = hosts.data;
-  if (!wan && !box) return <p className={styles.help}>{t('widget.empty')}</p>;
+  if (!wan && !box) return <Note>{t('widget.empty')}</Note>;
   return (
-    <ul className={styles.list}>
+    <List>
       {wan ? <InternetRow wan={wan} locale={locale} /> : null}
       {box ? <BoxRow box={box} locale={locale} /> : null}
-    </ul>
+    </List>
   );
 }

@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   Entry,
+  FieldSet,
   List,
   Meter,
   Note,
@@ -28,6 +29,19 @@ describe('Row', () => {
     );
     expect(screen.getByRole('listitem').textContent).toBe('GestopptnasCT 101');
     expect(screen.getByText('Gestoppt').querySelector('[data-status=crit]')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('shows the dot alone when the state is not in words', () => {
+    render(
+      <List>
+        <Row status="warn" title="Keller">
+          Erkannt
+        </Row>
+      </List>,
+    );
+    const row = screen.getByRole('listitem');
+    expect(row.textContent).toBe('KellerErkannt');
+    expect(row.querySelector('[data-status=warn]')).not.toBeNull();
   });
 
   it('has no dot without a status', () => {
@@ -181,6 +195,21 @@ describe('Fields', () => {
     const select = screen.getByRole('combobox', { name: 'Zertifikat', description: 'Hilfe' });
     fireEvent.change(select, { target: { value: 'ca' } });
     expect(change).toHaveBeenCalledWith('ca');
+  });
+
+  it('cannot tick what is not to be chosen', () => {
+    render(<Checkbox label="Keller" checked={false} disabled onChange={() => {}} />);
+    expect((screen.getByRole('checkbox', { name: 'Keller' }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('groups fields under a name', () => {
+    render(
+      <FieldSet legend="Prüfungen">
+        <TextField label="Name" value="" onChange={() => {}} />
+      </FieldSet>,
+    );
+    const group = screen.getByRole('group', { name: 'Prüfungen' });
+    expect(group.contains(screen.getByRole('textbox', { name: 'Name' }))).toBe(true);
   });
 
   it('names a checkbox by its label alone and describes it by the hint', () => {
