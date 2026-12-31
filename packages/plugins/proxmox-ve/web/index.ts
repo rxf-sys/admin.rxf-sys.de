@@ -2,6 +2,10 @@ import { defineWebPlugin } from '@rxf/web-sdk';
 
 export default defineWebPlugin({
   id: 'proxmox-ve',
+  collectors: {
+    resources: { de: 'Knoten und Gäste', en: 'Nodes and guests' },
+    tasks: { de: 'Aufgaben', en: 'Tasks' },
+  },
   widgets: {
     nodes: {
       title: { de: 'Knoten und Speicher', en: 'Nodes and storage' },

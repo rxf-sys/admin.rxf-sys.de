@@ -44,6 +44,11 @@ function applyChange(queryClient: QueryClient, type: LiveChange, raw: string): v
       if (event) void queryClient.invalidateQueries({ queryKey, predicate: hasNewStep });
       return;
     }
+    case 'collected': {
+      const event = readEvent(streamEventData.collected, raw);
+      if (event) queryClient.setQueryData(queryKeys.collectedAt(event.instanceId), event.at);
+      return;
+    }
     case 'instance':
       if (readEvent(streamEventData.instance, raw)) {
         void queryClient.invalidateQueries({ queryKey: ['instances'] });

@@ -2,6 +2,10 @@ import { defineWebPlugin } from '@rxf/web-sdk';
 
 export default defineWebPlugin({
   id: 'fritzbox',
+  collectors: {
+    internet: { de: 'Internetverbindung', en: 'Internet connection' },
+    box: { de: 'Gerät', en: 'Device' },
+  },
   widgets: {
     internet: {
       title: { de: 'Internetverbindung', en: 'Internet connection' },

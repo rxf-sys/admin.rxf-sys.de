@@ -11,6 +11,7 @@ const SILENCE_MS = STREAM_HEARTBEAT_MS + 10_000;
 const CHANGES = [
   'entities',
   'metrics',
+  'collected',
   'instance',
   'action',
   'alerts',

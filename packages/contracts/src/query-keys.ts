@@ -2,6 +2,7 @@
  * Query keys shared by the web shell and plugin widgets (ADR 0007). Stream events invalidate by prefix:
  * `entities` → `['entities', instanceId]`, and `['problems']` if it says so; `metrics` →
  * `['metrics', instanceId]`; `instance` → `['instances']`, `['alerts']` and `['problems']`; `alerts` → `['alerts']`.
+ * `collected` sets `['collected-at', instanceId]`, the only value that comes with an event.
  */
 export const queryKeys = {
   instances: ['instances'] as const,
@@ -14,6 +15,8 @@ export const queryKeys = {
   alertRules: ['alerts', 'rules'] as const,
   /** Not under `entities`: only an event that says that this list has changed makes it load again. */
   problems: ['problems'] as const,
+  /** On its own, so that a new time does not concern everyone who uses the list of instances. */
+  collectedAt: (instanceId: string) => ['collected-at', instanceId] as const,
   audit: (filter: object) => ['audit', filter] as const,
   entities: (instanceId: string, kind = 'all') => ['entities', instanceId, kind] as const,
   /** Under `entities`, so news of the instance refresh its links as well. */

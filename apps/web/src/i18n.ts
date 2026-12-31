@@ -75,6 +75,23 @@ export function formatDateTime(ms: number): string {
   return dates.dateTime(ms);
 }
 
+const AGES = [
+  { text: 'age.days', length: 86_400_000 },
+  { text: 'age.hours', length: 3_600_000 },
+  { text: 'age.minutes', length: 60_000 },
+] as const;
+/** Every card shows such an age; they should not all count each second. */
+const AGE_STEP_S = 5;
+
+/** How long ago something was, e.g. "vor 47 min": in the largest unit of which at least two have passed. */
+export function formatAge(ms: number, now = Date.now()): string {
+  const age = now - ms;
+  const size = AGES.find(({ length }) => age >= 2 * length);
+  if (size) return t(size.text, { count: Math.floor(age / size.length) });
+  const seconds = Math.floor(age / 1000 / AGE_STEP_S) * AGE_STEP_S;
+  return seconds < AGE_STEP_S ? t('age.now') : t('age.seconds', { count: seconds });
+}
+
 /** The time alone for today, with its date for any other day. */
 export function formatTime(ms: number, now = Date.now()): string {
   return dates.day(ms) === dates.day(now) ? dates.time(ms) : dates.dateTime(ms);

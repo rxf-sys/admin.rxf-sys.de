@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   currentLocale,
   followAccount,
+  formatAge,
   formatDateTime,
   formatTime,
   loadLocale,
@@ -49,6 +50,42 @@ describe('language of the browser', () => {
     const now = Date.UTC(2026, 11, 26, 23, 30);
     expect(formatTime(now - 60_000, now)).toBe('00:29');
     expect(formatTime(NOON, now)).toBe('26.12.2026, 13:00');
+  });
+
+  it('says how long ago something was: only what is full counts, and seconds go in steps of five', async () => {
+    const ages = [-20, 0, 4.9, 5, 8, 119, 120, 119 * 60, 2 * 3600, 47.9 * 3600, 48 * 3600, 400 * 86_400];
+    const texts = () => ages.map((seconds) => formatAge(NOON - seconds * 1000, NOON));
+    await loadLocale();
+    // A browser whose clock is behind shows no age below zero.
+    expect(texts()).toEqual([
+      'gerade eben',
+      'gerade eben',
+      'gerade eben',
+      'vor 5 s',
+      'vor 5 s',
+      'vor 115 s',
+      'vor 2 min',
+      'vor 119 min',
+      'vor 2 h',
+      'vor 47 h',
+      'vor 2 Tagen',
+      'vor 400 Tagen',
+    ]);
+    storeLocale('en');
+    await loadLocale();
+    expect(new Set(texts())).toEqual(
+      new Set([
+        'just now',
+        '5 s ago',
+        '115 s ago',
+        '2 min ago',
+        '119 min ago',
+        '2 h ago',
+        '47 h ago',
+        '2 days ago',
+        '400 days ago',
+      ]),
+    );
   });
 
   it('follows the account, and asks for a new page load only when that changes something', () => {

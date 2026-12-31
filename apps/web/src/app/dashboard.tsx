@@ -14,6 +14,7 @@ import { AlertsWidget } from './alerts.tsx';
 import { arrange } from './board.ts';
 import { LoadError, PartBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
+import { Freshness } from './freshness.tsx';
 import { HealthNote, InstanceTools, Widget } from './instance-parts.tsx';
 import { pageHref } from './page-link.tsx';
 import { hasPage, instancesQuery } from './queries.ts';
@@ -59,11 +60,14 @@ function InstanceWidgets({ instance }: { instance: InstanceResponse }) {
   return (
     <section ref={ref} className={styles.frame} aria-labelledby={`instance-${instance.id}`}>
       <header className={styles.frameHead}>
-        <h2 id={`instance-${instance.id}`} className={ui.cardTitle}>
-          <Link to={pageHref(instance.id)} className={linkClass}>
-            {instance.name}
-          </Link>
-        </h2>
+        <div>
+          <h2 id={`instance-${instance.id}`} className={ui.cardTitle}>
+            <Link to={pageHref(instance.id)} className={linkClass}>
+              {instance.name}
+            </Link>
+          </h2>
+          <Freshness instance={instance} />
+        </div>
         <HealthNote instance={instance} />
         {plugin.data?.pages ? <PageNav instance={instance} pages={plugin.data.pages} /> : null}
         <InstanceTools instance={instance} />

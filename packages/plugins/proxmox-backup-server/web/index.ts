@@ -2,6 +2,13 @@ import { defineWebPlugin } from '@rxf/web-sdk';
 
 export default defineWebPlugin({
   id: 'proxmox-backup-server',
+  collectors: {
+    datastores: { de: 'Datastores', en: 'Datastores' },
+    groups: { de: 'Sicherungen', en: 'Backups' },
+    host: { de: 'Backup-Server', en: 'Backup server' },
+    jobs: { de: 'Jobs', en: 'Jobs' },
+    tasks: { de: 'Aufgaben', en: 'Tasks' },
+  },
   widgets: {
     backups: {
       title: { de: 'Sicherungen', en: 'Backups' },
