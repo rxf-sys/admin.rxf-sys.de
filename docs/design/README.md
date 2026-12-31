@@ -250,6 +250,16 @@ Stand 31.12.2026. Beides wählt man am Konto unten in der Seitenleiste, am Handy
   und braucht wie im Tab eine Verbindung. Die Farbe der Systemleiste (`theme-color`) ist die der Seitenleiste und
   folgt der Wahl.
 
+## Stand der Daten
+
+Stand 31.12.2026. Unter dem Namen jeder Integration steht, wann zuletzt eine Abfrage geklappt hat: „gerade eben“,
+„vor 5 s“, „vor 47 min“. Auf der Karte und auf ihrer Seite ist es derselbe Baustein (`apps/web/src/app/freshness.tsx`).
+
+- **Ruhig trotz neun Karten:** Sekunden zählen in Fünferschritten. Der Text hat eine feste Mindestbreite, damit die
+  Knöpfe daneben nicht bei jeder Abfrage springen.
+- **Bleibt ein Teil aus**, steht er daneben, in `--warn` und mit Zeichen: „Aufgaben: vor 47 min“.
+- **Den genauen Zeitpunkt** zeigt der Mauszeiger. Vorleseprogramme hören „Stand: vor 5 s“.
+
 ## Raster und Breakpoints
 
 | Breite | Spalten | Verhalten |

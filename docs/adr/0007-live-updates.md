@@ -28,6 +28,7 @@ Der Weg zum Browser führt über Cloudflare Tunnel und Caddy.
 |---|---|---|
 | `entities` | `instanceId`, `kinds[]`, `version`, `problems` | invalidiert passende Query-Keys (`['entities', instanceId, kind]`), mit `problems` auch die Liste der Probleme (Nachtrag vom 31.12.2026) |
 | `metrics` | `instanceId` | lädt die Verläufe dieser Instanz neu (Nachtrag vom 30.12.2026) |
+| `collected` | `instanceId`, `at` | setzt den Stand der Instanz, ohne etwas zu laden (Nachtrag vom 31.12.2026) |
 | `instance` | `instanceId`, `status`, `health` | aktualisiert Plugin-Status (pausiert, Fehler, Circuit Breaker offen), dazu Alarme und die Liste der Probleme |
 | `alert` | `ruleId`, `entityId`, `state` | aktualisiert Alarm-Widgets, Toast bei neuen `crit` |
 | `job` | `jobId`, `progress`, `state`, `result` | Fortschritt und Ergebnis-Toast für Aktionen |
@@ -152,3 +153,19 @@ Objekte aller Integrationen zu laden, wäre zu viel.
   oder Grund. Nur dann lädt der Tab sie wegen dieses Ereignisses neu. Ein Problem, das andauert, kostet keine weitere
   Anfrage.
 - **Außerdem lädt er sie** nach jedem `instance`-Ereignis und nach einer Unterbrechung der Verbindung.
+
+## Nachtrag: Stand je Integration (31.12.2026)
+
+**Anlass:** Fällt eine von mehreren Abfragen aus, sagte die Karte nur „Abfragen schlagen fehl“. Welche Werte alt sind und
+wie alt, stand nirgends.
+
+- **`GET /api/instances` nennt `collectedAt`**, den Zeitpunkt der letzten erfolgreichen Abfrage, **und `overdue`**: was
+  ausbleibt, während anderes kommt, jeweils mit eigenem Zeitpunkt. Eine Live-Verbindung zählt wie eine Abfrage. Kommt gar
+  nichts mehr, ist `overdue` leer, denn das sagt schon das Alter der Karte.
+- **Eine Abfrage bleibt aus**, wenn sie drei Takte lang nichts geliefert hat: drei schnelle, solange jemand zuschaut,
+  sonst drei langsame. Gezählt wird frühestens ab dem Start der Instanz, bei den schnellen frühestens ab der Ankunft des
+  Zuschauers. Sie gilt als ausgeblieben, bis sie wieder liefert.
+- **`collected`** kommt nach jeder erfolgreichen Abfrage, auch wenn sich nichts geändert hat. Es bringt den Zeitpunkt mit,
+  der Tab lädt deswegen nichts nach. Ändert sich `overdue`, kommt ein `instance`-Ereignis.
+- **Nach einem Neustart** gilt bis zur ersten Abfrage der neueste Zeitpunkt, der bei den Objekten gespeichert ist.
+- **Den Namen des Teils** kennt der Web-Teil des Plugins (`collectors`, siehe `docs/PLUGINS.md`), der Server nennt nur die ID.
