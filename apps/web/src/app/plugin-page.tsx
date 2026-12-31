@@ -1,19 +1,20 @@
-import { type InstanceResponse, instanceListResponse, queryKeys } from '@rxf/contracts';
+import type { InstanceResponse } from '@rxf/contracts';
 import { linkClass, Section, Tabs, tabClass } from '@rxf/ui';
 import type { PageDefinition, PageParams, PageProps, WebPlugin } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { type ComponentType, type LazyExoticComponent, lazy, Suspense } from 'react';
-import { getJson } from '../api.ts';
 import { currentLocale, localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
 import { dataAccess, webPluginQuery } from '../plugins.ts';
 import ui from '../ui/ui.module.css';
 import { useActionAccess } from './actions.tsx';
+import app from './app.module.css';
 import { LoadError, PartBoundary } from './boundary.tsx';
 import { HealthNote, InstanceTools, Widget } from './instance-parts.tsx';
 import { InstanceId, PageLink, pageHref } from './page-link.tsx';
 import styles from './plugin-page.module.css';
+import { hasPage, instancesQuery } from './queries.ts';
 
 /** The page behind the rest of the path, with its decoded parameters; null when none fits. */
 export function matchPage(
@@ -129,7 +130,7 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
   const isTab = !match || match.page.title !== undefined;
   return (
     <>
-      <nav aria-label={t('page.path')} className={styles.path}>
+      <nav aria-label={t('page.path')} className={app.path}>
         <Link to="/" className={linkClass}>
           {t('dashboard.title')}
         </Link>
@@ -143,7 +144,7 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
         )}
       </nav>
       {isTab ? (
-        <header className={styles.head}>
+        <header className={app.pageHead}>
           <div className={styles.line}>
             <h1 className={styles.name}>{instance.name}</h1>
             <HealthNote instance={instance} />
@@ -172,16 +173,11 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
 export function PluginPage({ instanceId }: { instanceId: string }) {
   // From the path, not from the splat parameter: that one is decoded, and an encoded slash would split an id.
   const rest = useRouterState({ select: (state) => state.location.pathname.split('/').slice(3).join('/') });
-  const instances = useQuery({
-    queryKey: queryKeys.instances,
-    queryFn: () => getJson('/api/instances', instanceListResponse),
-  });
+  const instances = useQuery(instancesQuery);
   if (instances.isPending) return <p className={ui.muted}>{t('app.loading')}</p>;
   if (instances.isLoadingError) return <p className={ui.muted}>{t('page.error')}</p>;
-  // Channels have nothing to show; they are listed with the alerts.
-  const instance = instances.data.instances.find(
-    ({ id, status, category }) => id === instanceId && status !== 'draft' && category !== 'channel',
-  );
+  const instance = instances.data.instances.find(({ id }) => id === instanceId);
+  if (!instance || !hasPage(instance)) return <Missing />;
   // Keyed, so that nothing of one instance, such as an open dialog, stays when another takes its place.
-  return instance ? <InstancePages key={instance.id} instance={instance} rest={rest} /> : <Missing />;
+  return <InstancePages key={instance.id} instance={instance} rest={rest} />;
 }

@@ -336,7 +336,6 @@ function LanguageChoice() {
 export function SecurityPage() {
   return (
     <>
-      <h1>{t('security.title')}</h1>
       <SessionList />
       <ChangePassword />
       <Passkeys />

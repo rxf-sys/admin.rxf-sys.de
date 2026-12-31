@@ -200,7 +200,7 @@ export function OnboardingPage({ existing }: { existing?: { instance: InstanceRe
     mutationFn: () => sendJson('POST', `/api/instances/${draft?.id}/activate`, instanceResponse),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.instances });
-      await navigate({ to: plugin?.category === 'channel' ? '/alerts' : '/' });
+      await navigate({ to: plugin?.category === 'channel' ? '/alerts/rules' : '/' });
     },
   });
 

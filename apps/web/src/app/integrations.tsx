@@ -1,10 +1,5 @@
-import {
-  catalogResponse,
-  type InstanceResponse,
-  instanceListResponse,
-  instanceResponse,
-  queryKeys,
-} from '@rxf/contracts';
+import { catalogResponse, type InstanceResponse, instanceResponse, queryKeys } from '@rxf/contracts';
+import { linkClass } from '@rxf/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -17,14 +12,8 @@ import ui from '../ui/ui.module.css';
 import styles from './app.module.css';
 import { healthNote } from './health.ts';
 import { OnboardingPage } from './onboarding.tsx';
+import { instancesQuery } from './queries.ts';
 import { RecordingCard } from './recording.tsx';
-
-function useInstances() {
-  return useQuery({
-    queryKey: queryKeys.instances,
-    queryFn: () => getJson('/api/instances', instanceListResponse),
-  });
-}
 
 function useCatalog() {
   return useQuery({
@@ -171,7 +160,7 @@ function IntegrationRow({
 
 /** Every instance, drafts included: edit, pause, resume and remove (admins only). */
 export function IntegrationsPage() {
-  const instances = useInstances();
+  const instances = useQuery(instancesQuery);
   const catalog = useCatalog();
   const [removing, setRemoving] = useState<InstanceResponse | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
@@ -188,9 +177,13 @@ export function IntegrationsPage() {
   };
   return (
     <>
-      <h1>{t('integrations.title')}</h1>
-      <section className={ui.card}>
-        <p className={ui.muted}>{t('integrations.intro')}</p>
+      <section className={ui.card} aria-labelledby="integrations-title">
+        <div className={ui.field}>
+          <h2 id="integrations-title" className={ui.cardTitle}>
+            {t('integrations.title')}
+          </h2>
+          <p className={ui.muted}>{t('integrations.intro')}</p>
+        </div>
         <FormError message={error ? errorText(error) : null} />
         <p ref={status} role="status" tabIndex={-1} hidden={!removed} className={`${ui.callout} ${ui.ok}`}>
           {removed ? t('integrations.removed', { name: removed }) : null}
@@ -238,7 +231,7 @@ export function IntegrationsPage() {
 /** Opens one instance in the assistant; the form starts from the config that was stored when the page opened. */
 export function EditIntegrationPage() {
   const { instanceId } = useParams({ strict: false });
-  const instances = useInstances();
+  const instances = useQuery(instancesQuery);
   const catalog = useCatalog();
   const error = instances.error ?? catalog.error;
   const instance = instances.data?.instances.find((candidate) => candidate.id === instanceId);
@@ -246,6 +239,11 @@ export function EditIntegrationPage() {
   if (instance && plugin) {
     return (
       <>
+        <nav aria-label={t('page.path')} className={styles.path}>
+          <Link to="/settings/integrations" className={linkClass}>
+            {t('integrations.title')}
+          </Link>
+        </nav>
         <OnboardingPage key={instance.id} existing={{ instance, plugin }} />
         {instance.recordable && instance.status !== 'draft' ? <RecordingCard instance={instance} /> : null}
       </>

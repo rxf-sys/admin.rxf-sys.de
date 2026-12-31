@@ -126,13 +126,15 @@ export function InstancePage() {
     queryFn: () => getJson('/api/settings', instanceSettings),
   });
   return (
-    <>
-      <h1>{t('instance.title')}</h1>
-      <section className={ui.card}>
+    <section className={ui.card} aria-labelledby="instance-title">
+      <div className={ui.field}>
+        <h2 id="instance-title" className={ui.cardTitle}>
+          {t('instance.title')}
+        </h2>
         <p className={ui.muted}>{t('instance.intro')}</p>
-        <FormError message={settings.isError ? errorText(settings.error) : null} />
-        {settings.data ? <InstanceForm saved={settings.data} /> : null}
-      </section>
-    </>
+      </div>
+      <FormError message={settings.isError ? errorText(settings.error) : null} />
+      {settings.data ? <InstanceForm saved={settings.data} /> : null}
+    </section>
   );
 }

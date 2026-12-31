@@ -1,16 +1,14 @@
 import {
   type AlertCondition,
-  type AlertEventResponse,
   type AlertRuleResponse,
   type AlertRuleType,
-  alertEventListResponse,
   alertRuleListResponse,
   alertRuleRequest,
   alertRuleResponse,
   alertRuleTypes,
   alertSeverities,
   entityKinds,
-  instanceListResponse,
+  type InstanceResponse,
   queryKeys,
 } from '@rxf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,17 +16,17 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import type * as z from 'zod/mini';
 import { getJson, okResponse, sendJson } from '../api.ts';
-import { formatDateTime, t } from '../i18n.ts';
-import { useIsAdmin } from '../session.ts';
+import { t } from '../i18n.ts';
 import { errorText } from '../ui/errors.ts';
 import { Field, FormError, SelectField } from '../ui/Field.tsx';
 import ui from '../ui/ui.module.css';
 import { ruleLabel } from './alerts.tsx';
 import styles from './app.module.css';
 import { healthNote } from './health.ts';
+import { instancesQuery } from './queries.ts';
 
 type Metrics = z.infer<typeof alertRuleListResponse>['metrics'];
-type Instances = z.infer<typeof instanceListResponse>['instances'];
+type Instances = readonly InstanceResponse[];
 
 /** Starting point when someone picks a type; also the limits of the shipped rules. */
 function defaultCondition(type: AlertRuleType, metrics: Metrics): AlertCondition {
@@ -146,7 +144,7 @@ function ConditionFields({
 const isShipped = ({ origin }: AlertRuleResponse) => origin !== 'user';
 
 /** Rules shipped with a plugin (`<plugin>/<id>`) are for its instances only. */
-function appliesTo({ origin }: AlertRuleResponse, instance: Instances[number]): boolean {
+function appliesTo({ origin }: AlertRuleResponse, instance: InstanceResponse): boolean {
   return origin === 'user' || origin.startsWith('core/') || origin.startsWith(`${instance.pluginId}/`);
 }
 
@@ -386,10 +384,7 @@ function Rules() {
     queryKey: queryKeys.alertRules,
     queryFn: () => getJson('/api/alert-rules', alertRuleListResponse),
   });
-  const instanceList = useQuery({
-    queryKey: queryKeys.instances,
-    queryFn: () => getJson('/api/instances', instanceListResponse),
-  });
+  const instanceList = useQuery(instancesQuery);
   const [editing, setEditing] = useState<{ rule: AlertRuleResponse | null } | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   // Channels have nothing a rule could watch.
@@ -444,10 +439,7 @@ function Rules() {
 
 /** Where alerts are sent; set up and changed like every integration. */
 function Channels() {
-  const list = useQuery({
-    queryKey: queryKeys.instances,
-    queryFn: () => getJson('/api/instances', instanceListResponse),
-  });
+  const list = useQuery(instancesQuery);
   const channels = list.data?.instances.filter((instance) => instance.category === 'channel') ?? [];
   return (
     <section className={ui.card} aria-labelledby="channels-title">
@@ -491,57 +483,12 @@ function Channels() {
   );
 }
 
-function EventRow({ event }: { event: AlertEventResponse }) {
-  return (
-    <li className={styles.row}>
-      <div className={styles.rowMain}>
-        <span className={styles.rowTitle}>
-          {event.targetName}
-          <span className={styles.badge} data-severity={event.type === 'fired' ? event.severity : undefined}>
-            {t(`alerts.event.${event.type}`)}
-          </span>
-        </span>
-        <span className={styles.rowMeta}>
-          {[
-            formatDateTime(event.ts),
-            ruleLabel({ name: event.ruleName, origin: event.ruleOrigin }),
-            // An alert about the integration itself would name it twice.
-            event.instanceName === event.targetName ? null : event.instanceName,
-            event.userName,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      </div>
-    </li>
-  );
-}
-
-/** History for everyone, rules for admins. */
-export function AlertsPage() {
-  const isAdmin = useIsAdmin();
-  const history = useQuery({
-    queryKey: queryKeys.alertEvents,
-    queryFn: () => getJson('/api/alerts/events', alertEventListResponse),
-  });
-  const events = history.data?.events ?? [];
+/** What triggers an alert and where it is sent (admins only). */
+export function RulesPage() {
   return (
     <>
-      <h1>{t('alerts.title')}</h1>
-      {isAdmin ? <Channels /> : null}
-      {isAdmin ? <Rules /> : null}
-      <section className={ui.card} aria-labelledby="history-title">
-        <h2 id="history-title" className={ui.cardTitle}>
-          {t('alerts.history')}
-        </h2>
-        <FormError message={history.isError ? errorText(history.error) : null} />
-        {history.data && events.length === 0 ? <p className={ui.muted}>{t('alerts.noHistory')}</p> : null}
-        <ul className={styles.list} aria-labelledby="history-title" hidden={events.length === 0}>
-          {events.map((event) => (
-            <EventRow key={event.id} event={event} />
-          ))}
-        </ul>
-      </section>
+      <Channels />
+      <Rules />
     </>
   );
 }

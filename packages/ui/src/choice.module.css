@@ -37,6 +37,13 @@
   cursor: pointer;
 }
 
+/* The four tabs of the settings fit into one row at 390 px. */
+@media (max-width: 600px) {
+  .option {
+    padding: 0 var(--sp-3);
+  }
+}
+
 .option:hover {
   color: var(--ink);
 }

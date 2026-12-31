@@ -107,6 +107,7 @@ const instance = (over: object = {}) => ({
   id: ID,
   pluginId: 'demo',
   category: 'virtualization',
+  icon: 'server',
   name: 'Demo',
   status: 'active',
   health: 'ok',
@@ -174,6 +175,7 @@ beforeEach(() => {
     if (path === '/api/board') return Response.json({ layout: null });
     if (path === '/api/plugins/catalog') return Response.json({ plugins: catalog });
     if (path === '/api/alerts') return Response.json({ alerts: [] });
+    if (path === '/api/entities?status=warn,crit') return Response.json({ entities: [] });
     if (path === `/api/instances/${ID}/queries/guest.log`) {
       const csrf = new Headers(init?.headers).get('x-csrf-token');
       return Response.json({ result: { method: init?.method, csrf, body: init?.body } });
@@ -457,7 +459,7 @@ describe('a tab from before a deploy', () => {
 
   it('does the same for a page of the app itself', async () => {
     role = 'admin';
-    renderAt('/settings/audit');
+    renderAt('/audit');
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 

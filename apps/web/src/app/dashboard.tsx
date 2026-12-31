@@ -1,4 +1,4 @@
-import { boardResponse, type InstanceResponse, instanceListResponse, queryKeys, type Role } from '@rxf/contracts';
+import { boardResponse, type InstanceResponse, queryKeys } from '@rxf/contracts';
 import { linkClass } from '@rxf/ui';
 import type { PageDefinition } from '@rxf/web-sdk';
 import { useQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { getJson } from '../api.ts';
 import { localized, t } from '../i18n.ts';
 import { useWatch } from '../live.ts';
 import { webPluginQuery } from '../plugins.ts';
+import { useIsAdmin } from '../session.ts';
 import ui from '../ui/ui.module.css';
 import { AlertsWidget } from './alerts.tsx';
 import { arrange } from './board.ts';
@@ -15,6 +16,7 @@ import { LoadError, PartBoundary } from './boundary.tsx';
 import styles from './dashboard.module.css';
 import { HealthNote, InstanceTools, Widget } from './instance-parts.tsx';
 import { pageHref } from './page-link.tsx';
+import { hasPage, instancesQuery } from './queries.ts';
 
 /** True while the element is on screen; `seen` stays true once it was, so code is loaded only once. */
 function useInView<T extends Element>() {
@@ -81,8 +83,8 @@ function InstanceWidgets({ instance }: { instance: InstanceResponse }) {
 const BoardEditor = lazy(() => import('./board-editor.tsx'));
 
 /** The widgets of every active or paused instance, in the order each person chose (ADR 0004). */
-export function DashboardPage({ role }: { role: Role }) {
-  const isAdmin = role === 'admin';
+export function DashboardPage() {
+  const isAdmin = useIsAdmin();
   const [arranging, setArranging] = useState(false);
   const arrangeButton = useRef<HTMLButtonElement>(null);
   const wasArranging = useRef(false);
@@ -91,14 +93,9 @@ export function DashboardPage({ role }: { role: Role }) {
     if (wasArranging.current && !arranging) arrangeButton.current?.focus();
     wasArranging.current = arranging;
   }, [arranging]);
-  const instances = useQuery({
-    queryKey: queryKeys.instances,
-    queryFn: () => getJson('/api/instances', instanceListResponse),
-  });
+  const instances = useQuery(instancesQuery);
   const board = useQuery({ queryKey: queryKeys.board, queryFn: () => getJson('/api/board', boardResponse) });
-  // Channels have nothing to show here; they are listed with the alerts.
-  const shown =
-    instances.data?.instances.filter(({ status, category }) => status !== 'draft' && category !== 'channel') ?? [];
+  const shown = instances.data?.instances.filter(hasPage) ?? [];
   const byId = new Map(shown.map((instance) => [instance.id, instance]));
   // Without the arrangement the default order is better than no overview; until it is known, cards would jump.
   const ready = instances.data !== undefined && !board.isPending;
@@ -162,7 +159,7 @@ export function DashboardPage({ role }: { role: Role }) {
             const instance = byId.get(card.id);
             return (
               <div key={card.id} className={styles.card} data-width={card.width}>
-                {instance ? <InstanceWidgets instance={instance} /> : <AlertsWidget role={role} />}
+                {instance ? <InstanceWidgets instance={instance} /> : <AlertsWidget />}
               </div>
             );
           })}
