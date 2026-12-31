@@ -1,4 +1,4 @@
-import { type SessionResponse, sessionResponse } from '@rxf/contracts';
+import { type Role, type SessionResponse, sessionResponse } from '@rxf/contracts';
 import { type Query, type QueryClient, useQuery } from '@tanstack/react-query';
 import { getJson, setCsrfToken } from './api.ts';
 import { followAccount, setTimeZone } from './i18n.ts';
@@ -47,10 +47,13 @@ export function useSession() {
   });
 }
 
-export function useIsAdmin(): boolean {
+/** Null while nobody is signed in. */
+export function useRole(): Role | null {
   const session = useSession();
-  return session.data?.authenticated === true && session.data.user.role === 'admin';
+  return session.data?.authenticated ? session.data.user.role : null;
 }
+
+export const useIsAdmin = (): boolean => useRole() === 'admin';
 
 /** Where a visitor belongs, derived from the session alone (ADR 0005: the second factor is mandatory). */
 export type Stage = 'setup' | 'login' | 'verify' | 'enrol' | 'app';

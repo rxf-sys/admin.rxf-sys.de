@@ -49,14 +49,21 @@
   position: absolute;
 }
 
-@media (max-width: 520px) {
-  /* The value stands next to the state, the button below both. */
+/* The name of a check needs the room more than its history does. */
+@container (max-width: 640px) {
   .cells {
-    display: contents;
+    grid-template-columns: 6rem;
   }
 
   .spark {
     display: none;
+  }
+}
+
+/* Where the row puts the name on a line of its own, the value stands next to the state and the button below both. */
+@container (max-width: 560px) {
+  .cells {
+    display: contents;
   }
 
   .run {

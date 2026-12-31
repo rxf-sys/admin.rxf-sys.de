@@ -1,13 +1,15 @@
-import { type AlertResponse, alertListResponse, queryKeys, type Role } from '@rxf/contracts';
+import type { AlertResponse } from '@rxf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { getJson, okResponse, sendJson } from '../api.ts';
+import { okResponse, sendJson } from '../api.ts';
 import { formatDateTime, hasMessage, t } from '../i18n.ts';
+import { useRole } from '../session.ts';
 import { errorText } from '../ui/errors.ts';
 import { FormError } from '../ui/Field.tsx';
 import ui from '../ui/ui.module.css';
 import styles from './app.module.css';
 import frames from './dashboard.module.css';
+import { alertsQuery } from './queries.ts';
 
 /** Rules of the core have no name of their own; the UI names them by origin. */
 export function ruleLabel(rule: { name: string | null; origin: string }): string {
@@ -69,12 +71,26 @@ function AlertRow({ alert, canAct }: { alert: AlertResponse; canAct: boolean }) 
 }
 
 /** What needs attention right now, across all integrations. */
-export function AlertsWidget({ role }: { role: Role }) {
-  const active = useQuery({
-    queryKey: queryKeys.alerts,
-    queryFn: () => getJson('/api/alerts', alertListResponse),
-  });
+export function OpenAlerts({ labelledBy }: { labelledBy: string }) {
+  const canAct = useRole() !== 'viewer';
+  const active = useQuery(alertsQuery);
   const alerts = active.data?.alerts ?? [];
+  return (
+    <>
+      <FormError message={active.isError ? errorText(active.error) : null} />
+      {active.data && alerts.length === 0 ? <p className={ui.muted}>{t('alerts.none')}</p> : null}
+      {alerts.length > 0 ? (
+        <ul className={styles.list} aria-labelledby={labelledBy}>
+          {alerts.map((alert) => (
+            <AlertRow key={alert.id} alert={alert} canAct={canAct} />
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+export function AlertsWidget() {
   return (
     <section className={frames.frame} aria-labelledby="alerts-title">
       <header className={frames.frameHead}>
@@ -82,18 +98,10 @@ export function AlertsWidget({ role }: { role: Role }) {
           {t('alerts.title')}
         </h2>
         <Link to="/alerts" className={`${ui.btn} ${ui.ghost} ${ui.small}`}>
-          {t(role === 'admin' ? 'alerts.manage' : 'alerts.history')}
+          {t('alerts.history')}
         </Link>
       </header>
-      <FormError message={active.isError ? errorText(active.error) : null} />
-      {active.data && alerts.length === 0 ? <p className={ui.muted}>{t('alerts.none')}</p> : null}
-      {alerts.length > 0 ? (
-        <ul className={styles.list} aria-labelledby="alerts-title">
-          {alerts.map((alert) => (
-            <AlertRow key={alert.id} alert={alert} canAct={role !== 'viewer'} />
-          ))}
-        </ul>
-      ) : null}
+      <OpenAlerts labelledBy="alerts-title" />
     </section>
   );
 }

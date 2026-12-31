@@ -124,7 +124,7 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await expect(page.getByRole('status').filter({ hasText: /HTTP 200, \d+ ms/ })).toBeVisible({ timeout: 15_000 });
 
   // The same session goes on, because every sign-in and re-authentication uses up one of ten backup codes.
-  await page.getByRole('link', { name: 'Integrationen', exact: true }).click();
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await expect(page.getByText('Uptime · Aktiv')).toBeVisible();
   await expectAccessible(page);
   await shootAllVariants(page, 'integrations');
@@ -159,8 +159,9 @@ test('actions, then managing the integration and accounts in one elevated sessio
   // A rule every running check breaks, so an alert fires with the next run.
   await page.getByRole('link', { name: 'Übersicht' }).click();
   await expect(page.getByText('Keine Alarme.')).toBeVisible();
-  await page.getByRole('link', { name: 'Regeln und Verlauf' }).click();
+  await page.getByRole('link', { name: 'Verlauf' }).click();
   await expect(page.getByText('Noch keine Alarme.')).toBeVisible();
+  await page.getByRole('link', { name: 'Regeln und Kanäle' }).click();
   await page.getByRole('button', { name: 'Regel anlegen' }).click();
   const rule = page.getByRole('dialog', { name: 'Neue Regel' });
   await rule.getByLabel('Name').fill('Antwortet');
@@ -171,9 +172,14 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await shootAllVariants(page, 'alert-rule');
   await rule.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Regel gespeichert.')).toBeVisible();
+  await expectAccessible(page);
+  await shootAllVariants(page, 'alert-rules');
+  await page.getByRole('link', { name: 'Offen und Verlauf' }).click();
+  await expect(page.getByRole('list', { name: 'Offen' }).getByText('Dashboard-API')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Ausgelöst')).toBeVisible();
   await expectAccessible(page);
   await shootAllVariants(page, 'alerts');
+  await page.getByRole('link', { name: 'Regeln und Kanäle' }).click();
   await page.getByRole('button', { name: 'Regel „Abfragen schlagen fehl“ bearbeiten' }).click();
   await expect(page.getByRole('dialog').getByText(/nicht erreichbar ist/)).toBeVisible();
   await expectAccessible(page);
@@ -191,7 +197,7 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await page.getByRole('button', { name: 'Speichern und prüfen' }).click();
   await expect(page.getByText('TARGET_BLOCKED')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aktivieren' })).toBeDisabled();
-  await page.goto('/alerts');
+  await page.goto('/alerts/rules');
   await expect(page.getByRole('list', { name: 'Benachrichtigungen' }).getByText('Entwurf')).toBeVisible();
   await expectAccessible(page);
   await shootAllVariants(page, 'alerts-channel');
@@ -201,11 +207,13 @@ test('actions, then managing the integration and accounts in one elevated sessio
   await expect(page.getByText(/Antwortet: 1 .*übernommen von/)).toBeVisible();
   await expectAccessible(page);
   await shootAllVariants(page, 'dashboard-alert');
-  await page.getByRole('link', { name: 'Regeln und Verlauf' }).click();
+  await page.goto('/alerts/rules');
   await page.getByRole('button', { name: 'Regel „Antwortet“ bearbeiten' }).click();
   await page.getByRole('button', { name: 'Regel entfernen' }).click();
+  await page.getByRole('link', { name: 'Offen und Verlauf' }).click();
   await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Behoben')).toBeVisible();
 
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('link', { name: 'Konten' }).click();
   await page.getByLabel('Benutzername').fill('mara');
   await page.getByLabel('Rolle', { exact: true }).selectOption('operator');
@@ -250,6 +258,7 @@ test('actions, then managing the integration and accounts in one elevated sessio
   expect(csv).toContain('"user.created","success"');
   expect(csv).not.toContain(password);
 
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('link', { name: 'Instanz' }).click();
   await page.getByLabel('Zeitzone').selectOption('Europe/Berlin');
   await page.getByLabel('5-Minuten-Werte').fill('20');

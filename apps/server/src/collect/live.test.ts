@@ -312,6 +312,8 @@ describe('live connection: dead or broken', () => {
     await wait(SECOND);
     expect(entity()).toMatchObject({ status: 'unknown', reason: 'NO_CONNECTION' });
     expect(writes()).toBe(before + 1);
+    // Unknown is no problem, but one of them may have been.
+    expect(events.findLast((event) => event.type === 'entities')?.data).toMatchObject({ problems: true });
     await connected(5);
     expect(entity()).toMatchObject({ status: 'ok', reason: null });
     expect(scheduler.health(row.id)).toBe('ok');

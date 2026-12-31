@@ -14,7 +14,7 @@ vi.mock('./app/audit.tsx', async () => {
 });
 vi.mock('./app/accounts.tsx', async () => {
   await code.accounts();
-  return { AccountsPage: () => <h1>Konten</h1> };
+  return { AccountsPage: () => <h2>Konten</h2> };
 });
 
 const answers: Record<string, unknown> = {
@@ -85,10 +85,12 @@ describe('a page whose code is not part of the start package', () => {
     code.accounts = async () => {
       throw new TypeError('Failed to fetch dynamically imported module');
     };
+    await click('Einstellungen');
     await click('Konten');
     expect(await screen.findByText('Diese Seite konnte nicht geladen werden.')).toBeTruthy();
+    expect(heading('Einstellungen')).toBeTruthy();
     code.accounts = async () => {};
     await click('Konten');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Konten' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Konten' })).toBeTruthy();
   });
 });

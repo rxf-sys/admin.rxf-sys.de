@@ -199,11 +199,12 @@ derselben Regeln mit, und sie liefen langsam auseinander.
 |---|---|
 | `Stack`, `Section`, `Head`, `PageTitle`, `Note` | Aufbau: was untereinander steht, Karte auf einer Seite, Text links und Knopf rechts, Seitentitel mit langen Namen, Hinweis oder Fehler |
 | `Status` | Zustand als Punkt und Wort. `off` ist ein leerer Ring: nichts ist gestört, es ist nur nichts da |
-| `List`, `Row`, `Entry` | ein Objekt je Zeile: Zustand, Name, Zusatz, Werte. Ohne Zustand in Worten bleibt nur der Punkt, dann muss der Wert sagen, was er bedeutet. `Entry` ist für Texte beliebiger Länge |
+| `List`, `Row`, `Entry` | ein Objekt je Zeile: Zustand, Name, Zusatz, Werte. Ohne Zustand in Worten bleibt nur der Punkt, dann muss der Wert sagen, was er bedeutet. `Entry` ist für Texte beliebiger Länge. Unter 560 px Breite der Liste bekommt der Name eine eigene Zeile; es zählt die Liste, nicht das Fenster, denn eine Karte kann halb so breit sein |
 | `Value`, `Detail`, `linkClass`, `titleLink` | Wert am Ende einer Zeile, Kleingedrucktes, Links im Text und als Name einer Zeile |
 | `Meters`, `Meter` | Auslastung als Balken mit Prozentwert, mit `inTable` in der Zelle einer Tabelle. Ohne Messwert erscheint nichts |
 | `Actions`, `Button` | Knöpfe eines Objekts und was der letzte Druck ergeben hat |
 | `Table` | Tabelle. `th` mit `scope="row"` ist der Name der Zeile |
+| `Icon` | Zeichen der Navigation und der Plugins. Immer Schmuck: Was es bedeutet, steht daneben in Worten |
 | `Choice` | eine von wenigen Möglichkeiten, alle sichtbar, zum Beispiel ein Filter |
 | `Tabs`, `tabClass` | Seiten, die zusammengehören. Die Links baut der Kern, die offene trägt `aria-current` |
 | `Form`, `FieldGrid`, `FieldSet`, `Steps`, `TextField`, `TextArea`, `SelectField`, `Checkbox` | Formulare. Hinweis und Fehler stehen beide da und sind mit dem Feld verknüpft |
@@ -232,9 +233,26 @@ Gewählt am 24.12.2026: „Chronograph“. Zwei Uhrzeiger kreuzen sich zum x aus
 |---|---|---|
 | ab 1280 px | 12 | S = 3 × 1, M = 6 × 2, L = 6 × 3, XL = 12 × 2 (Spalten × Zeilen) |
 | 900–1279 px | 6 | S = 3 Spalten, alles andere volle Breite |
-| 720–899 px | 6 | Sidebar wird Drawer, Krümelpfad zeigt nur das letzte Element |
+| 720–899 px | 6 | Krümelpfad zeigt nur das letzte Element |
 | 520–719 px | 2 | Widgets mit Inhaltshöhe |
 | unter 520 px | 1 | Aktionsleisten als Raster, Onboarding-Schritte als „Schritt N von 6“ |
+
+Die Seitenleiste gibt es ab 1024 px, siehe „Navigation“.
+
+## Navigation
+
+Stand 31.12.2026. Der Code liegt in `apps/web/src/app/navigation.tsx` und `AppLayout.tsx`.
+
+- **Ab 1024 px** steht die Navigation links: Übersicht, Alarme, Protokoll, alle Integrationen, Einstellungen. Name und
+  Konto bleiben stehen, dazwischen scrollt die Liste.
+- **Darunter** steht oben eine Leiste mit Name und Verbindung und unten eine mit Übersicht, Alarmen und Menü. Das Menü
+  ist ein Drawer mit derselben Navigation. Beide Leisten verdecken nichts, was den Fokus hat.
+- **Ein Zeichen steht nur an Integrationen mit Problem.** Es zeigt das Schlimmste aus offenen Alarmen, Objekten mit
+  Warnung oder Fehler und fehlschlagenden Abfragen. Lässt sich das nicht laden, steht „Zustand unbekannt“ darunter,
+  denn ohne Zeichen sähe alles gut aus.
+- **An „Alarme“ steht die Anzahl der offenen**, auch der übernommenen, und im Titel des Tabs noch einmal.
+- **Einstellungen und Alarme sind je eine Seite mit Reitern.** Integrationen, Konten, Instanz, Regeln und Kanäle sehen
+  nur Admins, ebenso das Protokoll. Alte Adressen führen auf die neuen.
 
 ## Varianten (Picker)
 

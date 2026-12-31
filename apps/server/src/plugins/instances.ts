@@ -284,7 +284,7 @@ export class InstanceStore {
   view(
     plugin: ServerPlugin | null,
     row: InstanceRow,
-    { health, category }: { health: InstanceHealth; category: string },
+    { health, category, icon }: { health: InstanceHealth; category: string; icon: string },
   ): InstanceResponse {
     const stored = this.#db
       .select({ field: secrets.field, updatedAt: secrets.updatedAt })
@@ -301,6 +301,7 @@ export class InstanceStore {
       id: row.id,
       pluginId: row.pluginId,
       category,
+      icon,
       name: row.name,
       status: row.status,
       health,

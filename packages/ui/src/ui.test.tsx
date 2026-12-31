@@ -7,9 +7,11 @@ import {
   Choice,
   Entry,
   FieldSet,
+  Icon,
   List,
   Meter,
   Note,
+  pluginIcon,
   Row,
   Section,
   SelectField,
@@ -268,5 +270,26 @@ describe('Choice and Tabs', () => {
     );
     const nav = within(screen.getByRole('navigation', { name: 'Seiten von NAS' }));
     expect(nav.getByRole('link', { name: 'Status' }).className).toBe(tabClass);
+  });
+});
+
+describe('Icon', () => {
+  it('is decoration: what it means stands next to it in words', () => {
+    render(
+      <a href="/p/1">
+        <Icon name="cloud" />
+        Cloudflare
+      </a>,
+    );
+    const link = screen.getByRole('link', { name: 'Cloudflare' });
+    expect(link.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(link.querySelector('path')?.getAttribute('d')).toMatch(/^M[\d.]/);
+  });
+
+  it('draws a plug for a plugin whose icon nobody has drawn yet', () => {
+    expect(pluginIcon('cloud')).toBe('cloud');
+    expect(pluginIcon('rocket')).toBe('plug');
+    // A name that every object knows is no drawing.
+    expect(pluginIcon('toString')).toBe('plug');
   });
 });

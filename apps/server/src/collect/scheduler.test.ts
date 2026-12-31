@@ -465,7 +465,12 @@ describe('Scheduler with collectors from the config', () => {
     events = [];
     await scheduler.restart(updated);
     expect(entities.list({}).map((e) => e.externalId)).toEqual(['a']);
-    expect(events.find((e) => e.type === 'entities')?.data).toMatchObject({ instanceId: row.id, kinds: ['Service'] });
+    expect(events.find((e) => e.type === 'entities')?.data).toMatchObject({
+      instanceId: row.id,
+      kinds: ['Service'],
+      // What went away may have needed attention.
+      problems: true,
+    });
     await scheduler.stopAll();
   });
 });

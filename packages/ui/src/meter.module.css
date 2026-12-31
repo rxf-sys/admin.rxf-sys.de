@@ -33,12 +33,15 @@
   text-align: right;
 }
 
-@media (max-width: 520px) {
+/* Where the row puts the name on a line of its own (list.module.css). */
+@container (max-width: 560px) {
   .meters {
     grid-column: 1 / -1;
     width: auto;
   }
+}
 
+@media (max-width: 520px) {
   .cell {
     grid-template-columns: 2.5rem 2.75rem;
   }

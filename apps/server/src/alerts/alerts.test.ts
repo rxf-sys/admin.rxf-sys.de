@@ -329,10 +329,10 @@ describe('alerts', () => {
     const snapshot = async (afterMs: number, status: 'ok' | 'crit') => {
       t.clock.now += afterMs;
       const entity = { kind: 'Service' as const, externalId: 'web', name: 'Website', status };
-      const { kinds } = store.applySnapshot(ID, 'c', { entities: [entity], metrics: [] }, t.clock.now, {
+      const { kinds, problems } = store.applySnapshot(ID, 'c', { entities: [entity], metrics: [] }, t.clock.now, {
         graceMs: MIN,
       });
-      bus.publish('entities', { instanceId: ID, kinds, version: t.clock.now });
+      bus.publish('entities', { instanceId: ID, kinds, version: t.clock.now, problems });
       await Promise.resolve();
     };
     await snapshot(0, 'crit');

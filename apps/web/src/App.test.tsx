@@ -80,6 +80,7 @@ beforeEach(() => {
   );
   routes.clear();
   on('GET', '/api/alerts', { alerts: [] });
+  on('GET', '/api/entities?status=warn,crit', { entities: [] });
   on('GET', '/api/board', { layout: null });
   calls.length = 0;
   FakeEventSource.opened = [];
@@ -121,6 +122,7 @@ const remembered = (client: QueryClient) =>
       .map(({ state }) => state),
   );
 
+const follow = async (name: string) => fireEvent.click(await screen.findByRole('link', { name }));
 const submit = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -463,7 +465,7 @@ describe('signed in', () => {
     renderAt('/');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     const source = FakeEventSource.opened[0] as FakeEventSource;
-    source.emit('entities', { instanceId: 'x', kinds: ['Service'], version: 1 });
+    source.emit('entities', { instanceId: 'x', kinds: ['Service'], version: 1, problems: true });
     source.emit('metrics', { instanceId: 'x' });
     source.emit('instance', { instanceId: 'x', status: 'active', health: 'ok' });
     source.emit('entities', 'not an object');
@@ -517,6 +519,7 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   id: INSTANCE_ID,
   pluginId: 'uptime',
   category: 'monitoring',
+  icon: 'activity',
   name: 'Dienste',
   status,
   health,
@@ -649,6 +652,8 @@ describe('live connection', () => {
   });
 
   it('says so when signing out fails, and goes on with fresh values', async () => {
+    // Not part of jsdom; the end-to-end tests see where it leads.
+    Element.prototype.scrollIntoView ??= () => {};
     await openOverview();
     await stream.greet();
     on('GET', '/api/auth/session', () => fail(502, 'BAD_GATEWAY'));
@@ -1047,7 +1052,7 @@ describe('managing integrations', () => {
     });
     on('POST', `/api/instances/${INSTANCE_ID}/resume`, () => fail(409, 'INVALID_STATE'));
     const router = renderAt('/');
-    fireEvent.click(await screen.findByRole('link', { name: 'Integrationen' }));
+    await follow('Einstellungen');
     expect(await screen.findByText('Uptime · Aktiv · Abfragen schlagen fehl')).toBeTruthy();
     expect(router.state.location.pathname).toBe('/settings/integrations');
 
@@ -1234,7 +1239,6 @@ describe('managing integrations', () => {
     for (const path of ['/settings/integrations', `/settings/integrations/${INSTANCE_ID}`]) {
       const router = renderAt(path);
       await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-      expect(screen.queryByRole('link', { name: 'Integrationen' })).toBeNull();
       cleanup();
     }
   });
@@ -1268,7 +1272,8 @@ describe('managing accounts', () => {
       return json({ user, password: 'AAAAA-BBBBB' }, 201);
     });
     renderAt('/');
-    fireEvent.click(await screen.findByRole('link', { name: 'Konten' }));
+    await follow('Einstellungen');
+    await follow('Konten');
     const name = await screen.findByLabelText('Benutzername');
     fireEvent.change(name, { target: { value: 'mara' } });
     submit('Konto anlegen');
@@ -1351,7 +1356,6 @@ describe('managing accounts', () => {
     const router = renderAt('/settings/accounts');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(router.state.location.pathname).toBe('/');
-    expect(screen.queryByRole('link', { name: 'Konten' })).toBeNull();
   });
 
   it('changes the own password', async () => {
@@ -1408,7 +1412,7 @@ describe('audit log', () => {
     });
     on('GET', '/api/audit?before=7', { entries: [entry(6, { event: 'setup.completed' })], nextBefore: null });
     renderAt('/');
-    fireEvent.click(await screen.findByRole('link', { name: 'Protokoll' }));
+    await follow('Protokoll');
     const list = await screen.findByRole('list', { name: 'Protokoll' });
     const text = () =>
       within(list)
@@ -1424,7 +1428,7 @@ describe('audit log', () => {
 
   it('filters the list and the download alike', async () => {
     on('GET', '/api/audit?area=action&result=denied&actor=1', { entries: [], nextBefore: null });
-    renderAt('/settings/audit');
+    renderAt('/audit');
     await screen.findByRole('option', { name: 'robin' });
     fireEvent.change(screen.getByLabelText('Bereich'), { target: { value: 'action' } });
     fireEvent.change(screen.getByLabelText('Ergebnis'), { target: { value: 'denied' } });
@@ -1448,7 +1452,7 @@ describe('audit log', () => {
       ...signedIn('done'),
       user: { id: 2, username: 'mara', role: 'operator', locale: null },
     });
-    renderAt('/settings/audit');
+    renderAt('/audit');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
     expect(screen.queryByRole('link', { name: 'Protokoll' })).toBeNull();
   });
@@ -1476,7 +1480,8 @@ describe('instance settings', () => {
       return json(body);
     });
     renderAt('/');
-    fireEvent.click(await screen.findByRole('link', { name: 'Instanz' }));
+    await follow('Einstellungen');
+    await follow('Instanz');
     await screen.findByLabelText('Name');
     expect(document.title).toBe('rxf-sys Control');
     type('Name', 'Heimserver');
@@ -1526,9 +1531,9 @@ describe('instance settings', () => {
       ...signedIn('done'),
       user: { id: 2, username: 'mara', role: 'operator', locale: null },
     });
-    renderAt('/settings/instance');
+    const router = renderAt('/settings/instance');
     await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
-    expect(screen.queryByRole('link', { name: 'Instanz' })).toBeNull();
+    expect(router.state.location.pathname).toBe('/');
   });
 });
 
@@ -1651,6 +1656,7 @@ describe('alerts', () => {
       events: [
         { ...event, id: 2, type: 'acknowledged', userName: 'robin' },
         { ...event, type: 'fired' },
+        { ...event, id: 3, type: 'fired', targetName: 'Dienste' },
       ],
     });
     renderAt('/');
@@ -1662,13 +1668,15 @@ describe('alerts', () => {
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringMatching(/^pve1Übernommen.*CPU hoch · Dienste · robin$/),
       expect.stringMatching(/^pve1Ausgelöst.*CPU hoch · Dienste$/),
+      // About the integration itself.
+      expect.stringMatching(/^DiensteAusgelöst.*CPU hoch$/),
     ]);
     expect(screen.queryByRole('heading', { name: 'Regeln' })).toBeNull();
     expect(calls.some((call) => call.key === 'GET /api/alert-rules')).toBe(false);
   });
 
   it('describes the rules, switches them and edits a shipped one', async () => {
-    renderAt('/alerts');
+    renderAt('/alerts/rules');
     const list = await screen.findByRole('list', { name: 'Regeln' });
     const text = within(list)
       .getAllByRole('listitem')
@@ -1723,7 +1731,8 @@ describe('alerts', () => {
     on('GET', '/api/alerts', { alerts: [alert(1, { entityId: null, targetName: 'Dienste' })] });
     renderAt('/');
     expect((await screen.findByText(/^Ausfall · seit/)).textContent).not.toContain('Dienste');
-    fireEvent.click(screen.getByRole('link', { name: 'Regeln und Verlauf' }));
+    await follow('Verlauf');
+    await follow('Regeln und Kanäle');
     const items = within(await screen.findByRole('list', { name: 'Regeln' })).getAllByRole('listitem');
     expect(items[0]?.textContent).toMatch(/^Abfragen schlagen fehlKritisch.*nicht erreichbar ist · länger als 3 min/);
     expect(items[1]?.textContent).toMatch(/^Dienst eingeschränkt.*Dienste eingeschränkt · länger als 3 min/);
@@ -1763,14 +1772,14 @@ describe('alerts', () => {
   });
 
   it('lists channels with the alerts instead of on the overview', async () => {
-    renderAt('/alerts');
+    renderAt('/alerts/rules');
     expect(await screen.findByText('Noch kein Kanal eingerichtet. Alarme stehen nur hier.')).toBeTruthy();
     cleanup();
     const channel = { ...instance('active', 'failing'), category: 'channel', pluginId: 'email', name: 'Post' };
     on('GET', '/api/instances', {
       instances: [channel, { ...channel, id: 'c2', name: 'Zweitpost', status: 'draft', health: 'idle' }],
     });
-    const router = renderAt('/alerts');
+    const router = renderAt('/alerts/rules');
     const items = within(await screen.findByRole('list', { name: 'Benachrichtigungen' })).getAllByRole('listitem');
     expect(items[0]?.textContent).toMatch(/^PostNachrichten kommen nicht an/);
     expect(items[1]?.textContent).toMatch(/^ZweitpostEntwurf/);
@@ -1783,7 +1792,7 @@ describe('alerts', () => {
   });
 
   it('creates and removes rules', async () => {
-    renderAt('/alerts');
+    renderAt('/alerts/rules');
     fireEvent.click(await screen.findByRole('button', { name: 'Regel anlegen' }));
     await screen.findByRole('dialog', { name: 'Neue Regel' });
     type('Art', 'expiry');

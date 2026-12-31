@@ -15,6 +15,7 @@ import { AppLayout } from './app/AppLayout.tsx';
 import { LoadError } from './app/boundary.tsx';
 import { DashboardPage } from './app/dashboard.tsx';
 import { PluginPage } from './app/plugin-page.tsx';
+import { TabbedPage } from './app/tabbed-page.tsx';
 import { EnrolPage, LoginPage, SetupPage, VerifyPage } from './auth/pages.tsx';
 import { t } from './i18n.ts';
 import { stageOf, stagePaths, useIsAdmin, useSession } from './session.ts';
@@ -48,11 +49,6 @@ function Root() {
   return <Outlet />;
 }
 
-function Dashboard() {
-  const session = useSession();
-  return session.data?.authenticated ? <DashboardPage role={session.data.user.role} /> : null;
-}
-
 /** Every role may read plugin pages, like the widgets; the API checks what it hands out. */
 function Plugin() {
   const { instanceId } = useParams({ strict: false });
@@ -66,10 +62,40 @@ function ForAdmins() {
 
 function SignedIn() {
   const session = useSession();
-  const isAdmin = useIsAdmin();
   if (!session.data?.authenticated) return null;
   const { user, instance } = session.data;
-  return <AppLayout name={instance.name} username={user.username} isAdmin={isAdmin} />;
+  return <AppLayout name={instance.name} username={user.username} />;
+}
+
+function Alerts() {
+  return (
+    <TabbedPage
+      title={t('alerts.title')}
+      tabs={[
+        ['/alerts', t('alerts.tab.open')],
+        ['/alerts/rules', t('alerts.tab.rules')],
+      ]}
+    />
+  );
+}
+
+function Settings() {
+  return (
+    <TabbedPage
+      title={t('nav.settings')}
+      tabs={[
+        ['/settings/integrations', t('integrations.title')],
+        ['/settings/accounts', t('accounts.title')],
+        ['/settings/security', t('security.title')],
+        ['/settings/instance', t('instance.title')],
+      ]}
+    />
+  );
+}
+
+/** The first tab one may open. */
+function SettingsStart() {
+  return <Navigate to={useIsAdmin() ? '/settings/integrations' : '/settings/security'} replace />;
 }
 
 /**
@@ -82,7 +108,8 @@ function onDemand(load: () => Promise<RouteComponent>) {
 }
 
 const accounts = onDemand(() => import('./app/accounts.tsx').then((page) => page.AccountsPage));
-const alerts = onDemand(() => import('./app/alert-rules.tsx').then((page) => page.AlertsPage));
+const alertRules = onDemand(() => import('./app/alert-rules.tsx').then((page) => page.RulesPage));
+const alerts = onDemand(() => import('./app/alerts-page.tsx').then((page) => page.AlertsPage));
 const audit = onDemand(() => import('./app/audit.tsx').then((page) => page.AuditPage));
 const editIntegration = onDemand(() => import('./app/integrations.tsx').then((page) => page.EditIntegrationPage));
 const instance = onDemand(() => import('./app/instance.tsx').then((page) => page.InstancePage));
@@ -93,6 +120,10 @@ const security = onDemand(() => import('./app/pages.tsx').then((page) => page.Se
 const rootRoute = createRootRoute({ component: Root });
 const appRoute = createRoute({ getParentRoute: () => rootRoute, id: 'app', component: SignedIn });
 const adminRoute = createRoute({ getParentRoute: () => appRoute, id: 'admin', component: ForAdmins });
+const alertsRoute = createRoute({ getParentRoute: () => appRoute, path: '/alerts', component: Alerts });
+const alertsAdminRoute = createRoute({ getParentRoute: () => alertsRoute, id: 'admin', component: ForAdmins });
+const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: '/settings', component: Settings });
+const settingsAdminRoute = createRoute({ getParentRoute: () => settingsRoute, id: 'admin', component: ForAdmins });
 
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/setup', component: SetupPage }),
@@ -100,19 +131,35 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/login/verify', component: VerifyPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/enrol', component: EnrolPage }),
   appRoute.addChildren([
-    createRoute({ getParentRoute: () => appRoute, path: '/', component: Dashboard }),
+    createRoute({ getParentRoute: () => appRoute, path: '/', component: DashboardPage }),
     createRoute({ getParentRoute: () => appRoute, path: '/p/$instanceId/$', component: Plugin }),
-    createRoute({ getParentRoute: () => appRoute, path: '/alerts' }).lazy(alerts),
-    createRoute({ getParentRoute: () => appRoute, path: '/settings/security' }).lazy(security),
+    alertsRoute.addChildren([
+      createRoute({ getParentRoute: () => alertsRoute, path: '/' }).lazy(alerts),
+      alertsAdminRoute.addChildren([
+        createRoute({ getParentRoute: () => alertsAdminRoute, path: '/rules' }).lazy(alertRules),
+      ]),
+    ]),
+    settingsRoute.addChildren([
+      createRoute({ getParentRoute: () => settingsRoute, path: '/', component: SettingsStart }),
+      createRoute({ getParentRoute: () => settingsRoute, path: '/security' }).lazy(security),
+      settingsAdminRoute.addChildren([
+        createRoute({ getParentRoute: () => settingsAdminRoute, path: '/integrations' }).lazy(integrations),
+        createRoute({ getParentRoute: () => settingsAdminRoute, path: '/accounts' }).lazy(accounts),
+        createRoute({ getParentRoute: () => settingsAdminRoute, path: '/instance' }).lazy(instance),
+      ]),
+    ]),
+    // The log had its place in the settings until December 2026.
+    createRoute({
+      getParentRoute: () => appRoute,
+      path: '/settings/audit',
+      component: () => <Navigate to="/audit" replace />,
+    }),
     adminRoute.addChildren([
+      createRoute({ getParentRoute: () => adminRoute, path: '/audit' }).lazy(audit),
       createRoute({ getParentRoute: () => adminRoute, path: '/onboarding' }).lazy(onboarding),
-      createRoute({ getParentRoute: () => adminRoute, path: '/settings/integrations' }).lazy(integrations),
       createRoute({ getParentRoute: () => adminRoute, path: '/settings/integrations/$instanceId' }).lazy(
         editIntegration,
       ),
-      createRoute({ getParentRoute: () => adminRoute, path: '/settings/accounts' }).lazy(accounts),
-      createRoute({ getParentRoute: () => adminRoute, path: '/settings/audit' }).lazy(audit),
-      createRoute({ getParentRoute: () => adminRoute, path: '/settings/instance' }).lazy(instance),
     ]),
   ]),
 ]);

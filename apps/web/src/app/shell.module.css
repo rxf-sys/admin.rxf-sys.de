@@ -1,0 +1,392 @@
+/*
+ * The frame of the app: a bar at the top and one at the bottom, and from 1024 px on a sidebar with the whole
+ * navigation instead.
+ */
+
+.shell {
+  /* A phone on its side has its camera there. */
+  --edge-left: max(var(--gutter), env(safe-area-inset-left));
+  --edge-right: max(var(--gutter), env(safe-area-inset-right));
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+}
+
+/* What gets the focus, or is jumped to, must not end up behind one of the bars. */
+html:has(.shell) {
+  scroll-padding: 72px 0;
+}
+
+.side {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-4);
+  min-height: 56px;
+  padding: var(--sp-2) var(--edge-right) var(--sp-2) var(--edge-left);
+  background: var(--sunken);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--font-head);
+  font-weight: var(--fw-head);
+  font-stretch: var(--stretch-head);
+  overflow-wrap: anywhere;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+
+.live[data-live]::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.live[data-live="false"] {
+  color: var(--warn);
+}
+
+/* A ring instead of a dot, so the state does not hang on the colour alone. */
+.live[data-live="false"]::before {
+  border: 2px solid currentColor;
+  background: none;
+}
+
+.main {
+  width: 100%;
+  max-width: var(--content-max);
+  padding: var(--sp-6) var(--edge-right) var(--sp-8) var(--edge-left);
+  display: grid;
+  gap: var(--sp-6);
+  align-content: start;
+}
+
+.main:focus {
+  outline: none;
+}
+
+/* ---------- The navigation, beside the page or in the menu ---------- */
+
+.nav {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+}
+
+.entry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--hit-min);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+  border-radius: var(--r-control);
+  color: var(--body);
+  line-height: var(--lh-ui);
+  text-decoration: none;
+}
+
+.entry > svg {
+  color: var(--faint);
+}
+
+.entry:hover {
+  background: var(--tile);
+  color: var(--ink);
+}
+
+.entry[aria-current="page"] {
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+}
+
+.entry[aria-current="page"] > svg {
+  color: var(--ink);
+}
+
+/* At the edge of the sidebar, which leaves this much room beside its entries. */
+.entry[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset: var(--sp-2) auto var(--sp-2) calc(-1 * var(--sp-3));
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+.entryName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sign {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-2);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.sign[data-severity="warn"] {
+  color: var(--warn);
+}
+
+.sign[data-severity="crit"] {
+  color: var(--crit);
+}
+
+.group {
+  margin: var(--sp-4) 0;
+}
+
+.groupTitle,
+.groupNote {
+  padding: 0 var(--sp-3) var(--sp-1);
+  color: var(--faint);
+  font-size: var(--fs-2);
+}
+
+.groupTitle {
+  font-weight: var(--fw-medium);
+}
+
+.groupList {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.user {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-2);
+  line-height: var(--lh-ui);
+}
+
+.userName {
+  display: block;
+  color: var(--ink);
+  font-size: var(--fs-4);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Narrow windows: the bar at the bottom and the menu ---------- */
+
+.side > .nav,
+.side > .account {
+  display: none;
+}
+
+.quick {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line);
+  background: var(--sunken);
+}
+
+.quick > * {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: var(--sp-1);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: var(--fw-medium) var(--fs-2) / var(--lh-ui) var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.quick > :focus-visible {
+  outline-offset: -4px;
+}
+
+.quick > [aria-current="page"] {
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+}
+
+.quick > [aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 36px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--accent);
+}
+
+.badge {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--muted);
+  color: var(--bg);
+  font-size: var(--fs-1);
+  font-weight: var(--fw-bold);
+  line-height: 18px;
+  text-align: center;
+}
+
+.badge[data-severity="warn"] {
+  background: var(--warn);
+}
+
+.badge[data-severity="crit"] {
+  background: var(--crit);
+}
+
+.menu {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, 86vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--sunken);
+  color: var(--body);
+  overscroll-behavior: contain;
+}
+
+.menu::backdrop {
+  background: var(--veil);
+}
+
+.menuBody {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3) calc(var(--sp-4) + env(safe-area-inset-bottom));
+  padding-left: max(var(--sp-3), env(safe-area-inset-left));
+}
+
+.menuClose {
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--body);
+  cursor: pointer;
+}
+
+.menuBody > .account {
+  padding: var(--sp-4) var(--sp-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+/* A phone on its side: the page needs the height more than the bar at the top does. */
+@media (max-height: 480px) {
+  .side {
+    position: static;
+  }
+
+  html:has(.shell) {
+    scroll-padding-top: 0;
+  }
+}
+
+/* ---------- From 1024 px on: the sidebar ---------- */
+
+@media (min-width: 1024px) {
+  html:has(.shell) {
+    scroll-padding: 0;
+  }
+
+  .shell {
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  /* Name and account stay in place, the navigation between them scrolls. */
+  .side {
+    position: sticky;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    align-items: stretch;
+    justify-content: stretch;
+    gap: 0;
+    height: 100dvh;
+    padding: var(--sp-5) 0 var(--sp-3);
+  }
+
+  .brand {
+    padding: 0 var(--sp-5) var(--sp-4);
+  }
+
+  /* The room at the top is for the ring around the first entry, which would be cut off otherwise. */
+  .side > .nav {
+    display: grid;
+    padding: var(--sp-1) var(--sp-3) var(--sp-3);
+    overflow-y: auto;
+  }
+
+  .side > .live {
+    padding: var(--sp-3) var(--sp-6) var(--sp-1);
+  }
+
+  .side > .account {
+    display: flex;
+    padding: var(--sp-1) var(--sp-3) 0 var(--sp-6);
+  }
+
+  .entry {
+    min-height: 36px;
+  }
+
+  .main {
+    padding: var(--sp-7) var(--gutter) var(--sp-9);
+  }
+
+  .quick {
+    display: none;
+  }
+}

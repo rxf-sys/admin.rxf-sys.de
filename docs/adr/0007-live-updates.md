@@ -26,9 +26,9 @@ Der Weg zum Browser führt über Cloudflare Tunnel und Caddy.
 
 | Ereignis | Daten | Wirkung im Browser |
 |---|---|---|
-| `entities` | `instanceId`, `kinds[]`, `version` | invalidiert passende Query-Keys (`['entities', instanceId, kind]`) |
+| `entities` | `instanceId`, `kinds[]`, `version`, `problems` | invalidiert passende Query-Keys (`['entities', instanceId, kind]`), mit `problems` auch die Liste der Probleme (Nachtrag vom 31.12.2026) |
 | `metrics` | `instanceId` | lädt die Verläufe dieser Instanz neu (Nachtrag vom 30.12.2026) |
-| `instance` | `instanceId`, `status`, `health` | aktualisiert Plugin-Status (pausiert, Fehler, Circuit Breaker offen) |
+| `instance` | `instanceId`, `status`, `health` | aktualisiert Plugin-Status (pausiert, Fehler, Circuit Breaker offen), dazu Alarme und die Liste der Probleme |
 | `alert` | `ruleId`, `entityId`, `state` | aktualisiert Alarm-Widgets, Toast bei neuen `crit` |
 | `job` | `jobId`, `progress`, `state`, `result` | Fortschritt und Ergebnis-Toast für Aktionen |
 | `session` | `revoked` | erzwingt Abmeldung im Tab |
@@ -141,3 +141,14 @@ für ein fremdes Ereignis.
 - **Nicht öfter als nötig:** erst, wenn seit dem letzten Laden ein ganzer Schritt vergangen ist. Bei 24 Stunden in 48
   Schritten ist das höchstens alle 30 min. Den aktuellen Wert zeigt die Karte wie bisher sofort, er steht an der
   Entität.
+
+## Nachtrag: Zeichen in der Navigation (31.12.2026)
+
+**Anlass:** Die Navigation zeigt auf jeder Seite, an welcher Integration etwas zu tun ist. Dafür bei jedem Ereignis die
+Objekte aller Integrationen zu laden, wäre zu viel.
+
+- **`GET /api/entities?status=warn,crit`** liefert nur, was Aufmerksamkeit braucht. Der Query-Key ist `['problems']`.
+- **`entities` nennt `problems`:** `true`, wenn sich diese Liste geändert hat, also wer darauf steht oder Name, Zustand
+  oder Grund. Nur dann lädt der Tab sie wegen dieses Ereignisses neu. Ein Problem, das andauert, kostet keine weitere
+  Anfrage.
+- **Außerdem lädt er sie** nach jedem `instance`-Ereignis und nach einer Unterbrechung der Verbindung.

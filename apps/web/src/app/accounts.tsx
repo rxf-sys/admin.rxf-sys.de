@@ -252,9 +252,13 @@ export function AccountsPage() {
 
   return (
     <>
-      <h1>{t('accounts.title')}</h1>
-      <section className={ui.card}>
-        <p className={ui.muted}>{t('accounts.intro')}</p>
+      <section className={ui.card} aria-labelledby="accounts-title">
+        <div className={ui.field}>
+          <h2 id="accounts-title" className={ui.cardTitle}>
+            {t('accounts.title')}
+          </h2>
+          <p className={ui.muted}>{t('accounts.intro')}</p>
+        </div>
         <FormError message={accounts.isError ? errorText(accounts.error) : null} />
         <div ref={status} role="status" tabIndex={-1} hidden={!outcome} className={`${ui.callout} ${ui.ok}`}>
           {outcome ? (

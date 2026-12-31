@@ -1,5 +1,14 @@
 import { expect } from '@playwright/test';
-import { credentials, expectAccessible, saveCredentials, shoot, signIn, takeBackupCode, test } from './support.ts';
+import {
+  credentials,
+  expectAccessible,
+  openMenu,
+  saveCredentials,
+  shoot,
+  signIn,
+  takeBackupCode,
+  test,
+} from './support.ts';
 
 test('the login screen is accessible and reports wrong credentials', async ({ page }, testInfo) => {
   await page.goto('/');
@@ -49,8 +58,9 @@ test('sign-in with the second factor opens the overview', async ({ page }, testI
 
 test('security: session list and new backup codes behind a re-authentication', async ({ page }, testInfo) => {
   await signIn(page);
+  await openMenu(page);
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('link', { name: 'Sicherheit' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Sicherheit' })).toBeVisible();
   await expect(page.getByText('Dieses Gerät')).toBeVisible();
   await expectAccessible(page);
   await shoot(page, 'security', testInfo);
@@ -80,6 +90,7 @@ test('security: session list and new backup codes behind a re-authentication', a
 
 test('signing out returns to the login and ends the session', async ({ page }) => {
   await signIn(page);
+  await openMenu(page);
   await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/settings/security');
@@ -102,7 +113,7 @@ test('passkeys: add one behind a re-authentication, then sign in with it alone',
   });
 
   await signIn(page);
-  await page.getByRole('link', { name: 'Sicherheit' }).click();
+  await page.goto('/settings/security');
   const name = `E2E ${testInfo.project.name}`;
   await page.getByLabel('Name des neuen Passkeys').fill(name);
   await page.getByRole('button', { name: 'Passkey hinzufügen' }).click();
@@ -114,6 +125,7 @@ test('passkeys: add one behind a re-authentication, then sign in with it alone',
   await expectAccessible(page);
   await shoot(page, 'security-passkeys', testInfo);
 
+  await openMenu(page);
   await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole('button', { name: 'Mit Passkey anmelden' }).click();

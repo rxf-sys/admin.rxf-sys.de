@@ -125,6 +125,55 @@ describe('EntityStore.applySnapshot', () => {
     expect(store.list({ kind: 'Service' })).toHaveLength(2);
     expect(store.markPaused('missing', T0)).toEqual([]);
   });
+
+  it('lists what has one of the asked states, across instances or within one', () => {
+    const entities = [service('a'), service('b', 'warn'), service('c', 'crit')];
+    store.applySnapshot('i1', 'http', { entities, metrics: [] }, T0, { graceMs: MIN });
+    store.applySnapshot('i2', 'http', { entities: [service('d', 'crit')], metrics: [] }, T0, { graceMs: MIN });
+    const names = (filter: Parameters<typeof store.list>[0]) => store.list(filter).map((e) => e.externalId);
+    expect(names({ status: ['warn', 'crit'] })).toEqual(['b', 'c', 'd']);
+    expect(names({ status: ['crit'], instanceId: 'i1' })).toEqual(['c']);
+    expect(names({ status: ['paused'] })).toEqual([]);
+  });
+
+  describe('says whether the list of what needs attention has changed', () => {
+    const run = (collector: string, entities: object[], ts = T0) =>
+      store.applySnapshot('i1', collector, { entities, metrics: [] }, ts, { graceMs: MIN }).problems;
+
+    it('when an object joins it, leaves it or says something else, and not while a problem just lasts', () => {
+      expect(run('http', [service('a')])).toBe(false);
+      expect(run('http', [service('a', 'warn')])).toBe(true);
+      expect(run('http', [service('a', 'warn')])).toBe(false);
+      expect(run('http', [{ ...service('a', 'warn'), statusReason: 'HTTP_SLOW' }])).toBe(true);
+      expect(run('http', [{ ...service('a', 'warn'), statusReason: 'HTTP_SLOW', name: 'b' }])).toBe(true);
+      expect(run('http', [{ ...service('a', 'crit'), statusReason: 'HTTP_SLOW', name: 'b' }])).toBe(true);
+      expect(run('http', [service('a')])).toBe(true);
+      expect(run('http', [service('a')])).toBe(false);
+    });
+
+    it('when another takes the place of the only one', () => {
+      expect(run('http', [service('a', 'crit'), service('b')])).toBe(true);
+      expect(run('http', [service('a'), service('b', 'crit')])).toBe(true);
+    });
+
+    it('when an object goes missing, once that is certain', () => {
+      expect(run('http', [service('a', 'crit')])).toBe(true);
+      expect(run('http', [], T0 + 1)).toBe(false);
+      expect(run('http', [], T0 + 2 * MIN)).toBe(true);
+      expect(run('http', [], T0 + 3 * MIN)).toBe(false);
+    });
+
+    it('when another collector takes an object over and finds nothing wrong', () => {
+      expect(run('checks', [service('a', 'crit')])).toBe(true);
+      expect(run('checks-60s', [service('a')])).toBe(true);
+      expect(run('checks', [])).toBe(false);
+    });
+
+    it('for its own instance only', () => {
+      store.applySnapshot('i2', 'http', { entities: [service('x', 'crit')], metrics: [] }, T0, { graceMs: MIN });
+      expect(run('http', [service('a')])).toBe(false);
+    });
+  });
 });
 
 describe('removing entities', () => {

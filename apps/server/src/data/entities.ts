@@ -1,4 +1,4 @@
-import { type EntityKind, type EntityLink, type EntityResponse, entityKind } from '@rxf/contracts';
+import { type EntityKind, type EntityLink, type EntityResponse, type EntityStatus, entityKind } from '@rxf/contracts';
 import type { CollectResult } from '@rxf/sdk';
 import { and, eq, inArray, isNull, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod/mini';
@@ -73,8 +73,13 @@ function validate(result: unknown): CollectResult {
   return parsed.data as CollectResult;
 }
 
+/** States that need attention. */
+const problemStates: EntityStatus[] = ['warn', 'crit'];
+
 export interface SnapshotOutcome {
   kinds: EntityKind[];
+  /** Whether the list of what needs attention has changed: who is on it, or their names, states and reasons. */
+  problems: boolean;
   seriesIds: number[];
 }
 
@@ -100,7 +105,19 @@ export class EntityStore {
     const { graceMs } = options;
     const result = validate(raw);
     const db = this.#handle.db;
+    const sameCollector = and(eq(entities.instanceId, instanceId), eq(entities.collectorId, collectorId));
+    // Of the whole instance: a run can take over what another collector reported before.
+    const listProblems = () =>
+      JSON.stringify(
+        db
+          .select({ id: entities.id, name: entities.name, status: entities.status, reason: entities.statusReason })
+          .from(entities)
+          .where(and(eq(entities.instanceId, instanceId), inArray(entities.status, problemStates)))
+          .orderBy(entities.id)
+          .all(),
+      );
     return db.transaction(() => {
+      const problemsBefore = listProblems();
       const ids = new Map<string, number>();
       for (const entity of result.entities) {
         const values = {
@@ -124,7 +141,6 @@ export class EntityStore {
 
       const present = [...ids.values()];
       const notPresent = present.length > 0 ? notInArray(entities.id, present) : undefined;
-      const sameCollector = and(eq(entities.instanceId, instanceId), eq(entities.collectorId, collectorId));
       // Series and points follow through ON DELETE CASCADE.
       const missing =
         options.onMissing === 'delete'
@@ -155,7 +171,7 @@ export class EntityStore {
         })),
       );
       const kinds = new Set<EntityKind>([...result.entities.map((e) => e.kind), ...missing.map((m) => m.kind)]);
-      return { kinds: [...kinds], seriesIds };
+      return { kinds: [...kinds], problems: listProblems() !== problemsBefore, seriesIds };
     });
   }
 
@@ -287,11 +303,16 @@ export class EntityStore {
     return [...new Set(rows.map((row) => row.kind))];
   }
 
-  list(filter: { instanceId?: string | undefined; kind?: EntityKind | undefined }): EntityResponse[] {
+  list(filter: {
+    instanceId?: string | undefined;
+    kind?: EntityKind | undefined;
+    status?: EntityStatus[] | undefined;
+  }): EntityResponse[] {
     return this.#rows(
       and(
         filter.instanceId ? eq(entities.instanceId, filter.instanceId) : undefined,
         filter.kind ? eq(entities.kind, filter.kind) : undefined,
+        filter.status ? inArray(entities.status, filter.status) : undefined,
       ),
     );
   }

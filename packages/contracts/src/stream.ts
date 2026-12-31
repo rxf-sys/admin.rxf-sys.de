@@ -26,7 +26,13 @@ export const STREAM_HEARTBEAT_MS = 25_000;
 export const streamEventData = {
   hello: z.object({ connectionId: z.string() }),
   ping: z.object({}),
-  entities: z.object({ instanceId: z.string(), kinds: z.array(entityKind), version: z.number() }),
+  entities: z.object({
+    instanceId: z.string(),
+    kinds: z.array(entityKind),
+    version: z.number(),
+    /** Whether the list of what needs attention may have changed: who is on it, or their names, states and reasons. */
+    problems: z.boolean(),
+  }),
   metrics: z.object({ instanceId: z.string() }),
   instance: z.object({
     instanceId: z.string(),
