@@ -555,20 +555,36 @@ describe('Scheduler and how old the data is', () => {
     await scheduler.stopAll();
   });
 
-  it('counts from then on when the clock is set back, instead of waiting for it to catch up', async () => {
+  it.each([0, 120])('counts from then on when the clock is set back after %i minutes', async (minutes) => {
     const { scheduler, row } = setup({ maxConcurrent: 2, second: { activeMs: MINUTE, backgroundMs: 5 * MINUTE } });
     await scheduler.start(row);
-    await wait(0);
+    await wait(minutes * MINUTE);
     vi.setSystemTime(Date.now() - 60 * MINUTE);
     const at = Date.now();
+    events = [];
     await wait(4 * MINUTE);
     // The second one has not run again yet. What it brought is neither new nor the other one's fault.
-    expect(sent('collected')).toHaveLength(6);
+    expect(sent('collected')).toHaveLength(4);
     expect(scheduler.freshness(row.id).overdue).toEqual([]);
 
     answers.set('a', hang);
     await wait(30 * MINUTE);
     expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'a', collectedAt: at + 4 * MINUTE }]);
+    await scheduler.stopAll();
+  });
+
+  it('names a part in time when the clock is set back while someone watches', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    await wait(0);
+    scheduler.watch('conn-1', [row.id]);
+    await wait(10_000);
+    vi.setSystemTime(Date.now() - 60 * MINUTE);
+    const next = Date.now() + 10_000;
+    answers.set('b', hang);
+    await wait(60_000);
+    // It notices the clock with the next query.
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'b', collectedAt: next }]);
     await scheduler.stopAll();
   });
 
