@@ -123,21 +123,40 @@ test('every widget shows its data, is accessible and fits the screen', async ({ 
   expect(unknown).toEqual([]);
 });
 
-for (const { instance, pages } of boards) {
-  const titles = Object.keys(pages);
-  if (titles.length === 0) continue;
-  test(`the pages of ${instance.name} show their data, are accessible and fit the screen`, async ({
+/** The names of all buttons and links, the way a screen reader hears them. */
+async function offers(place: Locator): Promise<string[]> {
+  const names = [...(await place.ariaSnapshot()).matchAll(/(?:button|link) "([^"]+)"/g)].map(([, name = '']) => name);
+  return [...new Set(names)];
+}
+
+for (const { instance, widgets, pages } of boards) {
+  test(`the page of ${instance.name} offers all its card does, is accessible and fits the screen`, async ({
     page,
   }, testInfo) => {
     const unknown = await serveBoards(page);
-    await page.goto(`/`);
-    await bringUp(page, instance.name);
+    await page.goto('/');
+    const card = await bringUp(page, instance.name);
+    await expect(card.getByRole('heading', { level: 3 })).toHaveText(Object.keys(widgets));
+    await expect(card.getByText('Wird geladen')).toHaveCount(0);
+    const onCard = (await offers(card)).filter((name) => name !== instance.name);
+
+    await card.getByRole('link', { name: instance.name, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: instance.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(Object.keys(widgets));
+    for (const text of Object.values(widgets).flat()) await expect(page.getByText(text).first()).toBeVisible();
+    expect(await offers(page.getByRole('main'))).toEqual(expect.arrayContaining(onCard));
+    await expectToFit(page);
+    await expectAccessible(page);
+    await shoot(page, `page-${instance.pluginId}`, testInfo);
+
     // A new page has to come with expectations.
-    const nav = page.getByRole('navigation', { name: `Seiten von ${instance.name}` });
-    await expect(nav.getByRole('link')).toHaveText(titles);
+    const titles = Object.keys(pages);
+    const tabs = page.getByRole('navigation', { name: `Seiten von ${instance.name}` });
+    await expect(tabs.getByRole('link')).toHaveText(titles.length > 0 ? ['Status', ...titles] : []);
     for (const [index, [title, texts]] of Object.entries(pages).entries()) {
-      await nav.getByRole('link', { name: title, exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+      const tab = tabs.getByRole('link', { name: title, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-current', 'page');
       for (const text of texts) await expect(page.getByText(text).first()).toBeVisible();
       await expectToFit(page);
       await expectAccessible(page);
@@ -146,6 +165,22 @@ for (const { instance, pages } of boards) {
     expect(unknown).toEqual([]);
   });
 }
+
+test('the page of an integration starts at the top, and going back leads to its card again', async ({ page }) => {
+  await serveBoards(page);
+  await page.goto('/');
+  // The browser remembers the distance from the top, so the page has to have its full height before one leaves.
+  for (const { instance } of boards) await bringUp(page, instance.name);
+  await expect(page.getByText('Wird geladen')).toHaveCount(0);
+  const link = (await bringUp(page, 'Docker')).getByRole('link', { name: 'Docker', exact: true });
+  await link.scrollIntoViewIfNeeded();
+  const place = await link.boundingBox();
+  await link.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Docker', exact: true })).toBeInViewport();
+  await page.goBack();
+  // The cards above have to be as high as before at once, although each of them loads anew.
+  await expect.poll(() => link.boundingBox()).toEqual(place);
+});
 
 for (const { instance, detail } of boards) {
   if (!detail) continue;

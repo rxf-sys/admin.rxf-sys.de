@@ -341,3 +341,14 @@ Seite „Aufgaben“: fehlgeschlagene Tasks der letzten 7 Tage, nur lesend. Feld
 - **Datenschutz:** Wer einen Task gestartet hat, wird nicht gespeichert. Die Fehlermeldung (eine Zeile, gekürzt) sieht jede
   Rolle.
 - **Offen:** Alarm für fehlgeschlagene `vzdump`-Tasks, Task-Log, Gäste ohne Backup-Job.
+
+## Seite „Gäste“ in Schritt 6 des Verbesserungsplans (30.12.2026)
+
+Alle VMs und Container in einer Tabelle, zum Sortieren und zum Filtern nach Name, ID und Zustand. Sie liest nur, was
+der Collector schon speichert. Kein neues Recht, keine neue Abfrage.
+
+- **Reihenfolge:** nach Namen, solange niemand etwas anderes wählt. Nach CPU sortiert würden die Zeilen mit jeder
+  Messung springen. Was keinen Messwert hat, steht immer am Ende.
+- **Backup:** aus den Verknüpfungen mit Sicherungen anderer Integrationen. Ohne solche fehlt die Spalte.
+- **Schmale Fenster:** ID, Laufzeit und Backup fallen weg, sie stehen auch im Widget.
+- **Aktionen** bleiben am Widget auf dem Reiter „Status“.

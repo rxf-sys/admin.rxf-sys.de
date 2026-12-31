@@ -2,9 +2,9 @@
 import type { PageProps, WebPlugin, WidgetProps } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { App } from './App.tsx';
 import { pageHref } from './app/page-link.tsx';
@@ -88,6 +88,14 @@ const gone = vi.hoisted(() => async () => {
 vi.mock('./plugins.generated.ts', () => ({
   webPluginRegistry: {
     demo: async () => ({ default: plugin }),
+    single: async () => ({ default: { id: 'single', widgets: plugin.widgets } }),
+    empty: async () => ({ default: { id: 'empty', widgets: {} } }),
+    half: async () => ({
+      default: {
+        id: 'half',
+        widgets: { gone: { title: { de: 'Fehlt', en: 'Gone' }, sizes: ['L'], component: gone }, ...plugin.widgets },
+      },
+    }),
     'gone-plugin': gone,
     'gone-form': async () => ({ default: { id: 'gone-form', widgets: {}, onboarding: { configForm: gone } } }),
   },
@@ -110,10 +118,18 @@ const instance = (over: object = {}) => ({
   ...over,
 });
 
-let instances: object[];
+/** The instances, or what the server answers in place of them. */
+let instances: object[] | Response;
 let role: string;
 /** What the address of the dashboard answers. */
 let site: () => Response | Promise<Response>;
+
+beforeAll(() => {
+  // jsdom has <dialog> without the modal API.
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+});
 
 beforeEach(() => {
   instances = [instance()];
@@ -154,7 +170,7 @@ beforeEach(() => {
       });
     }
     if (path === '/' && init?.cache === 'no-store') return site();
-    if (path === '/api/instances') return Response.json({ instances });
+    if (path === '/api/instances') return Array.isArray(instances) ? Response.json({ instances }) : instances;
     if (path === '/api/board') return Response.json({ layout: null });
     if (path === '/api/plugins/catalog') return Response.json({ plugins: catalog });
     if (path === '/api/alerts') return Response.json({ alerts: [] });
@@ -175,10 +191,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderAt(path: string) {
+function renderAt(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <App router={router} />
     </QueryClientProvider>,
   );
@@ -211,6 +227,10 @@ describe('matchPage and pageHref', () => {
     }
   });
 
+  it('leads to the page of the instance without a page', () => {
+    expect(pageHref(ID, '')).toBe(`/p/${ID}`);
+  });
+
   it('takes the first page that fits, and refuses to link without a parameter', () => {
     const component = async () => ({ default: Guest });
     const both = [
@@ -240,20 +260,123 @@ describe('plugin widgets', () => {
   });
 });
 
+describe('the page of an instance', () => {
+  const tabs = () => within(screen.getByRole('navigation', { name: 'Seiten von Demo' })).getAllByRole('link');
+  const current = () => tabs().find((tab) => tab.getAttribute('aria-current') === 'page')?.textContent;
+
+  it('shows its widgets with everything they can do, one click from the overview, for every role', async () => {
+    const router = renderAt('/');
+    fireEvent.click(await screen.findByRole('link', { name: 'Demo' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/p/${ID}`);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Gäste-Widget' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'log' }));
+    await waitFor(() => expect(lookups).toHaveLength(1));
+    expect(screen.queryByRole('link', { name: 'Demo bearbeiten' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aktionen' })).toBeNull();
+  });
+
+  it('has a tab for every page with a title, and the focus stays on the one just opened', async () => {
+    renderAt(`/p/${ID}`);
+    await screen.findByRole('heading', { level: 2, name: 'Gäste-Widget' });
+    expect(tabs().map((tab) => tab.textContent)).toEqual(['Status', 'Gäste']);
+    expect(current()).toBe('Status');
+    const guests = tabs()[1] as HTMLElement;
+    guests.focus();
+    fireEvent.click(guests);
+    expect(await screen.findByRole('link', { name: `lxc/101 on ${ID}` })).toBeTruthy();
+    expect(current()).toBe('Gäste');
+    expect(document.activeElement).toBe(guests);
+    expect(screen.queryByText('Gäste-Widget')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Demo');
+  });
+
+  it('does without tabs when there is nothing to choose', async () => {
+    instances = [instance({ pluginId: 'single' })];
+    renderAt(`/p/${ID}`);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Gäste-Widget' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Seiten von Demo' })).toBeNull();
+  });
+
+  it('gives admins the tools of the card, also when the certificate has changed', async () => {
+    role = 'admin';
+    instances = [instance({ health: 'certificate-changed' })];
+    renderAt(`/p/${ID}`);
+    expect(await screen.findByText('Zertifikat hat sich geändert, Abfragen gestoppt')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zertifikat prüfen' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aktionen' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Demo bearbeiten' }).getAttribute('href')).toBe(
+      `/settings/integrations/${ID}`,
+    );
+  });
+
+  it.each(['other', 'empty'])('says so when the plugin shows nothing (%s)', async (pluginId) => {
+    instances = [instance({ pluginId })];
+    renderAt(`/p/${ID}`);
+    expect(await screen.findByText('Für dieses Plugin gibt es noch keine Widgets.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
+  });
+
+  it('leaves nothing of an instance open when another one takes its place', async () => {
+    role = 'admin';
+    const second = ID.replace(/1$/, '2');
+    instances = [instance(), instance({ id: second, name: 'Labor' })];
+    const router = renderAt(`/p/${ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktionen' }));
+    expect(screen.getByRole('dialog').textContent).toContain('Demo');
+    await act(() => router.navigate({ to: `/p/${second}` }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Labor' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('stays while the list of instances cannot be refreshed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt(`/p/${ID}`, client);
+    await screen.findByRole('heading', { level: 2, name: 'Gäste-Widget' });
+    instances = new Response('', { status: 502 });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['instances'] });
+      // The page hears about it one turn later.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(client.getQueryState(['instances'])?.status).toBe('error');
+    expect(screen.getByRole('heading', { level: 2, name: 'Gäste-Widget' })).toBeTruthy();
+  });
+
+  it('keeps the name and the tools when the code of the plugin does not arrive', async () => {
+    role = 'admin';
+    instances = [instance({ pluginId: 'gone-plugin' })];
+    renderAt(`/p/${ID}/guests`);
+    expect(await screen.findByText('Diese Seite konnte nicht geladen werden.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aktionen' })).toBeTruthy();
+  });
+
+  it('contains a widget whose code is missing', async () => {
+    instances = [instance({ pluginId: 'half' })];
+    renderAt(`/p/${ID}`);
+    expect(await screen.findByText('Dieses Widget konnte nicht geladen werden.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'log' })).toBeTruthy();
+  });
+});
+
 describe('plugin pages', () => {
   it('leads from the overview to a page and on to its details, for every role', async () => {
     const router = renderAt('/');
     const nav = await screen.findByRole('navigation', { name: 'Seiten von Demo' });
     fireEvent.click(nav.querySelector('a') as HTMLAnchorElement);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Gäste' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/p/${ID}/guests`);
 
     fireEvent.click(await screen.findByRole('link', { name: `lxc/101 on ${ID}` }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Guest lxc/101' })).toBeTruthy();
     // The page brings its own heading; the core adds none.
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('link', { name: 'Zur Übersicht' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeTruthy();
+    const path = screen.getByRole('navigation', { name: 'Pfad' });
+    expect(within(path).getByRole('link', { name: 'Übersicht' }).getAttribute('href')).toBe('/');
+    fireEvent.click(within(path).getByRole('link', { name: 'Demo' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/p/${ID}`);
   });
 
   it('opens a deep link whose id needs encoding', async () => {
@@ -270,17 +393,18 @@ describe('plugin pages', () => {
     expect(await screen.findByText('Diese Seite konnte nicht geladen werden.')).toBeTruthy();
   });
 
-  it('says what is wrong with a paused instance', async () => {
+  it.each(['', '/guests', '/guests/101'])('says what is wrong with a paused instance (%s)', async (page) => {
     instances = [instance({ status: 'paused' })];
-    renderAt(`/p/${ID}/guests`);
+    renderAt(`/p/${ID}${page}`);
     expect(await screen.findByText('Pausiert')).toBeTruthy();
   });
 
   it.each([
     ['an unknown page', `/p/${ID}/nothing`, {}],
-    ['no page at all', `/p/${ID}`, {}],
-    ['an unknown instance', '/p/00000000-0000-4000-8000-000000000009/guests', {}],
+    ['an unknown instance', '/p/00000000-0000-4000-8000-000000000009', {}],
+    ['a page of an unknown instance', '/p/00000000-0000-4000-8000-000000000009/guests', {}],
     ['a draft', `/p/${ID}/guests`, { status: 'draft' }],
+    ['a channel, which has nothing to show', `/p/${ID}`, { category: 'channel' }],
     ['a plugin without a web part', `/p/${ID}/guests`, { pluginId: 'other' }],
   ])('says "not found" for %s', async (_what, path, over) => {
     instances = [instance(over)];

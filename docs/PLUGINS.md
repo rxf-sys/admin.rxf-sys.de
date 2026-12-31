@@ -422,7 +422,11 @@ export default defineWebPlugin({
 
 ### Seiten
 
-Seiten einer Instanz liegen unter `/p/<instanceId>/<path>`:
+Jede Instanz hat eine eigene Seite unter `/p/<instanceId>`. Der Kern baut sie: Name, Zustand, Knöpfe für Admins und
+darunter alle Widgets des Plugins mit mehr Platz als auf der Übersicht. Ein Widget steht also an zwei Stellen und darf
+sich nicht darauf verlassen, wie breit es ist.
+
+Eigene Seiten des Plugins kommen dazu und liegen unter `/p/<instanceId>/<path>`:
 
 ```ts
 pages: [
@@ -436,8 +440,9 @@ pages: [
 ```
 
 - **`path`:** Ein `$name` steht für genau einen Abschnitt. Die erste passende Seite gewinnt.
-- **`title`:** Mit Titel setzt der Kern die `h1` und verlinkt die Seite auf der Übersicht neben dem Namen der
-  Instanz. Eine solche Seite hat keine Parameter. Ohne Titel bringt die Seite ihre eigene `h1` mit.
+- **`title`:** Mit Titel ist die Seite ein Reiter auf der Seite der Instanz und auf der Übersicht neben ihrem Namen
+  verlinkt. Die `h1` ist der Name der Instanz. Eine solche Seite hat keine Parameter. Ohne Titel geht es um ein
+  einzelnes Objekt: Die Seite bringt ihre eigene `h1` mit, darüber führt ein Pfad zur Instanz zurück.
 - **`params`:** Schema für die Parameter. Passt ein Wert nicht, zeigt der Kern „Seite nicht gefunden“.
 - **Links:** nur über `props.PageLink` (`page`, `params`), auch in Widgets. Es kodiert die Werte, auch IDs mit Schrägstrich wie
   `lxc/101`.

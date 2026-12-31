@@ -122,12 +122,25 @@ const proxmoxVe = board(
     ['StoragePool', 'local-zfs (pve1)', 'ok', { used: 400 * GB, total: 1800 * GB }],
     ['StoragePool', 'backup-nfs', 'crit', { used: 3900 * GB, total: 4000 * GB }, 'STORAGE_FULL'],
     ['StoragePool', 'usb (pve2)', 'crit', { used: null, total: null }, 'STORAGE_UNAVAILABLE'],
-    ['Guest', LONG, 'ok', { type: 'lxc', vmid: 101, state: 'running', cpuPct: 3.2, memUsed: 2 * GB, memTotal: 4 * GB }],
+    [
+      'Guest',
+      LONG,
+      'ok',
+      {
+        type: 'lxc',
+        vmid: 101,
+        state: 'running',
+        cpuPct: 3.2,
+        memUsed: 2 * GB,
+        memTotal: 4 * GB,
+        uptimeS: 41 * 86_400,
+      },
+    ],
     [
       'Guest',
       'gitea',
       'ok',
-      { type: 'lxc', vmid: 102, state: 'running', cpuPct: 91, memUsed: 3.9 * GB, memTotal: 4 * GB },
+      { type: 'lxc', vmid: 102, state: 'running', cpuPct: 91, memUsed: 3.9 * GB, memTotal: 4 * GB, uptimeS: 61_200 },
     ],
     [
       'Guest',
@@ -191,7 +204,10 @@ const proxmoxVe = board(
       'CT 102 · Backup überfällig · auch in Docker, Tailscale',
     ],
   },
-  { Aufgaben: ['Nicht erreichbar: pve3', `Sicherung · ${LONG} (101)`, 'job errors', 'Mit Warnungen', 'Ohne Ergebnis'] },
+  {
+    Gäste: ['5 von 5 Gästen', 'Laufen nicht 3', 'gitea', '91 %', 'Gestoppt'],
+    Aufgaben: ['Nicht erreichbar: pve3', `Sicherung · ${LONG} (101)`, 'job errors', 'Mit Warnungen', 'Ohne Ergebnis'],
+  },
 );
 
 const backupServer = board(

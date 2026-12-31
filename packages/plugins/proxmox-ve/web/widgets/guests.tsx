@@ -2,18 +2,9 @@ import { type ActionSummary, type EntityLink, type EntityResponse, queryKeys } f
 import { Actions, Button, List, Meter, Meters, Note, Row, Stack } from '@rxf/ui';
 import type { ActionAccess, Locale, WidgetProps } from '@rxf/web-sdk';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { backupStatus, guestId, isRunning, stateColor, stateText } from '../guest.ts';
 import { translator } from '../i18n.ts';
 import { percent, usedOf } from '../usage.ts';
-
-const STATES = ['running', 'stopped', 'paused'] as const;
-
-function stateText(entity: EntityResponse, t: ReturnType<typeof translator>): string {
-  const state = entity.attrs.state;
-  if (entity.statusReason === 'NODE_OFFLINE') return t('state.unknown');
-  return STATES.includes(state as (typeof STATES)[number])
-    ? t(`state.${state as (typeof STATES)[number]}`)
-    : t('state.unknown');
-}
 
 /** Which power actions fit the guest's state; the server checks role and enablement again. */
 const FOR_STATE: Record<string, readonly string[]> = {
@@ -66,13 +57,9 @@ function GuestActions({
   );
 }
 
-/** Which of several backups counts: an overdue one first, one nobody knows about only if there is no other. */
-const BACKUP_ORDER = ['crit', 'warn', 'ok', 'unknown', 'paused'] as const;
-
 /** What other integrations know about the guest: the state of its backups and where else it shows up. */
 function linkText(links: readonly EntityLink[], t: ReturnType<typeof translator>): string[] {
-  const backups = links.filter((link) => link.relation === 'backed-up-by').map((link) => link.target.status);
-  const backup = BACKUP_ORDER.find((status) => backups.includes(status));
+  const backup = backupStatus(links);
   const elsewhere = links.filter((link) => link.relation === 'same-as').map((link) => link.target.instanceName);
   return [
     ...(backup
@@ -97,14 +84,12 @@ function GuestRow({
 }) {
   const t = translator(locale);
   const a = entity.attrs;
-  const kind = a.type === 'lxc' ? 'type.lxc' : 'type.qemu';
   return (
     <Row
-      // A stopped guest is no problem, but it does not run either.
-      status={a.state === 'stopped' ? 'unknown' : entity.status}
+      status={stateColor(entity)}
       state={stateText(entity, t)}
       title={entity.name}
-      sub={[t(kind, { vmid: String(a.vmid ?? '') }), ...linkText(links, t)].join(' · ')}
+      sub={[guestId(entity, t), ...linkText(links, t)].join(' · ')}
     >
       <Meters>
         <Meter label={t('usage.cpu')} pct={a.cpuPct} />
@@ -135,7 +120,7 @@ export default function GuestsWidget({ instanceId, data, actions, locale }: Widg
   if (guests.isPending) return <Note>{t('widget.loading')}</Note>;
   if (guests.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   if (guests.data.length === 0) return <Note>{t('widget.empty')}</Note>;
-  const running = guests.data.filter((g) => g.attrs.state === 'running' && g.statusReason !== 'NODE_OFFLINE');
+  const running = guests.data.filter(isRunning);
   const sorted = [...guests.data].sort(
     (a, b) => Number(b.attrs.state === 'running') - Number(a.attrs.state === 'running') || a.name.localeCompare(b.name),
   );

@@ -137,6 +137,8 @@ export const coreDe = {
   'dashboard.unknownPlugin': 'Für dieses Plugin gibt es noch keine Widgets.',
 
   'page.nav': 'Seiten von {name}',
+  'page.path': 'Pfad',
+  'page.status': 'Status',
   'page.back': 'Zur Übersicht',
   'page.error': 'Diese Seite konnte nicht geladen werden.',
   'page.missingTitle': 'Seite nicht gefunden',

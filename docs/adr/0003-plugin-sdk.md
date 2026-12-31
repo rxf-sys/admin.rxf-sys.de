@@ -342,6 +342,14 @@ pausieren“). Begründung in `docs/integrations/pihole-adguard.md`.
 - **Noch offen:** `commands` (Kommandopalette)
   ist nicht umgesetzt.
 
+## Nachtrag: Eine Seite je Instanz (Schritt 6 des Verbesserungsplans, 30.12.2026)
+
+- **`/p/$instanceId`** ohne weiteren Pfad zeigt die Widgets der Instanz. Die Route und der Vertrag bleiben, wie sie
+  sind: Der leere Rest gehört dem Kern, jeder andere sucht wie bisher unter `pages`.
+- **Reiter:** Seiten mit Titel stehen neben den Widgets. Darum ist ihre `h1` jetzt der Name der Instanz und nicht mehr
+  der eigene Titel.
+- **Rechte:** unverändert. Jede Rolle öffnet die Seite, was sie dort tun darf, prüft die API.
+
 ## Nachtrag: Abfragen auf Wunsch (Schritt D3, 25.12.2026)
 
 - **Anlass:** Die Container-Seite zeigt Logs ab Operator (Owner-Entscheidung 24.12.2026). `attrs` liest jede Rolle, und
