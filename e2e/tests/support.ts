@@ -81,6 +81,15 @@ export async function openMenu(page: Page): Promise<void> {
   if (await button.isVisible()) await button.click();
 }
 
+/** Opens who is signed in: there one chooses the colours, and signs out. */
+export async function openAccount(page: Page): Promise<void> {
+  await openMenu(page);
+  await page
+    .getByTitle(/^Angemeldet als /)
+    .filter({ visible: true })
+    .click();
+}
+
 export async function shoot(page: Page, name: string, testInfo: TestInfo): Promise<void> {
   await page.screenshot({ path: `screenshots/${name}-${testInfo.project.name}.png`, fullPage: true });
 }

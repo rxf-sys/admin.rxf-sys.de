@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import {
   credentials,
   expectAccessible,
+  openAccount,
   openMenu,
   saveCredentials,
   shoot,
@@ -90,7 +91,7 @@ test('security: session list and new backup codes behind a re-authentication', a
 
 test('signing out returns to the login and ends the session', async ({ page }) => {
   await signIn(page);
-  await openMenu(page);
+  await openAccount(page);
   await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/settings/security');
@@ -125,7 +126,7 @@ test('passkeys: add one behind a re-authentication, then sign in with it alone',
   await expectAccessible(page);
   await shoot(page, 'security-passkeys', testInfo);
 
-  await openMenu(page);
+  await openAccount(page);
   await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole('button', { name: 'Mit Passkey anmelden' }).click();

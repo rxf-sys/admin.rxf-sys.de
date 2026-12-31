@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 import {
   credentials,
   expectAccessible,
+  openAccount,
   saveCredentials,
   serverLog,
   shootAllVariants,
@@ -57,6 +58,7 @@ test('first start: setup code from the log, admin account, second factor, backup
   await expect(page.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeVisible();
 
   // Setup is closed for good: signing out leads to the login, not back to setup.
+  await openAccount(page);
   await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
 });

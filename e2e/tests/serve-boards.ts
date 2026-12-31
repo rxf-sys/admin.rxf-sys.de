@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { alerts, boards, linksOf } from './widget-data.ts';
 
 /**
@@ -70,4 +70,17 @@ export async function serveBoards(page: Page): Promise<string[]> {
     return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'not in the fixtures' } } });
   });
   return unknown;
+}
+
+/**
+ * The card of an instance, once its code has loaded. That happens when it is on screen, but the cards above it grow
+ * while they load and can push it out again before the app has noticed it.
+ */
+export async function bringUp(page: Page, name: string): Promise<Locator> {
+  const card = page.getByRole('region', { name, exact: true });
+  await expect(async () => {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator(':scope > :not(header)')).not.toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  return card;
 }

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { serveBoards } from './serve-boards.ts';
-import { expectAccessible, expectToFit, openMenu, shoot, test } from './support.ts';
+import { expectAccessible, expectToFit, openAccount, openMenu, shoot, test } from './support.ts';
 import { alerts, boards } from './widget-data.ts';
 
 test('every integration is one step away, with a sign where something is wrong', async ({ page }, testInfo) => {
@@ -73,6 +73,7 @@ test('in a low window, the sidebar scrolls between the name and the account', as
   await navigation.getByRole('link', { name: 'Einstellungen' }).focus();
   await expect(navigation.getByRole('link', { name: 'Einstellungen' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('banner').getByText('rxf-sys Control')).toBeInViewport({ ratio: 1 });
+  await openAccount(page);
   await expect(page.getByRole('button', { name: 'Abmelden' })).toBeInViewport({ ratio: 1 });
 });
 
@@ -81,7 +82,7 @@ test('a sign-out that fails says so, however far down the page is', async ({ pag
   await page.route('**/api/auth/logout', (route) => route.abort());
   await page.goto('/');
   await page.getByRole('region', { name: boards.at(-1)?.instance.name ?? '', exact: true }).scrollIntoViewIfNeeded();
-  await openMenu(page);
+  await openAccount(page);
   await page.getByRole('button', { name: 'Abmelden' }).click();
   await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
 });
