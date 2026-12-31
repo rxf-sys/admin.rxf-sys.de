@@ -146,8 +146,21 @@ Die Kontrastwarnung im hellen Theme verpflichtet zu zwei Ausgleichen:
 - Jedes Diagramm hat eine Legende ab zwei Reihen sowie Direktlabels.
 - Jedes Diagramm hat den Schalter „Als Tabelle“.
 
-Hover zeigt Fadenkreuz und Tooltip. Mit Tastatur: Fokus auf das Diagramm,
-dann Pfeiltasten.
+`Chart` aus `@rxf/ui/chart` zeichnet, wie sich ein Messwert über die Zeit entwickelt hat (seit dem 31.12.2026). Es ist
+eigenes SVG ohne Bibliothek und passt in jede Breite, weil jede Stelle in Prozent angegeben ist.
+
+- **Eine Reihe je Diagramm.** Messwerte desselben Zeitraums stehen untereinander in `Charts`: Wo man in einem liest,
+  erscheint die Linie in allen.
+- **Skala ab null,** und nur dann ist die Fläche gefüllt. Bedeutet null nichts, etwa bei Temperaturen, gilt
+  `fromZero: false`. Prozent bekommt `upTo: 100`, Speicher `steps: 'binary'`, Anzahlen `steps: 'whole'`. Mit wie vielen
+  Nachkommastellen die Skala beschriftet wird, sagt sie `format`, damit kein Schritt gerundet dasteht.
+- **Lücken bleiben Lücken.** Wird seltener gemessen, als ein Schritt lang ist, sagt `gapMs`, wie lange Stille normal ist.
+- **Grenze** (`limit`) als gestrichelte Linie mit Namen und Zahl. Sie streckt die Skala nur, solange die Werte dann noch
+  ein Drittel der Höhe füllen. Sonst zeigt ein Pfeil, wo sie liegt.
+- **Ereignisse** (`marks`) als senkrechte Linien mit Namen. Ist dafür kein Platz, steht er beim Wert und in der Tabelle.
+- **Lesen:** Unter Maus oder Finger erscheinen Linie und Wert. Für die Tastatur ist das Diagramm ein Schieberegler:
+  Pfeile, Bild auf und ab, Pos1, Ende, und Escape beendet. Eine Lücke ist eine Stelle wie jede andere.
+- **„Als Tabelle“** zeigt denselben Inhalt als Text, das Neueste zuerst.
 
 ### Typo
 
@@ -204,6 +217,7 @@ derselben Regeln mit, und sie liefen langsam auseinander.
 | `Meters`, `Meter` | Auslastung als Balken mit Prozentwert, mit `inTable` in der Zelle einer Tabelle. Ohne Messwert erscheint nichts |
 | `Actions`, `Button` | Knöpfe eines Objekts und was der letzte Druck ergeben hat |
 | `Table` | Tabelle. `th` mit `scope="row"` ist der Name der Zeile |
+| `Chart`, `Charts` | Verlauf eines Messwerts als Linie oder Tabelle, Regeln unter „Diagramme“. Eigener Eingang `@rxf/ui/chart`, damit er nie im Startpaket landet |
 | `Icon` | Zeichen der Navigation und der Plugins. Immer Schmuck: Was es bedeutet, steht daneben in Worten |
 | `Choice` | eine von wenigen Möglichkeiten, alle sichtbar, zum Beispiel ein Filter. Mit `titled` steht der Name darüber |
 | `Tabs`, `tabClass` | Seiten, die zusammengehören. Die Links baut der Kern, die offene trägt `aria-current` |

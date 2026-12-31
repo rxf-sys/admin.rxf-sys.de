@@ -418,9 +418,11 @@ export default defineWebPlugin({
     Abschnitt „Bausteine“). Eigenes CSS nur für das, was kein anderes Plugin zeichnet, mit Farben und Abständen aus
     den Tokens.
   - Status immer als Text und Farbe, nie nur als Farbe.
-  - Kleine Diagramme als eigenes SVG nach dem dataviz-Skill.
+  - Verläufe zeichnet `Chart` aus `@rxf/ui/chart`. Kleine Diagramme innerhalb einer Zeile sind eigenes SVG nach dem
+    dataviz-Skill.
 - **Grenzen:**
-  - Kein `dangerouslySetInnerHTML` und keine Inline-Styles, weil die CSP sie verbietet.
+  - Kein `dangerouslySetInnerHTML` und keine Inline-Styles, weil die CSP sie verbietet. Die Eigenschaft `style` von
+    React ist erlaubt, denn sie setzt Werte per Skript. Sie ist nur für Positionen da, die sich aus Daten ergeben.
   - Jeder `plugin-*`-Chunk ist höchstens 60 KB gzip groß.
   - Plugin-Code darf nie im Einstiegs-Chunk landen. `tooling/check-web-bundle.ts` prüft beides im CI.
 - **Onboarding:** `configForm` bekommt `value` (gespeicherte Konfiguration eines Entwurfs) und meldet
