@@ -5,6 +5,7 @@
 export { Actions, Button } from './action.tsx';
 export { Choice, Tabs, tabClass } from './choice.tsx';
 export { Checkbox, FieldGrid, FieldSet, Form, SelectField, Steps, TextArea, TextField } from './form.tsx';
+export { Icon, type IconName, pluginIcon } from './icon.tsx';
 export { Detail, Entry, List, linkClass, Row, titleLink, Value } from './list.tsx';
 export { Meter, Meters } from './meter.tsx';
 export { Head, Note, PageTitle, Section, Stack } from './section.tsx';
