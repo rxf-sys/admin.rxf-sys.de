@@ -33,7 +33,10 @@ test('one chooses colours and density at the account, and both stay', async ({ p
   const heightOf = async (name: string) =>
     (await page.getByRole('region', { name, exact: true }).boundingBox())?.height ?? 0;
   const loadAll = async () => {
-    for (const { instance } of boards) await bringUp(page, instance.name);
+    for (const { instance } of boards) {
+      const card = await bringUp(page, instance.name);
+      await expect(card.getByText('Wird geladen')).toHaveCount(0);
+    }
   };
   const choose = (name: string) => page.getByRole('radio', { name, exact: true }).click();
   await serveBoards(page);
