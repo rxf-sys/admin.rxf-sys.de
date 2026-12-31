@@ -3,6 +3,7 @@ import styles from './icon.module.css';
 /** Own drawings on a grid of 24, one line in the colour of the text. */
 const drawings = {
   bell: 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5zM10 20.5a2 2 0 0 0 4 0',
+  chevron: 'M6 9.5l6 6 6-6',
   close: 'M6 6l12 12M18 6 6 18',
   crit: 'M8.4 3.5h7.2l4.9 4.9v7.2l-4.9 4.9H8.4l-4.9-4.9V8.4zM9.5 9.5l5 5M14.5 9.5l-5 5',
   dashboard:

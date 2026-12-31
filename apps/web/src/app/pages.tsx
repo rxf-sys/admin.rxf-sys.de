@@ -293,7 +293,7 @@ function LanguageChoice() {
         </h2>
         <p className={ui.muted}>{t('language.intro')}</p>
       </div>
-      <FormError message={save.isError ? errorText(save.error) : save.data === false ? t('language.failed') : null} />
+      <FormError message={save.isError ? errorText(save.error) : save.data === false ? t('choice.notKept') : null} />
       <form
         className={ui.form}
         onSubmit={(event) => {

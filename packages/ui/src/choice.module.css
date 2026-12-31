@@ -1,15 +1,32 @@
+.choice,
+.titled {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice,
+.group {
+  align-self: end;
+  justify-self: start;
+  max-width: 100%;
+}
+
 .group {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  align-self: end;
-  justify-self: start;
-  max-width: 100%;
-  margin: 0;
   padding: 3px;
-  border: 0;
   border-radius: calc(var(--control-h-sm) / 2 + 3px);
   background: var(--tile);
+}
+
+.title {
+  margin-bottom: var(--sp-1);
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--fs-2);
 }
 
 /* Only for screen readers: the options speak for themselves once they are in view. */
@@ -42,6 +59,17 @@
   .option {
     padding: 0 var(--sp-3);
   }
+}
+
+/* Below its title it takes the whole width, so two of them line up. */
+.titled .group {
+  justify-self: stretch;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.titled .option {
+  flex: 1;
+  padding: 0 var(--sp-2);
 }
 
 .option:hover {

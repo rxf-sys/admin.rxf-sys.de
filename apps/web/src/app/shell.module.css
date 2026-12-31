@@ -182,11 +182,34 @@ html:has(.shell) {
   list-style: none;
 }
 
-.account {
+.account > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
+  min-height: var(--hit-min);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-control);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.account > summary::-webkit-details-marker {
+  display: none;
+}
+
+.account > summary:hover {
+  background: var(--tile);
+}
+
+.account[open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.accountBody {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .user {
@@ -319,7 +342,7 @@ html:has(.shell) {
 }
 
 .menuBody > .account {
-  padding: var(--sp-4) var(--sp-3) 0;
+  padding-top: var(--sp-4);
   border-top: 1px solid var(--line);
 }
 
@@ -374,8 +397,8 @@ html:has(.shell) {
   }
 
   .side > .account {
-    display: flex;
-    padding: var(--sp-1) var(--sp-3) 0 var(--sp-6);
+    display: block;
+    padding: 0 var(--sp-3);
   }
 
   .entry {
