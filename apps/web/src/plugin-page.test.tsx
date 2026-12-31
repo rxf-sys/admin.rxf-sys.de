@@ -2,9 +2,9 @@
 import type { PageProps, WebPlugin, WidgetProps } from '@rxf/web-sdk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod/mini';
 import { App } from './App.tsx';
 import { pageHref } from './app/page-link.tsx';
@@ -118,10 +118,18 @@ const instance = (over: object = {}) => ({
   ...over,
 });
 
-let instances: object[];
+/** The instances, or what the server answers in place of them. */
+let instances: object[] | Response;
 let role: string;
 /** What the address of the dashboard answers. */
 let site: () => Response | Promise<Response>;
+
+beforeAll(() => {
+  // jsdom has <dialog> without the modal API.
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+});
 
 beforeEach(() => {
   instances = [instance()];
@@ -162,7 +170,7 @@ beforeEach(() => {
       });
     }
     if (path === '/' && init?.cache === 'no-store') return site();
-    if (path === '/api/instances') return Response.json({ instances });
+    if (path === '/api/instances') return Array.isArray(instances) ? Response.json({ instances }) : instances;
     if (path === '/api/board') return Response.json({ layout: null });
     if (path === '/api/plugins/catalog') return Response.json({ plugins: catalog });
     if (path === '/api/alerts') return Response.json({ alerts: [] });
@@ -183,10 +191,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderAt(path: string) {
+function renderAt(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <App router={router} />
     </QueryClientProvider>,
   );
@@ -309,6 +317,41 @@ describe('the page of an instance', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
   });
 
+  it('leaves nothing of an instance open when another one takes its place', async () => {
+    role = 'admin';
+    const second = ID.replace(/1$/, '2');
+    instances = [instance(), instance({ id: second, name: 'Labor' })];
+    const router = renderAt(`/p/${ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aktionen' }));
+    expect(screen.getByRole('dialog').textContent).toContain('Demo');
+    await act(() => router.navigate({ to: `/p/${second}` }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Labor' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('stays while the list of instances cannot be refreshed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt(`/p/${ID}`, client);
+    await screen.findByRole('heading', { level: 2, name: 'Gäste-Widget' });
+    instances = new Response('', { status: 502 });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['instances'] });
+      // The page hears about it one turn later.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(client.getQueryState(['instances'])?.status).toBe('error');
+    expect(screen.getByRole('heading', { level: 2, name: 'Gäste-Widget' })).toBeTruthy();
+  });
+
+  it('keeps the name and the tools when the code of the plugin does not arrive', async () => {
+    role = 'admin';
+    instances = [instance({ pluginId: 'gone-plugin' })];
+    renderAt(`/p/${ID}/guests`);
+    expect(await screen.findByText('Diese Seite konnte nicht geladen werden.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Demo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aktionen' })).toBeTruthy();
+  });
+
   it('contains a widget whose code is missing', async () => {
     instances = [instance({ pluginId: 'half' })];
     renderAt(`/p/${ID}`);
@@ -361,6 +404,7 @@ describe('plugin pages', () => {
     ['an unknown instance', '/p/00000000-0000-4000-8000-000000000009', {}],
     ['a page of an unknown instance', '/p/00000000-0000-4000-8000-000000000009/guests', {}],
     ['a draft', `/p/${ID}/guests`, { status: 'draft' }],
+    ['a channel, which has nothing to show', `/p/${ID}`, { category: 'channel' }],
     ['a plugin without a web part', `/p/${ID}/guests`, { pluginId: 'other' }],
   ])('says "not found" for %s', async (_what, path, over) => {
     instances = [instance(over)];

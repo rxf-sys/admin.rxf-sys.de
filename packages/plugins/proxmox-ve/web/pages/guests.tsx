@@ -213,11 +213,12 @@ export default function GuestsPage({ instanceId, data, locale }: PageProps) {
   if (entities.isPending) return <Note>{t('widget.loading')}</Note>;
   if (entities.isError) return <Note tone="crit">{t('widget.error')}</Note>;
   if (entities.data.length === 0) return <Note>{t('widget.empty')}</Note>;
+  const linksOf = Map.groupBy(links.data ?? [], (link) => link.entityId);
   const guests = entities.data.map((entity) => ({
     entity,
     id: guestId(entity, t),
     running: isRunning(entity),
-    backup: backupStatus(links.data?.filter((link) => link.entityId === entity.id) ?? []),
+    backup: backupStatus(linksOf.get(entity.id) ?? []),
   }));
   return <GuestTable guests={guests} locale={locale} />;
 }

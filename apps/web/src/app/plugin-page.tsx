@@ -123,10 +123,9 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
   useWatch(instance.id, instance.status === 'active');
   const plugin = useQuery(webPluginQuery(instance.pluginId));
   if (plugin.isPending) return <p className={ui.muted}>{t('app.loading')}</p>;
-  if (plugin.isError) return <LoadError message={t('page.error')} page />;
   const pages = plugin.data?.pages ?? [];
   const match = matchPage(pages, rest);
-  if (!match && rest !== '') return <Missing />;
+  if (plugin.isSuccess && !match && rest !== '') return <Missing />;
   const isTab = !match || match.page.title !== undefined;
   return (
     <>
@@ -155,7 +154,9 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
           <PageTabs instance={instance} pages={pages} />
         </header>
       ) : null}
-      {match ? (
+      {plugin.isError ? (
+        <LoadError message={t('page.error')} page />
+      ) : match ? (
         // Keyed by the address: a page that failed for one entity gets a new chance for the next.
         <PartBoundary key={rest} message={t('page.error')} page>
           <Page instance={instance} match={match} />
@@ -176,7 +177,11 @@ export function PluginPage({ instanceId }: { instanceId: string }) {
     queryFn: () => getJson('/api/instances', instanceListResponse),
   });
   if (instances.isPending) return <p className={ui.muted}>{t('app.loading')}</p>;
-  if (instances.isError) return <p className={ui.muted}>{t('page.error')}</p>;
-  const instance = instances.data.instances.find(({ id, status }) => id === instanceId && status !== 'draft');
-  return instance ? <InstancePages instance={instance} rest={rest} /> : <Missing />;
+  if (instances.isLoadingError) return <p className={ui.muted}>{t('page.error')}</p>;
+  // Channels have nothing to show; they are listed with the alerts.
+  const instance = instances.data.instances.find(
+    ({ id, status, category }) => id === instanceId && status !== 'draft' && category !== 'channel',
+  );
+  // Keyed, so that nothing of one instance, such as an open dialog, stays when another takes its place.
+  return instance ? <InstancePages key={instance.id} instance={instance} rest={rest} /> : <Missing />;
 }
