@@ -29,6 +29,36 @@ test('every widget shows its data, is accessible and fits the screen', async ({ 
   expect(unknown).toEqual([]);
 });
 
+test('a card says how old its data is, and counting moves nothing beside it', async ({ page }) => {
+  await serveBoards(page);
+  // The data is as old as the clock is behind, so it has just arrived.
+  await page.clock.install({ time: Date.now() - 8_000 });
+  await page.goto('/');
+  const card = await bringUp(page, 'Uptime');
+  const age = card.getByRole('time').first();
+  const place = async () => (await card.getByRole('button', { name: 'Aktionen' }).boundingBox())?.x;
+  await expect(age).toHaveText('gerade eben');
+  const start = await place();
+  for (const [ms, text] of [
+    [12_000, /^vor 1\d s$/],
+    [100_000, /^vor 11\d s$/],
+    [40 * 60_000, 'vor 41 min'],
+    [30 * 3_600_000, 'vor 30 h'],
+    [30 * 86_400_000, 'vor 31 Tagen'],
+  ] as const) {
+    await page.clock.fastForward(ms);
+    await expect(age).toHaveText(text);
+    expect(await place()).toBe(start);
+  }
+});
+
+test('a card names the part that is older than the rest', async ({ page }) => {
+  await serveBoards(page);
+  await page.goto('/');
+  const card = await bringUp(page, 'Proxmox Backup Server');
+  await expect(card.getByText('Jobs: vor 47 min', { exact: true })).toBeVisible();
+});
+
 /** The names of all buttons and links, the way a screen reader hears them. */
 async function offers(place: Locator): Promise<string[]> {
   const names = [...(await place.ariaSnapshot()).matchAll(/(?:button|link) "([^"]+)"/g)].map(([, name = '']) => name);
