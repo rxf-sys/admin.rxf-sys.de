@@ -70,6 +70,15 @@ describe('the script before the first paint', () => {
     expect(bars()).toEqual({ dark: '(prefers-color-scheme: dark)', light: '(prefers-color-scheme: light)' });
   });
 
+  it('prints in light colours, because browsers leave the dark background out', async () => {
+    localStorage.setItem('rxf.theme', 'dark');
+    await boot();
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(shown()).toEqual({ theme: 'light' });
+    window.dispatchEvent(new Event('afterprint'));
+    expect(shown()).toEqual({ theme: 'dark' });
+  });
+
   it('leaves everything as it is where the browser blocks storage', async () => {
     vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
       throw new DOMException('denied', 'SecurityError');

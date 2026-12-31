@@ -83,6 +83,15 @@
   font-weight: var(--fw-bold);
 }
 
+/* A contrast theme of the system takes the background away, and bold type alone is easy to miss. */
+@media (forced-colors: active) {
+  .option[aria-current="page"],
+  .option:has(:checked) {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+}
+
 .option:has(:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

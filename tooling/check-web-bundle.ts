@@ -2,7 +2,8 @@
  * Proves the bundle isolation of ADR 0003 on the built web app (run after `pnpm build`, part of `pnpm size`):
  * 1. every plugin with a `./web` export is a dynamic entry in its own `plugin-<id>-*` chunk;
  * 2. no plugin module is reachable from an entry chunk through static imports;
- * 3. every `plugin-*` chunk stays within 60 KB gzip.
+ * 3. every `plugin-*` chunk stays within 60 KB gzip;
+ * 4. the script that runs before the app imports nothing, because a classic script cannot.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,6 +39,8 @@ for (const key of staticClosure) {
     problems.push(`${key} is statically reachable from an entry chunk`);
   }
 }
+
+if (manifest['src/boot.ts']?.imports) problems.push('src/boot.ts imports a chunk, so no browser would run it');
 
 const pluginsDir = join(root, 'packages/plugins');
 for (const id of readdirSync(pluginsDir)) {

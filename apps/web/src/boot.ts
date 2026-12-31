@@ -28,6 +28,9 @@
   try {
     apply();
     addEventListener('storage', apply);
+    // On paper there is no dark background, so light text would be all but invisible.
+    addEventListener('beforeprint', () => show('theme', 'light'));
+    addEventListener('afterprint', apply);
   } catch {
     // Storage is blocked in this browser: the system decides about the colours.
   }

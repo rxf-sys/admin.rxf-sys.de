@@ -17,6 +17,11 @@ describe('the app on the home screen', () => {
     expect(manifest).toMatchObject({ id: '/', start_url: '/', scope: '/', display: 'standalone', lang: 'de' });
   });
 
+  it('is called like the page, with a short name for below the icon', () => {
+    expect(manifest.name).toBe(/<title>([^<]+)</.exec(page)?.[1]);
+    expect(manifest.short_name).toBe('rxf-sys');
+  });
+
   it('has the icons browsers ask for, in the size they are said to have', () => {
     const icons: { src: string; sizes: string; type: string; purpose?: string }[] = manifest.icons;
     expect(icons.map(({ sizes, purpose }) => [sizes, purpose])).toEqual([

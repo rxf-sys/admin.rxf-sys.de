@@ -243,7 +243,9 @@ Stand 31.12.2026. Beides wählt man am Konto unten in der Seitenleiste, am Handy
   klassisches Script im `<head>`. `vite.config.ts` lädt es als eigene Datei, denn die CSP erlaubt keines in der Seite
   (ADR 0008). Es darf nichts importieren.
 - **Dicht nimmt nur Luft weg:** `tokens.css` verkleinert Abstände, Rundungen und Zeilenhöhen, die Schrift bleibt. Knöpfe
-  werden nur mit Maus oder Touchpad niedriger, am Touchscreen behalten sie ihre Größe.
+  werden nur dort niedriger, wo es allein Maus oder Touchpad gibt. Mit einem Touchscreen behalten sie ihre Größe.
+- **Gedruckt wird immer hell:** Browser lassen den dunklen Hintergrund weg, und helle Schrift wäre auf Papier kaum zu
+  lesen.
 - **Auf dem Startbildschirm:** `apps/web/public/manifest.json` beschreibt die App. Sie öffnet ohne Leisten des Browsers
   und braucht wie im Tab eine Verbindung. Die Farbe der Systemleiste (`theme-color`) ist die der Seitenleiste und
   folgt der Wahl.

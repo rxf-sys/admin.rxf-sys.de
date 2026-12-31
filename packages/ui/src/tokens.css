@@ -154,7 +154,7 @@
   --grid-gap: 10px;
 }
 
-@media (pointer: fine) {
+@media (pointer: fine) and (not (any-pointer: coarse)) {
   :root[data-density="dense"] {
     --control-h: 34px;
     --control-h-sm: 28px;

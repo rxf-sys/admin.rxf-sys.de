@@ -24,7 +24,16 @@ const inAnotherTab = (theme: string, density: string) => {
   act(() => void window.dispatchEvent(new StorageEvent('storage')));
 };
 
-beforeEach(() => localStorage.clear());
+let broughtIntoView: (string | null)[];
+
+beforeEach(() => {
+  localStorage.clear();
+  broughtIntoView = [];
+  // jsdom lays nothing out, so it does not scroll either.
+  Element.prototype.scrollIntoView = function scrollIntoView() {
+    broughtIntoView.push(this.textContent);
+  };
+});
 afterEach(() => {
   vi.restoreAllMocks();
   cleanup();
@@ -85,6 +94,8 @@ describe('colours and density', () => {
     choose('Darstellung', 'Hell');
     expect(chosen()).toEqual(['System', 'Ruhig']);
     expect(screen.getByRole('alert').textContent).toMatch(/^Dieser Browser speichert die Auswahl nicht/);
+    // In the menu of a phone it stands below the edge of the window.
+    expect(broughtIntoView).toEqual([screen.getByRole('alert').textContent]);
     drop.mockRestore();
     choose('Darstellung', 'Hell');
     expect(chosen()).toEqual(['Hell', 'Ruhig']);

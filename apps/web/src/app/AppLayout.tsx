@@ -5,7 +5,7 @@ import { useLogout } from '../auth/pages.tsx';
 import { formatTime, t } from '../i18n.ts';
 import { LiveProvider, useLive } from '../live.ts';
 import { useRole } from '../session.ts';
-import { FormError } from '../ui/Field.tsx';
+import { ErrorInView } from '../ui/Field.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { Main } from '../ui/Main.tsx';
 import { ReauthProvider } from '../ui/reauth.tsx';
@@ -81,20 +81,6 @@ function Menu({ onClose, children }: { onClose: () => void; children: ReactNode 
   );
 }
 
-/** The button is always within reach, but this stands at the top of the page, which may have scrolled away. */
-function LogoutError({ failed }: { failed: boolean }) {
-  const message = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (failed) message.current?.scrollIntoView({ block: 'nearest' });
-  }, [failed]);
-  if (!failed) return null;
-  return (
-    <div ref={message}>
-      <FormError message={t('nav.logoutError')} />
-    </div>
-  );
-}
-
 /** The frame of every page: the navigation beside it, or on a narrow window a bar at the top and one at the bottom. */
 export function AppLayout({ name, username }: { name: string; username: string }) {
   const logout = useLogout();
@@ -122,7 +108,7 @@ export function AppLayout({ name, username }: { name: string; username: string }
               {account}
             </header>
             <Main className={styles.main}>
-              <LogoutError failed={logout.isError} />
+              <ErrorInView message={logout.isError ? t('nav.logoutError') : null} />
               <Outlet />
             </Main>
             <QuickBar menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />

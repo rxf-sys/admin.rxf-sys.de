@@ -2,7 +2,7 @@ import { Choice } from '@rxf/ui';
 import { useState, useSyncExternalStore } from 'react';
 import { keepChoice, readChoice } from '../browser-storage.ts';
 import { t } from '../i18n.ts';
-import { FormError } from '../ui/Field.tsx';
+import { ErrorInView } from '../ui/Field.tsx';
 
 function onChoice(changed: () => void) {
   window.addEventListener('storage', changed);
@@ -39,7 +39,7 @@ export function Appearance() {
         ]}
         onChange={(value) => setFailed(!keepChoice('rxf.density', value === 'calm' ? null : value))}
       />
-      <FormError message={failed ? t('choice.notKept') : null} />
+      <ErrorInView message={failed ? t('choice.notKept') : null} />
     </>
   );
 }
