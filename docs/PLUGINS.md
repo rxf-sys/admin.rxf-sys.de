@@ -52,6 +52,9 @@ fehl, wenn sie nicht aktuell sind.
 }
 ```
 
+`icon` ist ein Name aus `packages/ui/src/icon.tsx`. Das Zeichen steht in der Navigation vor dem Namen der Integration.
+Fehlt ein passendes, kommt dort eine Zeichnung dazu; ein Test prüft, dass es jedes genannte gibt.
+
 Mögliche Kategorien: `virtualization`, `network`, `router`, `backup`, `dns-edge`, `container`,
 `smart-home`, `monitoring`, `channel`. Der Katalog im Onboarding liest nur das Manifest. Plugin-Code
 lädt erst, wenn eine Instanz ihn braucht.
