@@ -27,6 +27,8 @@ const snapshot = (status: 'ok' | 'crit' = 'ok'): CollectResult => ({
 });
 
 let behaviours: Behaviour[];
+/** What a single collector does from now on, ahead of the queue above. */
+let answers: Map<string, Behaviour>;
 let calls: number;
 let concurrent: number;
 let maxSeen: number;
@@ -41,7 +43,7 @@ function plugin(maxConcurrent?: number, timeoutMs = 5_000) {
       concurrent += 1;
       maxSeen = Math.max(maxSeen, concurrent);
       try {
-        const next = behaviours.shift() ?? (async () => snapshot());
+        const next = answers.get(id) ?? behaviours.shift() ?? (async () => snapshot());
         return await next(ctx);
       } finally {
         concurrent -= 1;
@@ -119,6 +121,7 @@ beforeEach(() => {
   database.sqlite.prepare("INSERT INTO users (id, username, role, created_at) VALUES (1, 'a', 'admin', 0)").run();
   instances = new InstanceStore(database.db, testMasterKey(), Date.now);
   behaviours = [];
+  answers = new Map();
   calls = 0;
   concurrent = 0;
   maxSeen = 0;
@@ -138,8 +141,8 @@ describe('Scheduler', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toBe(1);
     expect(statusOf()).toBe('ok');
-    expect(events.map((e) => e.type)).toEqual(['instance', 'entities', 'metrics']);
-    expect(events.at(-1)?.data).toEqual({ instanceId: row.id });
+    expect(events.map((e) => e.type)).toEqual(['instance', 'entities', 'metrics', 'collected']);
+    expect(events[2]?.data).toEqual({ instanceId: row.id });
     expect(scheduler.health(row.id)).toBe('ok');
 
     // random() = 0.5 → no jitter offset: exactly 60 s.
@@ -408,6 +411,146 @@ describe('Scheduler check', () => {
     await scheduler.start(row);
     await vi.advanceTimersByTimeAsync(0);
     expect(scheduler.check(row.id)).toMatchObject({ problem: 'insecure' });
+    await scheduler.stopAll();
+  });
+});
+
+describe('Scheduler and how old the data is', () => {
+  const MINUTE = 60_000;
+  const of =
+    (id: string): Behaviour =>
+    async () => ({ entities: [{ kind: 'Service', externalId: id, name: id, status: 'ok' }], metrics: [] });
+  const hang: Behaviour = () => new Promise(() => {});
+  const fail: Behaviour = async () => {
+    throw new Error('x');
+  };
+  const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const sent = (type: BusEvent['type']) => events.filter((e) => e.type === type).map((e) => e.data);
+
+  beforeEach(() => {
+    answers.set('a', of('a')).set('b', of('b'));
+  });
+
+  it('knows when a query last succeeded and tells the browsers, also when there was nothing to write', async () => {
+    answers.set('a', async () => ({ entities: [], metrics: [] }));
+    const { scheduler, row } = setup();
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: null, overdue: [] });
+    await scheduler.start(row);
+    await wait(0);
+    const at = Date.now();
+    expect(sent('collected')).toEqual([{ instanceId: row.id, at }]);
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+
+    answers.set('a', fail);
+    await wait(10 * MINUTE);
+    expect(sent('collected')).toHaveLength(1);
+    expect(scheduler.freshness(row.id).collectedAt).toBe(at);
+    await scheduler.stopAll();
+  });
+
+  it('goes by what is stored while nothing runs, and until the first query after a start', async () => {
+    const { scheduler, row } = setup();
+    await scheduler.start(row);
+    await wait(0);
+    const at = Date.now();
+    await scheduler.stop(row.id);
+    await wait(60 * MINUTE);
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+    answers.set('a', hang);
+    await scheduler.start(row);
+    await wait(0);
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+    await scheduler.stopAll();
+  });
+
+  it('names the part that hangs while another delivers, until it delivers again', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    await wait(0);
+    const at = Date.now();
+    let release = () => {};
+    answers.set('b', (ctx) => new Promise((resolve) => (release = () => resolve(of('b')(ctx)))));
+    events = [];
+    await wait(3 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    expect(sent('instance')).toEqual([]);
+    await wait(MINUTE);
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: Date.now(), overdue: [{ id: 'b', collectedAt: at }] });
+    await wait(5 * MINUTE);
+    // Once, not after every run.
+    expect(sent('instance')).toHaveLength(1);
+    release();
+    await wait(0);
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    expect(sent('instance')).toHaveLength(2);
+    await scheduler.stopAll();
+  });
+
+  it('names a part that has never delivered, and none when that goes for all of them', async () => {
+    answers.set('b', fail);
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    await wait(5 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'b', collectedAt: null }]);
+    answers.set('a', fail);
+    await wait(30 * MINUTE);
+    // The age of the whole says it.
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    await scheduler.stopAll();
+  });
+
+  it('blames no part that had no chance yet: after a start, and when someone has just begun to watch', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    await wait(0);
+    await scheduler.stop(row.id);
+    await wait(60 * MINUTE);
+    const slow: Behaviour = (ctx) => new Promise((resolve) => setTimeout(() => resolve(of('b')(ctx)), 2_000));
+    answers.set('b', slow);
+    events = [];
+    await scheduler.start(row);
+    await wait(50_000);
+    // Three active intervals are over, but only now does the active one count.
+    scheduler.watch('conn-1', [row.id]);
+    await wait(25_000);
+    expect(sent('instance')).toHaveLength(1);
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    await scheduler.stopAll();
+  });
+
+  it('goes by the shorter interval while someone watches, and does not forget it afterwards', async () => {
+    const { scheduler, row } = setup({ maxConcurrent: 2 });
+    await scheduler.start(row);
+    await wait(0);
+    const at = Date.now();
+    answers.set('b', hang);
+    scheduler.watch('conn-1', [row.id]);
+    await wait(30_000);
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    await wait(10_000);
+    const overdue = [{ id: 'b', collectedAt: at }];
+    expect(scheduler.freshness(row.id).overdue).toEqual(overdue);
+    scheduler.unwatch('conn-1');
+    // By the longer interval it would not be overdue yet.
+    await wait(WATCH_GRACE_MS + 30_000);
+    expect(scheduler.freshness(row.id).overdue).toEqual(overdue);
+    await scheduler.stopAll();
+  });
+
+  it('counts no run that was still waiting for its turn when the instance stopped or was halted', async () => {
+    answers.set('a', hang);
+    const { scheduler, row } = setup({ maxConcurrent: 1 });
+    await scheduler.start(row);
+    await wait(0);
+    await scheduler.stop(row.id);
+    answers.set('a', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      throw new CredentialsRejectedError('AUTH_INVALID', 'user name or password was rejected');
+    });
+    await scheduler.start(row);
+    await wait(100);
+    expect(scheduler.health(row.id)).toBe('credentials-rejected');
+    expect(sent('collected')).toEqual([]);
     await scheduler.stopAll();
   });
 });

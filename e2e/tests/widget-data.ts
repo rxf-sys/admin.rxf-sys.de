@@ -41,7 +41,8 @@ export const manifests: Manifest[] = readdirSync(PLUGINS).map((id) =>
 );
 
 const GB = 1024 ** 3;
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const NOW = Date.UTC(2026, 11, 24, 12);
 const LONG = 'paperless-ngx-documents-and-scans-production';
 let lastId = 0;
@@ -67,6 +68,11 @@ function board(
     name,
     status: 'active',
     health: 'ok',
+    // Read with each answer, so the age is the same in every test.
+    get collectedAt() {
+      return Date.now() - 8_000;
+    },
+    overdue: [],
     config: {},
     recordable: false,
     secrets: {},
@@ -339,6 +345,18 @@ const backupServer = board(
     ],
   },
 );
+// One of its queries has not succeeded for a while.
+Object.assign(backupServer.instance, {
+  health: 'failing',
+  overdue: [
+    {
+      id: 'jobs',
+      get collectedAt() {
+        return Date.now() - 47 * MINUTE;
+      },
+    },
+  ],
+});
 
 const unifi: Board = {
   ...board(

@@ -1,6 +1,6 @@
 import { type EntityKind, type EntityLink, type EntityResponse, type EntityStatus, entityKind } from '@rxf/contracts';
 import type { CollectResult } from '@rxf/sdk';
-import { and, eq, inArray, isNull, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, max, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod/mini';
 import type { DatabaseHandle } from '../db/database.ts';
 import { entities, entityIdentifiers, pluginInstances } from '../db/schema.ts';
@@ -264,6 +264,17 @@ export class EntityStore {
       .returning({ kind: entities.kind })
       .all();
     return [...new Set(rows.map((row) => row.kind))];
+  }
+
+  /** When each collector of the instance last reported anything. */
+  lastSeen(instanceId: string): Map<string, number> {
+    const rows = this.#handle.db
+      .select({ collectorId: entities.collectorId, at: max(entities.lastSeen) })
+      .from(entities)
+      .where(eq(entities.instanceId, instanceId))
+      .groupBy(entities.collectorId)
+      .all();
+    return new Map(rows.flatMap(({ collectorId, at }) => (at === null ? [] : [[collectorId, at]])));
   }
 
   /** One entity by id, or null. */

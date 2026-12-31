@@ -12,7 +12,7 @@ const MINUTE = 60 * SECOND;
 /** The rules of ADR 0010. */
 const WRITE_EVERY_MS = 2 * SECOND;
 /** Measured values, and the unchanged state so that `lastSeen` stays true. */
-const FULL_WRITE_EVERY_MS = MINUTE;
+export const FULL_WRITE_EVERY_MS = MINUTE;
 const SILENCE_MS = 30 * SECOND;
 const PONG_MS = 10 * SECOND;
 /** From dialling to the first state. */

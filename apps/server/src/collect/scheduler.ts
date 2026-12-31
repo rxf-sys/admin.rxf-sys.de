@@ -1,4 +1,4 @@
-import type { InstanceHealth, InstanceProblem } from '@rxf/contracts';
+import type { InstanceHealth, InstanceProblem, InstanceResponse } from '@rxf/contracts';
 import {
   type Collector,
   type CollectResult,
@@ -23,12 +23,14 @@ import type { PluginHost } from '../plugins/host.ts';
 import type { InstanceRow, InstanceStore } from '../plugins/instances.ts';
 import type { EventBus } from '../stream/bus.ts';
 import { Semaphore } from '../util/semaphore.ts';
-import { LiveConnection, LOST_AFTER_MS } from './live.ts';
+import { FULL_WRITE_EVERY_MS, LiveConnection, LOST_AFTER_MS } from './live.ts';
 
 /** Consecutive failed runs after which the instance's circuit opens (ADR 0003). */
 export const BREAKER_THRESHOLD = 3;
 const BREAKER_FIRST_MS = 60_000;
 const BACKOFF_MAX_MS = 15 * 60_000;
+/** What has not delivered for this many of its intervals is overdue. */
+const OVERDUE_INTERVALS = 3;
 /** After the last viewer leaves, collectors stay on the active interval this long (ADR 0007). */
 export const WATCH_GRACE_MS = 60_000;
 const HTTP_TIMEOUT_CAP_MS = 60_000;
@@ -42,17 +44,24 @@ type AnyCollector = Collector<unknown>;
 /** What a run or a live connection last showed; null before that. */
 type Outcome = { problem: 'failing' | 'insecure' | null; at: number } | null;
 
-interface CollectorState {
+/** Something that brings data: a collector or a live connection. */
+interface Source {
+  def: Pick<AnyCollector, 'id' | 'interval'>;
+  last: Outcome;
+  /** When it last delivered; before its first run, what is stored with its objects. */
+  collectedAt: number | null;
+  /** Stays until it delivers, also when nobody watches any more and its interval grows. */
+  overdue: boolean;
+}
+
+interface CollectorState extends Source {
   def: AnyCollector;
   timer: NodeJS.Timeout | null;
   running: boolean;
-  last: Outcome;
 }
 
-interface StreamState {
-  id: string;
+interface StreamState extends Source {
   connection: LiveConnection;
-  last: Outcome;
 }
 
 /** What is known about an instance right now; `at` is when it was observed. */
@@ -91,6 +100,11 @@ interface Runtime {
   breakerMs: number;
   trialRunning: boolean;
   health: InstanceHealth;
+  startedAt: number;
+  /** When the active interval last began to count. */
+  watchedSince: number;
+  /** Ids of what is overdue, as the browsers know it. */
+  overdue: string;
 }
 
 export interface SchedulerDeps {
@@ -137,8 +151,18 @@ export function collectorsOf(plugin: ServerPlugin, config: unknown): AnyCollecto
 }
 
 /** Everything of the instance that brings data. */
-const sourcesOf = ({ collectors, stream }: Runtime): readonly { last: Outcome }[] =>
+const sourcesOf = ({ collectors, stream }: Runtime): readonly Source[] =>
   stream ? [...collectors, stream] : collectors;
+
+/** None when nothing delivers: then the age of the whole says it. */
+function overdueOf(runtime: Runtime): readonly Source[] {
+  const sources = sourcesOf(runtime);
+  const overdue = sources.filter((source) => source.overdue);
+  return overdue.length < sources.length ? overdue : [];
+}
+
+const latest = (times: readonly (number | null)[]): number | null =>
+  times.reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null);
 
 /**
  * Runs the collectors of active instances (ADR 0003, 0007): jittered intervals, timeout, exponential backoff,
@@ -182,6 +206,16 @@ export class Scheduler {
     }
     if (runs.length < sources.length) return null;
     return { problem: null, at: Math.max(...runs.map((run) => run.at)) };
+  }
+
+  /** How old the data of the instance is, and which part of it is older than the rest. */
+  freshness(instanceId: string): Pick<InstanceResponse, 'collectedAt' | 'overdue'> {
+    const runtime = this.#runtimes.get(instanceId);
+    if (!runtime) return { collectedAt: latest([...this.#deps.entities.lastSeen(instanceId).values()]), overdue: [] };
+    return {
+      collectedAt: latest(sourcesOf(runtime).map(({ collectedAt }) => collectedAt)),
+      overdue: overdueOf(runtime).map(({ def, collectedAt }) => ({ id: def.id, collectedAt })),
+    };
   }
 
   /**
@@ -246,6 +280,8 @@ export class Scheduler {
     const timeoutMs = Math.min(Math.max(...timeouts), HTTP_TIMEOUT_CAP_MS);
     const targets = this.#deps.instances.targets(plugin, row, config);
     const allowBlockedAddresses = plugin.allowBlockedAddresses?.(config) ?? false;
+    const stored = this.#deps.entities.lastSeen(row.id);
+    const now = this.#deps.now();
     const runtime: Runtime = {
       row,
       plugin,
@@ -257,7 +293,14 @@ export class Scheduler {
       controller: new AbortController(),
       halt: new AbortController(),
       limiter: plugin.maxConcurrent ? new Semaphore(plugin.maxConcurrent) : null,
-      collectors: collectors.map((def) => ({ def, timer: null, running: false, last: null })),
+      collectors: collectors.map((def) => ({
+        def,
+        timer: null,
+        running: false,
+        last: null,
+        collectedAt: stored.get(def.id) ?? null,
+        overdue: false,
+      })),
       stream: null,
       failures: 0,
       openUntil: null,
@@ -265,10 +308,15 @@ export class Scheduler {
       breakerMs: BREAKER_FIRST_MS,
       trialRunning: false,
       health: 'ok',
+      startedAt: now,
+      watchedSince: now,
+      overdue: '',
     };
     this.#runtimes.set(row.id, runtime);
     for (const state of runtime.collectors) this.#schedule(runtime, state, 0);
-    if (stream) this.#startStream(runtime, stream, { targets, allowBlockedAddresses });
+    if (stream) {
+      this.#startStream(runtime, stream, { targets, allowBlockedAddresses }, stored.get(stream.id) ?? null);
+    }
     this.#publishInstance(runtime);
   }
 
@@ -302,7 +350,11 @@ export class Scheduler {
     const idle = instanceIds.filter((id) => !this.#isWatched(id));
     this.unwatch(connectionId);
     this.#watchers.set(connectionId, new Set(instanceIds));
-    for (const id of idle) this.#pullForward(id);
+    for (const id of idle) {
+      const runtime = this.#runtimes.get(id);
+      if (runtime) runtime.watchedSince = this.#deps.now();
+      this.#pullForward(id);
+    }
   }
 
   unwatch(connectionId: string): void {
@@ -358,14 +410,17 @@ export class Scheduler {
       runtime.trialRunning = true;
     }
     state.running = true;
+    /** Stopped or halted in between, maybe before it was this run's turn. */
+    const over = () => runtime.controller.signal.aborted || runtime.halted !== null;
     let delay: number;
     try {
       await this.#global.run(() =>
         runtime.limiter ? runtime.limiter.run(() => this.#attempt(runtime, state)) : this.#attempt(runtime, state),
       );
+      if (over()) return;
       delay = this.#succeeded(runtime, state);
     } catch (error) {
-      if (runtime.controller.signal.aborted || runtime.halted) return;
+      if (over()) return;
       delay = this.#failed(runtime, state, error);
     } finally {
       state.running = false;
@@ -453,6 +508,7 @@ export class Scheduler {
     runtime: Runtime,
     def: StreamCollector<unknown>,
     access: Pick<DeviceSocketOptions, 'targets' | 'allowBlockedAddresses'>,
+    collectedAt: number | null,
   ): void {
     const { row, plugin, config, secrets, http, net, tokens } = runtime;
     const { now } = this.#deps;
@@ -471,10 +527,7 @@ export class Scheduler {
         // Before that nothing counts as missing: it would clear alerts that an outage must not clear.
         if (settled) this.#store(runtime, def, snapshot, LOST_AFTER_MS);
         else this.#store(runtime, { id: def.id }, snapshot, Number.MAX_SAFE_INTEGER);
-        const news = state.last?.problem !== null;
-        state.last = { problem: null, at: now() };
-        this.#settleHealth(runtime);
-        if (news) this.#deps.onCheck?.(row.id);
+        this.#delivered(runtime, state);
       },
       failed: (error) => {
         const problem = haltProblem(error);
@@ -482,6 +535,7 @@ export class Scheduler {
         state.last = { problem: error instanceof ExcessiveAccessError ? 'insecure' : 'failing', at: now() };
         log.warn(describeFailure(error), 'live connection failed');
         this.#settleHealth(runtime);
+        this.#settleOverdue(runtime);
         this.#deps.onCheck?.(row.id);
       },
       lost: () => {
@@ -492,7 +546,9 @@ export class Scheduler {
       now,
       random: this.#random,
     });
-    const state: StreamState = { id: def.id, connection, last: null };
+    // It writes at least this often, even when nothing changes.
+    const interval = { activeMs: FULL_WRITE_EVERY_MS, backgroundMs: FULL_WRITE_EVERY_MS };
+    const state: StreamState = { def: { id: def.id, interval }, connection, last: null, collectedAt, overdue: false };
     runtime.stream = state;
     connection.start();
   }
@@ -503,14 +559,45 @@ export class Scheduler {
     this.#setHealth(runtime, sourcesOf(runtime).some(({ last }) => last?.problem) ? 'failing' : 'ok');
   }
 
+  /**
+   * Looks for what has not delivered for long. It gets that long from the start of the instance as well, and from
+   * the arrival of a viewer, because only then does it run at the shorter interval.
+   */
+  #settleOverdue(runtime: Runtime): void {
+    const now = this.#deps.now();
+    const watched = this.#isWatched(runtime.row.id);
+    for (const source of sourcesOf(runtime)) {
+      const { activeMs, backgroundMs } = source.def.interval;
+      const since = Math.max(source.collectedAt ?? 0, runtime.startedAt);
+      if (now - since > OVERDUE_INTERVALS * backgroundMs) source.overdue = true;
+      if (watched && now - Math.max(since, runtime.watchedSince) > OVERDUE_INTERVALS * activeMs) source.overdue = true;
+    }
+    const overdue = overdueOf(runtime)
+      .map(({ def }) => def.id)
+      .join();
+    if (overdue === runtime.overdue) return;
+    runtime.overdue = overdue;
+    this.#publishInstance(runtime);
+  }
+
+  #delivered(runtime: Runtime, source: Source): void {
+    const { bus, now, onCheck } = this.#deps;
+    const news = source.last?.problem !== null;
+    const at = now();
+    source.last = { problem: null, at };
+    source.collectedAt = at;
+    source.overdue = false;
+    bus.publish('collected', { instanceId: runtime.row.id, at });
+    this.#settleHealth(runtime);
+    this.#settleOverdue(runtime);
+    if (news) onCheck?.(runtime.row.id);
+  }
+
   #succeeded(runtime: Runtime, state: CollectorState): number {
-    const news = state.last?.problem !== null;
-    state.last = { problem: null, at: this.#deps.now() };
     runtime.failures = 0;
     runtime.openUntil = null;
     runtime.breakerMs = BREAKER_FIRST_MS;
-    this.#settleHealth(runtime);
-    if (news) this.#deps.onCheck?.(runtime.row.id);
+    this.#delivered(runtime, state);
     return jitter(this.#interval(runtime, state.def), this.#random);
   }
 
@@ -518,6 +605,7 @@ export class Scheduler {
     const interval = this.#interval(runtime, state.def);
     runtime.failures += 1;
     state.last = { problem: error instanceof ExcessiveAccessError ? 'insecure' : 'failing', at: this.#deps.now() };
+    this.#settleOverdue(runtime);
     this.#deps.onCheck?.(runtime.row.id);
     this.#deps.log.warn(
       { instanceId: runtime.row.id, collector: state.def.id, failures: runtime.failures, ...describeFailure(error) },

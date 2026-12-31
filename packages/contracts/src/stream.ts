@@ -34,6 +34,8 @@ export const streamEventData = {
     problems: z.boolean(),
   }),
   metrics: z.object({ instanceId: z.string() }),
+  /** A query of the instance succeeded, with or without news. It brings the time, so nobody has to ask for it. */
+  collected: z.object({ instanceId: z.string(), at: z.number() }),
   instance: z.object({
     instanceId: z.string(),
     status: z.enum(['draft', 'active', 'paused', 'deleted']),

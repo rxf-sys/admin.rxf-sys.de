@@ -523,6 +523,8 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   name: 'Dienste',
   status,
   health,
+  collectedAt: null,
+  overdue: [],
   recordable: false,
   config,
   secrets: {},
@@ -667,6 +669,8 @@ describe('live connection', () => {
         instanceId: 'x',
         status: 'active',
         health: 'ok',
+        collectedAt: null,
+        overdue: [],
       }),
     );
     expect(await screen.findByRole('heading', { level: 2, name: 'Neue Dienste' })).toBeTruthy();

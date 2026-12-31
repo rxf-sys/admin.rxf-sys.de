@@ -111,6 +111,8 @@ const instance = (over: object = {}) => ({
   name: 'Demo',
   status: 'active',
   health: 'ok',
+  collectedAt: null,
+  overdue: [],
   config: {},
   recordable: false,
   secrets: {},

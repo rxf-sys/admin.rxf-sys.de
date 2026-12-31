@@ -147,8 +147,9 @@ describe('instance lifecycle with collectors', () => {
       status: 'ok',
       attrs: { endpoint: 'https://web/' },
     });
+    const collectedAt = t.clock.now;
     const instance = await t.app.inject({ method: 'GET', url: `/api/instances/${id}`, headers: headers(admin) });
-    expect(instance.json().health).toBe('ok');
+    expect(instance.json()).toMatchObject({ health: 'ok', collectedAt, overdue: [] });
 
     // The value counts for the window as soon as its moment has passed.
     t.clock.now += 1;
@@ -162,7 +163,8 @@ describe('instance lifecycle with collectors', () => {
     expect(await history('00000000-0000-4000-8000-000000000009', 'uptime.response_ms')).toEqual([]);
 
     const pause = await t.app.inject({ method: 'POST', url: `/api/instances/${id}/pause`, headers: headers(admin) });
-    expect(pause.json()).toMatchObject({ status: 'paused', health: 'idle' });
+    // What it shows is still from then.
+    expect(pause.json()).toMatchObject({ status: 'paused', health: 'idle', collectedAt, overdue: [] });
     const paused = await t.app.inject({ method: 'GET', url: '/api/entities?kind=Service', headers: headers(admin) });
     expect(paused.json().entities[0].status).toBe('paused');
 

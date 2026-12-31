@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { InstanceHealth, InstanceResponse } from '@rxf/contracts';
+import type { InstanceResponse } from '@rxf/contracts';
 import { adminOnlyFieldNames, originOf, type ServerPlugin, secretFieldNames, type Target } from '@rxf/sdk';
 import { and, eq } from 'drizzle-orm';
 import type { MasterKey } from '../crypto/master-key.ts';
@@ -284,7 +284,8 @@ export class InstanceStore {
   view(
     plugin: ServerPlugin | null,
     row: InstanceRow,
-    { health, category, icon }: { health: InstanceHealth; category: string; icon: string },
+    /** What the instance itself does not know. */
+    around: Pick<InstanceResponse, 'category' | 'icon' | 'health' | 'collectedAt' | 'overdue'>,
   ): InstanceResponse {
     const stored = this.#db
       .select({ field: secrets.field, updatedAt: secrets.updatedAt })
@@ -300,11 +301,9 @@ export class InstanceStore {
     return {
       id: row.id,
       pluginId: row.pluginId,
-      category,
-      icon,
       name: row.name,
       status: row.status,
-      health,
+      ...around,
       recordable: (plugin?.recording?.length ?? 0) > 0,
       config: plugin ? knownPlain(plugin, row) : {},
       secrets: secretState,

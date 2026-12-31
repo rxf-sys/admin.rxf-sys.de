@@ -43,6 +43,7 @@ let pings: number;
 /** What the plugin does with a message; by default it is the new state. */
 let onMessage: (data: unknown, ctx: StreamContext<{ label: string }>) => void;
 let poll: (() => Promise<CollectResult>) | null;
+let pollEvery: number;
 let database: DatabaseHandle;
 let instances: InstanceStore;
 let events: BusEvent[];
@@ -62,7 +63,7 @@ function fakePlugin() {
           collectors: [
             {
               id: 'poll',
-              interval: { activeMs: MINUTE, backgroundMs: MINUTE },
+              interval: { activeMs: pollEvery, backgroundMs: pollEvery },
               timeoutMs: SECOND,
               run: () => (poll as () => Promise<CollectResult>)(),
             },
@@ -169,6 +170,7 @@ beforeEach(() => {
   pings = 0;
   checked = 0;
   poll = null;
+  pollEvery = MINUTE;
   warn = vi.fn();
   onMessage = (data, ctx) => ctx.emit(data as CollectResult);
 });
@@ -317,6 +319,63 @@ describe('live connection: dead or broken', () => {
     await connected(5);
     expect(entity()).toMatchObject({ status: 'ok', reason: null });
     expect(scheduler.health(row.id)).toBe('ok');
+  });
+
+  it('counts a write as an answer, but not that the connection is gone', async () => {
+    await start();
+    await connected();
+    const answers = () => events.filter((event) => event.type === 'collected').map((event) => event.data);
+    const at = Date.now();
+    expect(answers()).toEqual([{ instanceId: row.id, at }]);
+    line().options.onClose(new StreamError('STREAM_CLOSED', 'gone'));
+    await wait(5 * MINUTE);
+    expect(entity()?.reason).toBe('NO_CONNECTION');
+    expect(answers()).toHaveLength(1);
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+    // Until the first state after a start, what is stored counts.
+    await scheduler.restart(row);
+    expect(scheduler.freshness(row.id)).toEqual({ collectedAt: at, overdue: [] });
+    await scheduler.stopAll();
+  });
+
+  it('tells which of the two is overdue, the connection or a query beside it', async () => {
+    poll = async () => ({ entities: [], metrics: [] });
+    await start();
+    await connected();
+    const at = Date.now();
+    line().options.onClose(new StreamError('STREAM_CLOSED', 'gone'));
+    // The query has delivered twice by then.
+    await wait(2.5 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([]);
+    await wait(2.5 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'live', collectedAt: at }]);
+
+    const polledAt = Date.now();
+    poll = async () => {
+      throw new Error('x');
+    };
+    // Until it dials again.
+    while (line().closed) await wait(SECOND);
+    await connected();
+    // Something arrives every now and then, or the connection would count as dead.
+    for (let i = 0; i < 20; i += 1) {
+      await wait(20 * SECOND);
+      line().options.onMessage(state(i));
+    }
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'poll', collectedAt: polledAt }]);
+    await scheduler.stopAll();
+  });
+
+  it('notices that the connection is overdue without waiting for the next query', async () => {
+    poll = async () => ({ entities: [], metrics: [] });
+    pollEvery = HOUR;
+    await start();
+    await connected();
+    const at = Date.now();
+    line().options.onClose(new StreamError('STREAM_CLOSED', 'gone'));
+    await wait(10 * MINUTE);
+    expect(scheduler.freshness(row.id).overdue).toEqual([{ id: 'live', collectedAt: at }]);
+    await scheduler.stopAll();
   });
 
   it('writes the last state before the device went away', async () => {
