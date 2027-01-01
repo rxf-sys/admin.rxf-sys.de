@@ -461,8 +461,8 @@ importers:
         specifier: workspace:*
         version: link:../../web-sdk
       nodemailer:
-        specifier: 10.6.8
-        version: 10.6.8
+        specifier: 11.1.0
+        version: 11.1.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -2509,8 +2509,8 @@ packages:
     resolution: {integrity: sha512-VijLXbi3UACN69I0JVXJsX4tjACjNoQDgv2gTF6sx2wWEi8tkSg2eX8p5gSIFi8z2+DL3oHmY6OyKce38SDolg==}
     engines: {node: ^18 || ^20 || >= 21}
 
-  nodemailer@10.6.8:
-    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+  nodemailer@11.1.0:
+    resolution: {integrity: sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w==}
     engines: {node: '>=20.0.0'}
 
   obug@3.0.0:
@@ -4227,7 +4227,7 @@ snapshots:
 
   node-addon-api@8.9.2: {}
 
-  nodemailer@10.6.8: {}
+  nodemailer@11.1.0: {}
 
   obug@3.0.0: {}
 
