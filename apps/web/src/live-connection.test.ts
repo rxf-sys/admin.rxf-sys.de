@@ -11,7 +11,9 @@ let close: () => void;
 
 const latest = () => FakeEventSource.opened.at(-1) as FakeEventSource;
 const attempts = () => FakeEventSource.opened.length;
-const greet = (connectionId = 'first') => latest().emit('hello', { connectionId });
+const NOW = Date.UTC(2026, 11, 31, 12);
+const hello = (connectionId: string) => ({ connectionId, now: NOW });
+const greet = (connectionId = 'first') => latest().emit('hello', hello(connectionId));
 
 function setVisibility(state: 'visible' | 'hidden') {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
@@ -49,18 +51,18 @@ describe('live connection', () => {
 
   it('says after every reconnect that changes may have been missed, but not on the first connection', () => {
     greet('first');
-    expect(onOpen).toHaveBeenLastCalledWith('first', false);
+    expect(onOpen).toHaveBeenLastCalledWith(hello('first'), false);
     latest().fail();
     vi.advanceTimersByTime(SECOND);
     greet('second');
-    expect(onOpen).toHaveBeenLastCalledWith('second', true);
+    expect(onOpen).toHaveBeenLastCalledWith(hello('second'), true);
   });
 
   it('counts a first attempt that failed as missed changes too', () => {
     latest().fail();
     vi.advanceTimersByTime(SECOND);
     greet();
-    expect(onOpen).toHaveBeenLastCalledWith('first', true);
+    expect(onOpen).toHaveBeenLastCalledWith(hello('first'), true);
   });
 
   it('passes events on', () => {
@@ -112,7 +114,7 @@ describe('live connection', () => {
 
   it('does not take a garbled greeting for a connection', () => {
     latest().emitRaw('hello', '{broken');
-    latest().emit('hello', { connectionId: 7 });
+    latest().emit('hello', { connectionId: 7, now: NOW });
     expect(onOpen).not.toHaveBeenCalled();
     vi.advanceTimersByTime(10 * SECOND);
     expect(onDown).toHaveBeenCalledOnce();
@@ -151,7 +153,7 @@ describe('live connection', () => {
     expect(onDown).toHaveBeenCalledExactlyOnceWith(start, false);
     expect(FakeEventSource.opened[0]?.closed).toBe(true);
     greet('after sleep');
-    expect(onOpen).toHaveBeenLastCalledWith('after sleep', true);
+    expect(onOpen).toHaveBeenLastCalledWith(hello('after sleep'), true);
   });
 
   it('connects anew when the network returns: the old connection belongs to the old network', () => {
@@ -160,7 +162,7 @@ describe('live connection', () => {
     expect(attempts()).toBe(2);
     expect(FakeEventSource.opened[0]?.closed).toBe(true);
     greet('new network');
-    expect(onOpen).toHaveBeenLastCalledWith('new network', true);
+    expect(onOpen).toHaveBeenLastCalledWith(hello('new network'), true);
   });
 
   it('stops for good when closed', () => {

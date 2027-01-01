@@ -127,6 +127,11 @@ export interface ConfigFormProps {
 
 export interface WebPlugin {
   id: string;
+  /**
+   * What each collector of the server part brings, by its id, e.g. "Backups": the core names the one that has not
+   * delivered for long. Only for plugins with several.
+   */
+  collectors?: Readonly<Record<string, LocalizedText>>;
   widgets: Readonly<Record<string, WidgetDefinition>>;
   pages?: readonly PageDefinition[];
   onboarding?: {

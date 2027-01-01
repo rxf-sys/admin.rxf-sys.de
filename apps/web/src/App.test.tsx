@@ -131,7 +131,9 @@ const liveStatus = () => within(screen.getByRole('banner')).getByRole('status').
 /** What the server says or does on the newest connection. */
 const stream = {
   greet: (connectionId = 'c'.repeat(22)) =>
-    act(async () => (FakeEventSource.opened.at(-1) as FakeEventSource).emit('hello', { connectionId })),
+    act(async () =>
+      (FakeEventSource.opened.at(-1) as FakeEventSource).emit('hello', { connectionId, now: Date.now() }),
+    ),
   fail: () => act(async () => (FakeEventSource.opened.at(-1) as FakeEventSource).fail()),
 };
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -523,6 +525,8 @@ const instance = (status: 'draft' | 'active' | 'paused', health = 'ok', config: 
   name: 'Dienste',
   status,
   health,
+  collectedAt: null,
+  overdue: [],
   recordable: false,
   config,
   secrets: {},
@@ -667,6 +671,8 @@ describe('live connection', () => {
         instanceId: 'x',
         status: 'active',
         health: 'ok',
+        collectedAt: null,
+        overdue: [],
       }),
     );
     expect(await screen.findByRole('heading', { level: 2, name: 'Neue Dienste' })).toBeTruthy();

@@ -16,6 +16,8 @@ const instance = (n: number, name: string, over: object = {}) => ({
   name,
   status: 'active',
   health: 'ok',
+  collectedAt: null,
+  overdue: [],
   config: {},
   recordable: false,
   secrets: {},

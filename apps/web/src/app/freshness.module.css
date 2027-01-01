@@ -1,0 +1,19 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  color: var(--faint);
+  font-size: var(--fs-2);
+}
+
+/* As wide as the longest usual text, so that what stands beside it does not jump with each query. */
+.whole {
+  min-inline-size: 6em;
+}
+
+.overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--warn);
+}

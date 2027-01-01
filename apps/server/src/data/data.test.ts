@@ -136,6 +136,24 @@ describe('EntityStore.applySnapshot', () => {
     expect(names({ status: ['paused'] })).toEqual([]);
   });
 
+  it('knows when each collector of an instance last reported anything', () => {
+    const report = (instanceId: string, collector: string, ids: string[], at: number) =>
+      store.applySnapshot(instanceId, collector, { entities: ids.map((id) => service(id)), metrics: [] }, at, {
+        graceMs: DAY,
+      });
+    report('i1', 'http', ['a', 'b', 'c'], T0);
+    report('i1', 'http', ['b'], T0 + MIN);
+    report('i1', 'tls', ['d'], T0 + 1_000);
+    report('i2', 'http', ['a'], T0 + HOUR);
+    expect(store.lastSeen('i1')).toEqual(
+      new Map([
+        ['http', T0 + MIN],
+        ['tls', T0 + 1_000],
+      ]),
+    );
+    expect(store.lastSeen('i3')).toEqual(new Map());
+  });
+
   describe('says whether the list of what needs attention has changed', () => {
     const run = (collector: string, entities: object[], ts = T0) =>
       store.applySnapshot('i1', collector, { entities, metrics: [] }, ts, { graceMs: MIN }).problems;

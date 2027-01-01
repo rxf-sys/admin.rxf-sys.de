@@ -11,6 +11,7 @@ import ui from '../ui/ui.module.css';
 import { useActionAccess } from './actions.tsx';
 import app from './app.module.css';
 import { LoadError, PartBoundary } from './boundary.tsx';
+import { Freshness } from './freshness.tsx';
 import { HealthNote, InstanceTools, Widget } from './instance-parts.tsx';
 import { InstanceId, PageLink, pageHref } from './page-link.tsx';
 import styles from './plugin-page.module.css';
@@ -152,9 +153,12 @@ function InstancePages({ instance, rest }: { instance: InstanceResponse; rest: s
               <InstanceTools instance={instance} />
             </span>
           </div>
+          <Freshness instance={instance} />
           <PageTabs instance={instance} pages={pages} />
         </header>
-      ) : null}
+      ) : (
+        <Freshness instance={instance} />
+      )}
       {plugin.isError ? (
         <LoadError message={t('page.error')} page />
       ) : match ? (

@@ -24,7 +24,8 @@ export const STREAM_HEARTBEAT_MS = 25_000;
  * normal API, so role checks live in one place.
  */
 export const streamEventData = {
-  hello: z.object({ connectionId: z.string() }),
+  /** Brings the time of the server, because the clock of a device can be off. */
+  hello: z.object({ connectionId: z.string(), now: z.number() }),
   ping: z.object({}),
   entities: z.object({
     instanceId: z.string(),
@@ -34,6 +35,8 @@ export const streamEventData = {
     problems: z.boolean(),
   }),
   metrics: z.object({ instanceId: z.string() }),
+  /** A query of the instance succeeded, with or without news. It brings the time, so nobody has to ask for it. */
+  collected: z.object({ instanceId: z.string(), at: z.number() }),
   instance: z.object({
     instanceId: z.string(),
     status: z.enum(['draft', 'active', 'paused', 'deleted']),

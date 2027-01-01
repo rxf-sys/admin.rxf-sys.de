@@ -82,7 +82,7 @@ export function registerPluginRoutes(app: FastifyInstance, deps: PluginRouteDeps
     const channel = host.isChannel(row.pluginId) && row.status === 'active';
     const { category, icon } = host.manifest(row.pluginId);
     const health = channel ? dispatcher.health(row.id) : scheduler.health(row.id);
-    return store.view(plugin, row, { health, category, icon });
+    return store.view(plugin, row, { health, category, icon, ...scheduler.freshness(row.id) });
   };
   const visible = (request: FastifyRequest, row: InstanceRow) =>
     session(request).role === 'admin' || !host.isChannel(row.pluginId);

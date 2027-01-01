@@ -28,6 +28,10 @@ export const instanceResponse = z.object({
   name: z.string(),
   status: instanceStatus,
   health: instanceHealth,
+  /** When a query last succeeded, whatever became of the others. Null before the first one, and for channels. */
+  collectedAt: z.nullable(z.number()),
+  /** Collectors that have not delivered for long while others have, each with the time it last did. */
+  overdue: z.array(z.object({ id: z.string(), collectedAt: z.nullable(z.number()) })),
   /** Empty, like `secrets`, for everyone but admins. */
   config: z.record(z.string(), z.unknown()),
   /** Whether an admin can record anonymized answers of the device (`POST /api/instances/:id/recording`). */
