@@ -43,4 +43,5 @@
 
 .heading {
   font-size: var(--fs-5);
+  overflow-wrap: anywhere;
 }

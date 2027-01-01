@@ -72,8 +72,9 @@ aus), `better-auth` (ADR 0005, Owner-Entscheidung).
 | `@dnd-kit/core` + `@dnd-kit/sortable` | 6.3.1 / 10.0.0 | Widget-Raster: Drag-and-drop **und Tastatur**, nur im Bearbeitungsmodus geladen | 14,6 KB | MIT | **ruhig** (letztes Release 05.12.2024); Weiterentwicklung in `@dnd-kit/react` | `@dnd-kit/react` 0.5.1 (37,5 KB, 0.x) |
 | `uplot` | 1.6.32 | Zeitreihen-Diagramme, eigener geteilter Chunk | 22,6 KB | MIT | stabil (14.03.2025), ein Maintainer | `recharts` 3.10.1 (107,8 KB gz – sprengt das Plugin-Budget) |
 
-Kleine Diagramme (Sparklines, Balken, Donut, Meter) entstehen als eigenes
-SVG ohne Bibliothek, nach dem `dataviz`-Skill (Phase 3).
+Diagramme entstehen als eigenes SVG ohne Bibliothek, nach dem `dataviz`-Skill
+(Phase 3). `uplot` ist deshalb nicht eingebaut (ADR 0002, Nachtrag vom
+31.12.2026).
 
 ## Entscheidungen des Owners (18.10.2026)
 

@@ -74,7 +74,7 @@ prägen die Wahl:
 | Styling | **CSS Custom Properties + CSS Modules** | siehe Optionen |
 | UI-Primitives | **Radix** (`@radix-ui/react-*`), nur in Lazy-Chunks | 32,8 KB gz für Dialog, Menü, Tooltip, Popover gegenüber 69,8 KB bei Base UI (Owner-Entscheidung 18.10.2026) |
 | i18n | **eigene typisierte Kataloge** (`@rxf/i18n`) | ≈ 1 KB, fehlende Übersetzung = Compile-Fehler (Owner-Entscheidung 18.10.2026) |
-| Diagramme | **uPlot** (geteilter Lazy-Chunk) + eigene SVG-Kleindiagramme | recharts (107,8 KB gz) sprengt das Plugin-Budget |
+| Diagramme | **uPlot** (geteilter Lazy-Chunk) + eigene SVG-Kleindiagramme. **Ersetzt** durch den Nachtrag vom 31.12.2026 | recharts (107,8 KB gz) sprengt das Plugin-Budget |
 | Animation | **motion** (`LazyMotion` + `domAnimation`, nur in Lazy-Chunks), sonst CSS; `prefers-reduced-motion` immer beachtet | Owner-Entscheidung 18.10.2026; 30,4 KB gz, deshalb nicht im Startpfad |
 | Lint/Format | **Biome 2** | siehe Optionen; TS-Typecheck über `tsc --noEmit` |
 | Tests | **Vitest**, Testing Library, **MSW** (Web), **undici `MockAgent`** (Plugin-Vertragstests), **Playwright** + `@axe-core/playwright` | Auftrag §7 und §11 |
@@ -138,3 +138,10 @@ ihre Namen: Timer und Pfade auf dem LXC und die Signaturprüfung in `deploy.sh` 
 - **Die alte Seite bleibt stehen,** bis der Code da ist. Erst nach 1 s erscheint „Wird geladen“.
 - **Kommt der Code nicht an,** steht das auf der Seite, und der nächste Klick versucht es erneut. Nach einem Deploy lädt
   die Seite stattdessen von selbst die neue Version (ADR 0009, Nachtrag vom 29.12.2026).
+
+## Nachtrag: Diagramme ohne Bibliothek (31.12.2026)
+
+- **Eigenes SVG statt uPlot:** `Chart` in `@rxf/ui/chart` ist 5,2 KB groß, uPlot 22,6 KB. uPlot bleibt freigegeben, ist aber
+  nicht eingebaut.
+- **Warum:** uPlot zeichnet auf eine Leinwand. Tastatur, Text für Screenreader, Tabelle und die Farben der beiden Themes
+  wären auch damit selbst zu bauen. Dafür reicht SVG, denn ein Verlauf hat höchstens ein paar hundert Punkte.

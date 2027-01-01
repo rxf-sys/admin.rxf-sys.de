@@ -8,6 +8,10 @@
       "@rxf/source": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./chart": {
+      "@rxf/source": "./src/chart.tsx",
+      "default": "./src/chart.tsx"
+    },
     "./tokens.css": "./src/tokens.css"
   },
   "peerDependencies": {
